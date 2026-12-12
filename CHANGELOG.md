@@ -8,6 +8,15 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.21-alpha
+
+### Better faces
+- Every character's head has been reshaped from a properly modelled human head: a real brow, cheekbones, nose, lips, jaw and chin instead of the old rough egg.
+- Men and women now have their own head shapes.
+- Eyes are almond shaped with lash lines, and the brows and lips are painted more naturally.
+- Glasses, caps, beanies and ear defenders have been refitted to the new heads.
+- Older characters and customers load as before, with the new faces.
+
 ## 0.10.20-alpha
 
 ### Stripper clips you can see

@@ -29,6 +29,7 @@ struct NpcBone {
     double armor = 0;             // 0 .. 1: how much of a hit it stops
     bool gen = false;             // made by the character maker (rebuilt from its choices; your own gear isn't)
     bool body = false;            // drawn as part of the one-piece body (the character maker's torso, neck, arms and legs)
+    int face = 0;                 // the character maker's head: 0 a man's face, 1 a woman's (headshape.inc; JSON only when 1)
 };
 
 // The player character's choices (the character maker): the body is built from these, not shaped bone by bone
@@ -102,7 +103,16 @@ double npcBoneRadius(const NpcBone& b, double t);
 // The character maker's sculpted head (jaw, chin, cheekbones, brow, eye sockets, nose, lips), in the head bone's own
 // frame, mm: the surface point at t along it (0 the chin's bottom, 1 the crown) and angle `ang` round it (0 straight
 // ahead, +pi/2 its +x side). npcHeadFront: how far forward the surface is at t, `x` across.
+// (0.10.21) The shape is measured, not made up: tools/make_head_shape.py builds it in Blender from the MakeHuman base
+// mesh (CC0) and writes src/core/headshape.inc (a man's and a woman's head as distances from its middle line).
 void npcHeadPoint(const NpcBone& head, double t, double ang, double& x, double& z);
+// Where the face's features are on it (t up the head, ax across as a share of its half-width; earA the ear's angle round)
+struct NpcFace { double eyeT, eyeAx, eyeR, mouthT, noseT, browT, earT, earA, eyeIn, eyeOut, eyeBot, eyeTop; };   // (eyeIn..eyeTop: the opening between the lids)
+const NpcFace& npcFace(const NpcBone& head);
+// The head's own grid (the app draws it on these, so every corner is a measured point) and whether the eyeball shows there
+int npcHeadRows();
+int npcHeadCols();
+double npcHeadAngle(int k);              // column k's angle (0 .. cols, the last the first again)
 double npcHeadFront(const NpcBone& head, double t, double x);
 // The character maker's ears (0.9.3): a curled rim, a hollow bowl and a lobe, standing out from the side of the head
 // behind the jaw, between the brow's and the nose's heights. Triangles in the head bone's frame (x across, y up the

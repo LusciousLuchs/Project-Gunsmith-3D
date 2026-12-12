@@ -161,42 +161,40 @@ double sstep(double a, double b, double x) { double t = std::clamp((x - a) / (b 
 double gauss(double v) { return std::exp(-v * v); }
 }  // namespace
 
-void npcHeadPoint(const NpcBone& h, double t, double ang, double& x, double& z) {
+namespace {
+#include "headshape.inc"
+// the grid's column for an angle: columns are spaced as u = sign(a) |a/pi|^(1/APOW), u from -1 to 1
+double headCol(double ang) {
     const double PI_ = 3.14159265358979;
-    t = std::clamp(t, 0.0, 1.0);
-    const double R = (h.r0 + h.r1) / 2, cx = std::sin(ang), cz = std::cos(ang);
-    // a fuller egg than a ball: a round crown, the jaw narrowing to the chin
-    // round at the crown, squarer at the jaw
-    double u = 2 * t - 1, r = R * std::pow(std::max(0.0, 1 - u * u), t > 0.5 ? 0.5 : 0.36) * (1 + h.bulge * std::sin(PI_ * t));
-    double wx = h.width * (0.87 + 0.13 * sstep(0.05, 0.5, t));   // (the jaw a little narrower than the cheekbones; 0.9.3: wider, it came to a point)
-    double dz = h.depth;
-    double fz = cz;
-    if (cz < 0) dz *= (0.55 + 0.45 * sstep(0.1, 0.5, t)) * (1 + 0.08 * sstep(0.4, 0.7, t) * (1 - sstep(0.85, 1.0, t)));   // the skull's base tucks in above the neck, the back of the crown swells
-    else fz = std::pow(cz, 0.8);   // (the face flatter than the back)
-    x = cx * r * wx;
-    z = fz * r * dz;
-    if (cz <= 0) return;
-    const double ax = x / std::max(1e-6, R * h.width);   // across the face, -1..1
-    const double fade = sstep(0.0, 0.35, cz);             // (features only on the front)
-    double d = 0;
-    d += R * 0.085 * gauss((t - 0.12) / 0.075) * gauss(ax / 0.42);                       // the chin (0.9.3: it receded)
-    d += R * 0.05 * gauss((t - 0.645) / 0.035) * gauss(ax / 0.6);                        // the brow
-    d += R * 0.035 * gauss((t - 0.48) / 0.06) * gauss((std::fabs(ax) - 0.55) / 0.15);    // cheekbones
-    d -= R * 0.06 * gauss((t - 0.565) / 0.05) * gauss((std::fabs(ax) - 0.33) / 0.15);    // eye sockets (0.9.3: shallower, the eyes sat deep in shadow)
-    d += R * 0.045 * gauss((t - 0.594) / 0.014) * gauss((std::fabs(ax) - 0.33) / 0.11);  // the upper lids (over the top of the eye)
-    d += R * 0.028 * gauss((t - 0.535) / 0.012) * gauss((std::fabs(ax) - 0.33) / 0.10);  // and the lower
-    const double tip = 0.445;   // the nose: a ridge from the brow to its tip, wider at the bottom, tucked in under
-    double nh = t >= tip ? R * (0.05 + 0.17 * std::pow(sstep(0.64, tip, t), 1.5)) * sstep(0.68, 0.62, t)
-                         : R * 0.22 * sstep(0.365, tip, t);   // (0.9.5: a gentler underside: it caught no light, a dark smudge)
-    double nw = 0.11 + 0.09 * sstep(0.6, 0.42, t);   // (0.9.3: a broader, softer bridge: it read as a sharp ridge)
-    d += nh * gauss(ax / nw);
-    d += R * 0.015 * gauss((t - 0.445) / 0.025) * gauss((std::fabs(ax) - 0.12) / 0.055);   // the nostrils' wings (0.9.5: smaller: they shaded like a moustache)
-    d += R * 0.075 * gauss((t - 0.3) / 0.11) * gauss(ax / 0.5);     // the mouth's fullness (the face isn't flat below the nose)
-    d += R * 0.03 * gauss((t - 0.37) / 0.03) * gauss(ax / 0.12);   // the groove under the nose, filled
-    d += R * 0.05 * gauss((t - 0.318) / 0.022) * gauss(ax / 0.32);   // the upper lip
-    d += R * 0.05 * gauss((t - 0.262) / 0.022) * gauss(ax / 0.28);   // the lower lip
-    d -= R * 0.025 * gauss((t - 0.29) / 0.01) * gauss(ax / 0.34);    // where they meet
-    z += d * fade;
+    ang = std::remainder(ang, 2 * PI_);
+    double u = (ang < 0 ? -1 : 1) * std::pow(std::min(1.0, std::fabs(ang) / PI_), 1 / headshape::APOW);
+    return (u + 1) / 2 * headshape::COLS;
+}
+}  // namespace
+int npcHeadRows() { return headshape::ROWS; }
+int npcHeadCols() { return headshape::COLS; }
+double npcHeadAngle(int k) {
+    double u = -1 + 2.0 * k / headshape::COLS;
+    return 3.14159265358979 * (u < 0 ? -1 : 1) * std::pow(std::fabs(u), headshape::APOW);
+}
+const NpcFace& npcFace(const NpcBone& h) {
+    auto of = [](const headshape::Landmarks& L) { return NpcFace{L.eyeT, L.eyeAx, L.eyeR, L.mouthT, L.noseT, L.browT, L.earT, L.earA, L.eyeIn, L.eyeOut, L.eyeBot, L.eyeTop}; };
+    static const NpcFace m = of(headshape::MALE_AT), f = of(headshape::FEMALE_AT);
+    return h.face == 1 ? f : m;
+}
+
+void npcHeadPoint(const NpcBone& h, double t, double ang, double& x, double& z) {
+    // the measured head (headshape.inc), its distance from the middle line between the four grid points round (t, ang)
+    const bool fem = h.face == 1;
+    const auto& T = fem ? headshape::FEMALE : headshape::MALE;
+    const double hdw = fem ? headshape::FEMALE_AT.hdw : headshape::MALE_AT.hdw;
+    double fr = std::clamp(t, 0.0, 1.0) * (headshape::ROWS - 1), fc = headCol(ang);
+    int r0 = std::min((int)fr, headshape::ROWS - 2), c0 = std::min((int)fc, headshape::COLS - 1);
+    double wr = fr - r0, wc = fc - c0;
+    double v = (T[r0][c0] * (1 - wc) + T[r0][c0 + 1] * wc) * (1 - wr) + (T[r0 + 1][c0] * (1 - wc) + T[r0 + 1][c0 + 1] * wc) * wr;
+    const double rn = v / 20000.0, R = (h.r0 + h.r1) / 2;
+    x = std::sin(ang) * rn * R * h.width;
+    z = std::cos(ang) * rn / hdw * R * h.depth;
 }
 double npcHeadFront(const NpcBone& h, double t, double x) {
     double lo = -1.5707963, hi = 1.5707963, px = 0, pz = 0;   // (x grows with the angle on the front half)
@@ -213,7 +211,8 @@ namespace {
 struct EarFrame { double B[3], n[3], bd[3], up[3] = {0, 1, 0}, k = 1; };
 EarFrame earFrame(const NpcBone& h, int side) {
     EarFrame f;
-    const double tc = 0.49, a = side * (1.5707963 + 0.16), dA = 0.01;
+    const NpcFace& fa = npcFace(h);
+    const double tc = (fa.eyeT + fa.noseT) / 2, a = side * (1.5707963 + 0.16), dA = 0.01;   // (between the eyes' and the nose's heights)
     double x, z, x1, z1, x2, z2;
     npcHeadPoint(h, tc, a, x, z);
     npcHeadPoint(h, tc, a + dA, x1, z1);
@@ -400,6 +399,7 @@ std::string npcToJson(const NpcDef& n) {
         if (b.fwd != 0) B[i]["fwd"] = b.fwd;
         if (b.gen) B[i]["gen"] = true;
         if (b.body) B[i]["body"] = true;
+        if (b.face) B[i]["face"] = b.face;
     }
     o["bones"] = B;
     o["fight"] = {{"health", n.health}, {"speed", n.speed}, {"attack", n.attack}, {"damage", n.damage}, {"reach", n.reach},
@@ -444,6 +444,7 @@ bool npcFromJson(const std::string& text, NpcDef& out, std::string* err) {
         b.fwd = num(jb, "fwd", 0);
         b.gen = jb.contains("gen") && jb["gen"].is_boolean() && jb["gen"].get<bool>();
         b.body = jb.contains("body") && jb["body"].is_boolean() && jb["body"].get<bool>();
+        b.face = num(jb, "face", 0) == 1 ? 1 : 0;
         n.bones.push_back(b);
     }
     if (n.bones.empty()) { if (err) *err = "it has no bones"; return false; }
@@ -519,6 +520,7 @@ NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
         I("Chest").r0 *= 0.95; I("Chest").r1 *= 0.86; I("Chest").width = 1.12;
         I("Pelvis").r0 *= 1.06; I("Pelvis").r1 *= 1.1; I("Pelvis").width = 1.38;
         I("Head").r0 *= 0.95; I("Head").r1 *= 0.95; I("Head").len *= 0.96;
+        I("Head").face = 1;   // (a woman's face: headshape.inc)
         I("Neck").r0 *= 0.85; I("Neck").r1 *= 0.85;
     }
     for (const char* sd : {"left", "right"}) {
@@ -568,10 +570,11 @@ NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
     // the one-piece body, npcHeadPoint)
     auto front = [&](double t, double across) { return npcHeadFront(head, t, across * H) / H; };
     for (int s : {-1, 1}) {   // eyes set into their sockets
-        double x = s * 0.33 * hw;
+        const NpcFace& fa = npcFace(head);
+        double x = s * fa.eyeAx * hw;
         // (0.9.3: the white brighter and showing more, the iris a flat disc on its front, a dark pupil in it; they were
         // small blue balls deep in shadow)
-        int e = add("Head", piece(s < 0 ? "Eye (left)" : "Eye (right)", 0.565, x, front(0.565, x) - 9.2, 12, 9.6, 9.6, 90, 0, "#efebe4", "ball"));   // (0.9.5: deeper: they bulged)
+        int e = add("Head", piece(s < 0 ? "Eye (left)" : "Eye (right)", fa.eyeT, x, front(fa.eyeT, x) - 10.4, 12, 9.6, 9.6, 90, 0, "#efebe4", "ball"));   // (0.10.21: the lids of the measured head stand out round it)   // (0.9.5: deeper: they bulged)
         NpcBone iris = piece(s < 0 ? "Iris (left)" : "Iris (right)", 1 - 2.6 / 12, 0, 0, 3.2, 4.8, 4.8, 0, 0, L.eyes, "ball");
         iris.parent = e; iris.gen = true; n.bones.push_back(iris);
         int ii = (int)n.bones.size() - 1;
@@ -625,14 +628,17 @@ NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
         add("Pelvis", piece("Buckle", 0.76, 0, rw * pv.depth * 1.04 + 1, 6, 14, 14, 90, 0, "#b8a46a", "box", 1.3, 1));
     }
     if (L.hat && L.hatStyle == "beanie") {   // a knitted beanie: snug over the crown, a folded cuff round the brow
-        add("Head", piece("Beanie", 0.5, 0, -hr * 0.06, head.len / H * 0.62, hr + 9, hr + 6, -6, 0, L.hatColor, "ball", head.width * 1.03, 1.0));
-        add("Head", piece("Beanie cuff", 0.6, 0, -hr * 0.05, 26, hr + 10, hr + 10, -6, 0, L.hatColor, "cylinder", head.width * 1.03, 1.0));
+        const double bt = npcFace(head).browT + 0.06;   // (0.10.21: the cuff just over the brows, the crown hugged)
+        add("Head", piece("Beanie", bt - 0.12, 0, -hr * 0.08, head.len / H * 0.56, hr + 8, hr + 6, -6, 0, L.hatColor, "ball", head.width * 1.02, 1.0));
+        add("Head", piece("Beanie cuff", bt, 0, -hr * 0.05, 24, hr + 8, hr + 8, -6, 0, L.hatColor, "cylinder", head.width * 1.02, 1.0));
     } else if (L.hat) {
-        add("Head", piece("Cap", 0.3, 0, -hr * 0.12, head.len / H * 0.78, hr + 14, hr + 14, 0, 0, L.hatColor, "ball", head.width * 1.04, 1.0));
-        add("Head", piece("Cap brim", 0.62, 0, hr * 0.78, 70, 62, 52, 98, 0, L.hatColor, "box", 1.45, 0.1));
+        const double cb = npcFace(head).browT + 0.09;   // (0.10.21: the brim a couple of fingers over the brows)
+        add("Head", piece("Cap", cb - 0.3, 0, -hr * 0.1, head.len / H * 0.64, hr + 10, hr + 10, 0, 0, L.hatColor, "ball", head.width * 1.04, 1.0));
+        add("Head", piece("Cap brim", cb, 0, hr * 0.78, 70, 62, 52, 98, 0, L.hatColor, "box", 1.45, 0.1));
     }
     if (L.headphones) {   // ear defenders: tall oval cups with a soft cushion against the head, a wide padded band over the top
-        const double Lh = head.len / H, yc = 0.47 * Lh;   // (before height: piece() scales)
+        const NpcFace& fe = npcFace(head);
+        const double Lh = head.len / H, yc = (fe.eyeT + fe.noseT) / 2 * Lh;   // (over the ears; before height: piece() scales)
         const double hairW = L.hair == "none" ? hw : (hr + 10) * head.width * 1.04;
         for (int s : {-1, 1}) {
             add("Head", piece(s < 0 ? "Ear cushion (left)" : "Ear cushion (right)", yc / Lh, s * (hw - 8), -6, 16, 33, 33, 0, s * 90, "#1d1f22", "cylinder", 1.3, 1));
@@ -672,13 +678,14 @@ NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
         const std::string& fc = L.glassesColor;
         // (0.9.3: the lenses round the eyes where they are now, clear of the face; the arms along the side of the head,
         // just off it, to rest on the tops of the ears; they went into them)
-        const double Lh = head.len / H, ex = 0.33 * hw;
-        double lw = std::clamp(ex - 6, 12.0, 22.0), lh = lw / 1.15, y = 0.567 * Lh;   // lens half-width, half-height, its middle's height
+        const NpcFace& fa = npcFace(head);
+        const double Lh = head.len / H, ex = fa.eyeAx * hw, et = fa.eyeT;
+        double lw = std::clamp(ex - 6, 12.0, 22.0), lh = lw / 1.15, y = et * Lh;   // lens half-width, half-height, its middle's height
         if (st == "aviator") { lw *= 1.12; lh = lw * 0.9; y -= 3; }
         if (st == "square") { lw *= 1.06; lh = lw * 0.66; }
         if (wrap) { lw *= 1.05; lh = lw * (st == "safety" ? 1.0 : 0.92); y -= 1; }
         double zl = 0;
-        for (double tt : {0.54, 0.567, 0.6}) for (int q = 0; q <= 8; q++) zl = std::max(zl, front(tt, ex - lw + 2 * lw * q / 8.0));
+        for (double tt : {et - 0.027, et, et + 0.033}) for (int q = 0; q <= 8; q++) zl = std::max(zl, front(tt, ex - lw + 2 * lw * q / 8.0));
         zl += 3;   // (in front of the brow and cheeks behind the lenses; 0.9.5: not the nose's tip, the bridge rests on the nose)
         double armX = ex + lw, armZ = zl;   // where each arm leaves the front
         if (!wrap) {
@@ -720,7 +727,7 @@ NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
             }
         } else {   // one wrap-round lens across both eyes, clear of the face, curving back toward the temples
             const double X = ex + lw + 5;
-            auto faceZ = [&](double x) { double z = -1e9; for (double tt : {0.53, 0.567, 0.6, 0.63}) z = std::max(z, front(tt, x)); return z; };
+            auto faceZ = [&](double x) { double z = -1e9; for (double tt : {et - 0.037, et, et + 0.033, et + 0.063}) z = std::max(z, front(tt, x)); return z; };
             const double zEdge = faceZ(X) + 4, zMid = zl + 1.5;
             const double kc = (zMid - zEdge) / (X * X);
             const int NW = 12;

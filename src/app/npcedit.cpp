@@ -695,11 +695,13 @@ struct HeadMesh { Mesh head{}, hair{}, drape{}, ears{}; bool hasHair = false, ha
 std::map<std::string, HeadMesh> gHeads;
 
 double hairline(double ang) {   // how far up the head (t) the hair starts, all the way round: high on the forehead, low at the back
-    double f = std::fabs(ang) / PI;
-    // (0.9.3: the front raised from 0.745 to 0.82: the hair came down nearly to the eyebrows, no forehead)
-    if (f < 0.16) return 0.82 - 0.02 * f / 0.16;
-    if (f < 0.42) return 0.80 - 0.19 * (f - 0.16) / 0.26;   // (the temples down to above the ears)
-    return 0.61 - 0.27 * std::min(1.0, (f - 0.42) / 0.5);
+    // (0.10.21, for the measured head: down the temples, over the ears' tops, down behind them to the nape)
+    static const double F[] = {0.0, 0.16, 0.42, 0.62, 0.75, 1.0};
+    static const double T[] = {0.82, 0.80, 0.62, 0.585, 0.26, 0.22};
+    double f = std::min(1.0, std::fabs(ang) / PI);
+    for (int i = 0; i + 1 < 6; i++)
+        if (f <= F[i + 1]) { double u = (f - F[i]) / (F[i + 1] - F[i]); u = u * u * (3 - 2 * u); return T[i] + (T[i + 1] - T[i]) * u; }
+    return T[5];
 }
 double ssf(double a, double b, double x) { double t = std::clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3 - 2 * t); }
 
@@ -709,49 +711,76 @@ Image headPaint(const NpcBone& h, const CharLook& L) {
     Image img = GenImageColor(W, H, WHITE);
     Color* px = (Color*)img.data;
     const Color skin = hexColor(L.skin), hair = hexColor(L.hairColor);
-    const Color lips = mix(skin, Color{160, 70, 74, 255}, 0.55f), brows = mix(hair, Color{24, 18, 16, 255}, 0.25f);
-    const Color lid = mix(skin, Color{60, 40, 36, 255}, 0.35f);
+    const Color lips = mix(skin, Color{160, 70, 74, 255}, 0.5f), brows = mix(hair, Color{24, 18, 16, 255}, 0.25f);
+    const Color lid = mix(skin, Color{50, 34, 30, 255}, 0.55f);
+    const Color white = mix(Color{236, 232, 226, 255}, skin, 0.08f);
     const bool fem = L.body == "female";
-    const double R = (h.r0 + h.r1) / 2;
+    const double R = (h.r0 + h.r1) / 2, hw = R * h.width;
+    // (0.10.21) the features sit where the measured head has them (npcFace); t up the head, ax across (half-widths)
+    const NpcFace& F = npcFace(h);
+    const double mm = 1.0 / h.len;   // (one millimetre in t)
+    // the eyes' openings: an almond between the measured corners, the upper lid more arched than the lower
+    const double eyeXc = (F.eyeIn + F.eyeOut) / 2, eyeHw = (F.eyeOut - F.eyeIn) / 2 + 0.03;
+    const double eyeTc = (F.eyeBot + F.eyeTop) / 2 + 0.3 * mm, eyeHh = (F.eyeTop - F.eyeBot) / 2 + 2.2 * mm;
     for (int j = 0; j < H; j++) {
         double t = (j + 0.5) / H;
-        double u = 2 * t - 1, prof = std::pow(std::max(0.0, 1 - u * u), t > 0.5 ? 0.5 : 0.36) * (1 + h.bulge * std::sin(PI * t));
-        double wx = 0.87 + 0.13 * ssf(0.05, 0.5, t);   // (as npcHeadPoint)
         for (int i = 0; i < W; i++) {
             double ang = ((i + 0.5) / W - 0.5) * 2 * PI;
-            double ax = std::sin(ang) * prof * wx * (R / R), fax = std::fabs(ax);
+            double sx, sz;
+            npcHeadPoint(h, t, ang, sx, sz);
+            const double ax = sx / std::max(1e-6, hw), fax = std::fabs(ax);
             float r = skin.r, g = skin.g, b = skin.b;
             auto blend = [&](Color c, double a) { a = std::clamp(a, 0.0, 1.0); r += (c.r - r) * a; g += (c.g - g) * a; b += (c.b - b) * a; };
             if (std::cos(ang) > 0.2) {
-                // a touch of colour on the cheeks and the nose's tip; shade under the brow
-                blend(Color{200, 110, 100, 255}, 0.07 * std::exp(-std::pow((t - 0.46) / 0.06, 2)) * std::exp(-std::pow((fax - 0.5) / 0.15, 2)));
-                // the underside of the nose catches little light: a touch lighter there, so it doesn't read as a smudge
-                blend(Color{255, 238, 226, 255}, 0.4 * std::exp(-std::pow((t - 0.425) / 0.035, 2)) * std::exp(-std::pow(fax / 0.2, 2)));
-                // the lips, soft-edged, the upper one a bow
-                double lw = 0.21 - 0.05 * std::fabs(t - 0.29) / 0.05;   // (0.9.3: narrower once the paint sat where it belongs)
-                // (0.9.5: crisper edges, the upper lip a bow (a dip in the middle), the lower fuller; a dark line where they meet)
-                double lt = t - 0.29;
-                double upperTop = 0.034 - 0.006 * std::exp(-std::pow(fax / 0.04, 2)) - 0.012 * std::pow(fax / lw, 2);
-                double lowerBot = -0.04 + 0.016 * std::pow(fax / lw, 2);
-                double inLip = (lt >= 0 ? ssf(0.006, 0.0, lt - upperTop) : ssf(0.006, 0.0, lowerBot - lt)) * ssf(0.018, 0.0, fax - lw);
-                blend(lips, inLip * (fem ? 1.0 : 0.85));
-                blend(Color{70, 32, 30, 255}, 0.6 * ssf(0.0035, 0.0, std::fabs(lt)) * ssf(0.02, 0.0, fax - lw * 0.98));   // (where they meet)
-                // lash lines round the eyes (over the socket's shade)
-                // a thin lash line along the upper lid, right over the eye (0.9.3: it was a wide arc round the socket,
-                // which read as a second pair of brows)
-                double ex = (fax - 0.33) / 0.09, et = (t - 0.566) / 0.026, er = std::sqrt(ex * ex + et * et);
-                blend(lid, 0.7 * ssf(0.18, 0.0, std::fabs(er - 1.0)) * ssf(0.0, 0.4, et));
-                // eyebrows: an arch over each eye, soft at the ends
-                double bx = (fax - 0.34) / 0.17;   // (-1 at the inner end, +1 at the outer)
-                double arch = 0.636 + 0.018 * (1 - bx * bx) + 0.006 * bx + (fem ? 0.008 : 0);
-                double bw = (fem ? 0.007 : 0.011) * (1.15 - 0.45 * std::max(0.0, bx));   // (thicker inside, tapering out)
-                blend(brows, 0.92 * ssf(0.005, 0.0, std::fabs(t - arch) - bw) * ssf(0.05, 0.0, std::fabs(bx) - 0.95));
+                // a touch of colour on the cheeks and the nose's tip
+                blend(Color{200, 110, 100, 255}, 0.08 * std::exp(-std::pow((t - (F.noseT + F.eyeT) / 2) / 0.06, 2)) * std::exp(-std::pow((fax - F.eyeAx * 1.35) / 0.17, 2)));
+                blend(Color{205, 120, 110, 255}, 0.06 * std::exp(-std::pow((t - F.noseT) / 0.03, 2)) * std::exp(-std::pow(fax / 0.12, 2)));
+                // the nose's underside catches little light: a touch lighter there, so the nostrils don't read as smudges
+                blend(Color{255, 238, 226, 255}, 0.3 * std::exp(-std::pow((t - F.noseT + 0.035) / 0.022, 2)) * std::exp(-std::pow(fax / 0.17, 2)));
+                // the lips: the upper a bow, the lower fuller, a darker line where they meet
+                const double lw = F.eyeAx * 0.68;   // (a mouth about as wide as the eyes' middles are apart, a little less)
+                double lt = (t - F.mouthT) / mm;   // mm above where they meet
+                double k = std::min(1.0, fax / lw);
+                double upperTop = 7.5 - 1.6 * std::exp(-std::pow(fax / 0.05, 2)) - 4.5 * k * k;
+                double lowerBot = -(9.5 - 5.5 * k * k);
+                double inLip = (lt >= 0 ? ssf(1.2, 0.0, lt - upperTop) : ssf(1.2, 0.0, lowerBot - lt)) * ssf(0.03, 0.0, fax - lw);
+                blend(lips, inLip * (fem ? 1.0 : 0.8));
+                blend(Color{70, 32, 30, 255}, 0.65 * ssf(0.9, 0.0, std::fabs(lt)) * ssf(0.03, 0.0, fax - lw * 1.02));
+                // the eyes: white between the lids, a dark line along the upper lid's edge (the lashes), fainter under
+                {
+                    double u = (fax - eyeXc) / eyeHw;
+                    if (std::fabs(u) < 1.3) {
+                        double w = std::max(0.0, 1 - u * u);
+                        double us = std::max(0.0, 1 - std::pow(u + 0.12, 2));   // (the upper lid's highest point a little toward the nose)
+                        double top = eyeTc + eyeHh * std::pow(us, 0.7), bot = eyeTc - eyeHh * 0.8 * std::pow(w, 1.1);
+                        double soft = 0.5 * mm;
+                        double in = ssf(-soft, soft, t - bot) * ssf(soft, -soft, t - top) * ssf(1.0, 0.85, std::fabs(u));
+                        blend(white, in);
+                        double lash = (fem ? 1.1 : 0.85) * mm * (0.7 + 0.6 * std::max(0.0, u));   // (thicker toward the outer corner)
+                        blend(lid, 0.9 * ssf(lash + 0.4 * mm, lash * 0.3, std::fabs(t - top - lash * 0.4)) * ssf(1.12, 0.9, std::fabs(u)));
+                        blend(lid, 0.35 * ssf(0.8 * mm, 0.2 * mm, std::fabs(t - bot + 0.2 * mm)) * ssf(1.05, 0.7, std::fabs(u)));
+                        blend(Color{120, 80, 70, 255}, 0.12 * std::exp(-std::pow((t - top - 3 * mm) / (2.5 * mm), 2)) * w);   // (the crease above)
+                    }
+                }
+                // eyebrows: from the inner end over the eye, rising to a peak two thirds of the way out, then down
+                {
+                    const double b0 = F.eyeIn - 0.08, b1 = F.eyeOut + 0.07;
+                    double u = (fax - b0) / (b1 - b0);   // (0 inner end .. 1 outer)
+                    if (u > -0.1 && u < 1.1) {
+                        double uc = std::clamp(u, 0.0, 1.0);
+                        double lift = (fem ? 5.5 : 4.0) * std::sin(PI * std::pow(uc, 0.75)) * (1 - 0.35 * uc) - 1.0 * uc;   // mm
+                        double mid = F.browT + lift * mm;
+                        double half = (fem ? 1.5 : 2.6) * (1.05 - 0.65 * uc) * (0.75 + 0.25 * ssf(0.0, 0.2, uc)) * mm;   // (thicker inside, tapering out)
+                        double a = ssf(0.9 * mm, 0.0, std::fabs(t - mid) - half) * ssf(-0.08, 0.1, u) * ssf(1.06, 0.92, u);
+                        blend(brows, 0.9 * a);
+                    }
+                }
             }
             if (L.hair != "none") {
                 double hl = hairline(ang);
                 if (L.hair == "buzz") blend(mix(hair, skin, 0.3f), 0.85 * ssf(hl - 0.012, hl + 0.012, t));
                 else blend(hair, ssf(hl - 0.01, hl + 0.01, t));
-            } else if (!fem) blend(mix(skin, Color{40, 34, 30, 255}, 0.1f), 0.0);
+            }
             px[j * W + i] = Color{(unsigned char)r, (unsigned char)g, (unsigned char)b, 255};
         }
     }
@@ -760,7 +789,7 @@ Image headPaint(const NpcBone& h, const CharLook& L) {
 
 const HeadMesh& headMesh(const NpcBone& h, const CharLook& L) {
     char key[256];
-    std::snprintf(key, sizeof key, "%.2f %.2f %.3f %.3f %.3f|%s|%s|%s|%s", h.r0, h.len, h.width, h.depth, h.bulge, L.skin.c_str(), L.hair.c_str(), L.hairColor.c_str(), L.body.c_str());
+    std::snprintf(key, sizeof key, "%.2f %.2f %.3f %.3f %.3f %d|%s|%s|%s|%s", h.r0, h.len, h.width, h.depth, h.bulge, h.face, L.skin.c_str(), L.hair.c_str(), L.hairColor.c_str(), L.body.c_str());
     auto it = gHeads.find(key);
     if (it != gHeads.end()) { it->second.used = GetTime(); return it->second; }
     if (gHeads.size() > 96) {   // (the longest unused go)
@@ -769,9 +798,10 @@ const HeadMesh& headMesh(const NpcBone& h, const CharLook& L) {
         UnloadMesh(old->second.head); if (old->second.hasEars) UnloadMesh(old->second.ears); if (old->second.hasHair) UnloadMesh(old->second.hair); if (old->second.hasDrape) UnloadMesh(old->second.drape); UnloadTexture(old->second.tex);
         gHeads.erase(old);
     }
-    const int ROWS = 46, COLS = 44;   // (the last column is the first again, its u 1 instead of 0)
-    auto tOf = [&](int i) { return 0.012 + 0.988 * (double)i / (ROWS - 1); };
-    auto angOf = [&](int k) { double u = -1 + 2.0 * k / COLS; return PI * (u < 0 ? -1 : 1) * std::pow(std::fabs(u), 1.45); };   // (more of them round the face)
+    // (0.10.21) on the measured head's own grid, so every corner is a measured point (the last column is the first again)
+    const int ROWS = npcHeadRows(), COLS = npcHeadCols();
+    auto tOf = [&](int i) { return (double)i / (ROWS - 1); };
+    auto angOf = [&](int k) { return npcHeadAngle(k); };   // (more of them round the face)
     std::vector<std::vector<Vector3>> P(ROWS, std::vector<Vector3>(COLS + 1));
     for (int i = 0; i < ROWS; i++)
         for (int k = 0; k <= COLS; k++) { double x, z; npcHeadPoint(h, tOf(i), angOf(k), x, z); P[i][k] = {(float)x, (float)(tOf(i) * h.len), (float)z}; }
@@ -835,14 +865,14 @@ const HeadMesh& headMesh(const NpcBone& h, const CharLook& L) {
         // the hair: the head pushed out along its normals, more toward the crown, meeting the scalp at the hairline
         auto N = normals(P);
         int first = 0;
-        while (first < ROWS - 2 && tOf(first + 1) < 0.31) first++;
+        while (first < ROWS - 2 && tOf(first + 1) < 0.19) first++;
         std::vector<std::vector<Vector3>> S;
         for (int i = first; i < ROWS; i++) {
             std::vector<Vector3> row(COLS + 1);
             for (int k = 0; k <= COLS; k++) {
                 double t = tOf(i), a = angOf(k);
-                double up = ssf(hairline(a) - 0.01, hairline(a) + 0.13, t);
-                double thick = (L.hair == "short" ? 3.5 : 3) + 7 * ssf(0.6, 0.95, t);   // (thin at the sides, fuller on top)
+                double up = ssf(hairline(a) - 0.01, hairline(a) + 0.18, t);   // (0.10.21: thinning out toward its edge, not a cap's rim)
+                double thick = (L.hair == "short" ? 2.5 : 3) + 7 * ssf(0.55, 0.95, t);   // (thin at the sides, fuller on top)
                 double g = thick * up - 2.5 * (1 - up);   // (below the hairline it sinks under the skin: no edge)
                 row[k] = Vector3Add(P[i][k], Vector3Scale(N[i][k], (float)g));
             }
