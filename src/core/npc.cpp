@@ -208,6 +208,61 @@ double npcHeadFront(const NpcBone& h, double t, double x) {
 }
 
 namespace {
+#include "bodyshape.inc"
+int boneIndex(const NpcDef& n, const char* nm) { for (int i = 0; i < (int)n.bones.size(); i++) if (n.bones[i].name == nm) return i; return -1; }
+}  // namespace
+double npcTorsoU(const NpcDef& n, int bone, double t) {
+    int pel = boneIndex(n, "Pelvis"), che = boneIndex(n, "Chest");
+    if (pel < 0 || che < 0) return 0;
+    const double pl = n.bones[pel].len, cl = n.bones[che].len, span = pl + 0.9 * cl;   // (the upper arms hang from 0.9 up the chest)
+    return (bone == pel ? t * pl : pl + t * cl) / std::max(1.0, span);
+}
+namespace {
+// the measured torso's distance from its middle line at u and phi (0 front .. pi back), mm of the measured figure
+double torsoR(bool fem, double u, double phi) {
+    using namespace bodyshape;
+    const auto& T = fem ? FEMALE_TORSO : MALE_TORSO;
+    double fr = (std::clamp(u, T_LO, T_HI) - T_LO) / (T_HI - T_LO) * (T_ROWS - 1), fc = std::clamp(std::fabs(phi), 0.0, 3.14159265358979) / 3.14159265358979 * (T_COLS - 1);
+    int r0 = std::min((int)fr, T_ROWS - 2), c0 = std::min((int)fc, T_COLS - 2);
+    double wr = fr - r0, wc = fc - c0;
+    return (T[r0][c0] * (1 - wc) + T[r0][c0 + 1] * wc) * (1 - wr) + (T[r0 + 1][c0] * (1 - wc) + T[r0 + 1][c0 + 1] * wc) * wr;
+}
+}  // namespace
+bool npcTorsoPoint(const NpcDef& n, int bone, double t, double cx, double cz, double& x, double& z) {
+    int pel = boneIndex(n, "Pelvis"), che = boneIndex(n, "Chest");
+    if (pel < 0 || che < 0 || (bone != pel && bone != che)) return false;
+    const double u = npcTorsoU(n, bone, t);
+    if (u > bodyshape::T_HI) return false;
+    const bool fem = n.look.body == "female";
+    // sized to the character's own torso: its bones' half-width and half-depth over the trunk against the measured ones
+    double W = 0, D = 0;
+    const int N = 17;
+    const double pl = n.bones[pel].len, cl = n.bones[che].len, span = pl + 0.9 * cl;
+    for (int i = 0; i < N; i++) {
+        double h = 0.8 * span * i / (N - 1);   // (mm up from the hip joints)
+        const NpcBone& b = h < pl ? n.bones[pel] : n.bones[che];
+        double r = npcBoneRadius(b, std::clamp(h < pl ? h / std::max(1.0, pl) : (h - pl) / std::max(1.0, cl), 0.0, 1.0));
+        W += r * b.width / N; D += r * b.depth / N;
+    }
+    const double sx = W / (fem ? bodyshape::FEMALE_W : bodyshape::MALE_W), sz = D / (fem ? bodyshape::FEMALE_D : bodyshape::MALE_D);
+    const double r = torsoR(fem, u, std::atan2(std::fabs(cx), cz));
+    x = cx * r * sx; z = cz * r * sz;
+    return true;
+}
+double npcLimbShape(bool fem, int part, double t, double phi) {
+    using namespace bodyshape;
+    if (part < 0 || part >= LIMBS) return 1;
+    const auto& T = (fem ? FEMALE_LIMB : MALE_LIMB)[part];
+    const double TWO_PI = 6.28318530717959;
+    double fr = std::clamp(t, 0.0, 1.0) * (L_ROWS - 1), fc = (phi - TWO_PI * std::floor(phi / TWO_PI)) / TWO_PI * L_COLS;
+    int r0 = std::min((int)fr, L_ROWS - 2), c0 = std::min((int)fc, L_COLS - 1), c1 = (c0 + 1) % L_COLS;
+    double wr = fr - r0, wc = fc - c0;
+    double s = (T[r0][c0] * (1 - wc) + T[r0][c1] * wc) * (1 - wr) + (T[r0 + 1][c0] * (1 - wc) + T[r0 + 1][c1] * wc) * wr;
+    double bulge = T[r0][L_COLS] * (1 - wr) + T[r0 + 1][L_COLS] * wr;
+    return s * bulge;
+}
+
+namespace {
 struct EarFrame { double B[3], n[3], bd[3], up[3] = {0, 1, 0}, k = 1; };
 EarFrame earFrame(const NpcBone& h, int side) {
     EarFrame f;
@@ -621,11 +676,16 @@ NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
     }
     // extras
     if (L.belt && (L.top == "tshirt" || L.top == "tank" || L.top == "longsleeve")) {   // (0.9.6: under a jacket or coveralls it doesn't show)
-        const NpcBone& pv = I("Pelvis");
-        // hugging the body at the waist: its thickness there, a little out (the body is a rounded square across)
-        double rw = npcBoneRadius(pv, 0.72) / H;
-        add("Pelvis", piece("Belt", 0.66, 0, 0, 30, rw * 1.04 + 2, rw * 1.04 + 2, 0, 0, L.beltColor, "cylinder", pv.width, pv.depth));
-        add("Pelvis", piece("Buckle", 0.76, 0, rw * pv.depth * 1.04 + 1, 6, 14, 14, 90, 0, "#b8a46a", "box", 1.3, 1));
+        // hugging the body at the waist (0.10.22: the measured body's width there, and the front or back, whichever
+        // sticks out more), a little out
+        const int pelI = find("Pelvis");
+        double hw = 0, zf = 0, zb = 0, tmp = 0;
+        npcTorsoPoint(n, pelI, 0.76, 1, 0, hw, tmp);
+        npcTorsoPoint(n, pelI, 0.76, 0, 1, tmp, zf);
+        npcTorsoPoint(n, pelI, 0.76, 0, -1, tmp, zb);
+        const double rd = std::max(zf, -zb) + 3, rw = hw + 3;
+        add("Pelvis", piece("Belt", 0.66, 0, 0, 30, rd / H, rd / H, 0, 0, L.beltColor, "cylinder", rw / rd, 1));
+        add("Pelvis", piece("Buckle", 0.76, 0, (zf + 3) / H, 6, 14, 14, 90, 0, "#b8a46a", "box", 1.3, 1));
     }
     if (L.hat && L.hatStyle == "beanie") {   // a knitted beanie: snug over the crown, a folded cuff round the brow
         const double bt = npcFace(head).browT + 0.06;   // (0.10.21: the cuff just over the brows, the crown hugged)

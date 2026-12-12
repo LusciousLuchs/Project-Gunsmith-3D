@@ -13,6 +13,7 @@
 #include "map.hpp"
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <cmath>
 #include <filesystem>
@@ -691,7 +692,11 @@ Color mix(Color a, Color b, float t) {
 
 // the head: its sculpted surface with its skin painted on (lips, eyebrows, the hairline, a buzz cut's stubble) and a
 // shell of hair over the top; in the head bone's frame (mm), kept per look
-struct HeadMesh { Mesh head{}, hair{}, drape{}, ears{}; bool hasHair = false, hasDrape = false, hasEars = false; Texture2D tex{}; double used = 0; };
+struct HeadMesh { Mesh head{}, hair{}, drape{}, ears{}; bool hasHair = false, hasDrape = false, hasEars = false; Texture2D tex{}, strands{}; double used = 0; };
+// (0.10.22) what long hair rests on below the head, in the head bone's frame (mm; y up it, the head's middle line at
+// x = z = 0): the neck, then slices of the torso by height (half-width, how far back and forward), from the body's
+// own bones, so it falls over this character's shoulders and down its back
+struct HairRest { double neckLen = 90, neckR = 45; std::vector<std::array<double, 4>> slices; };   // (y, half-width, back, front), top down
 std::map<std::string, HeadMesh> gHeads;
 
 double hairline(double ang) {   // how far up the head (t) the hair starts, all the way round: high on the forehead, low at the back
@@ -787,15 +792,164 @@ Image headPaint(const NpcBone& h, const CharLook& L) {
     return img;
 }
 
-const HeadMesh& headMesh(const NpcBone& h, const CharLook& L) {
+// (0.10.22) Long hair: a thick sheet of it from the crown round the back of the head (in front of the ears to the
+// back), each lock falling straight down from where it leaves the skull, resting on the neck, the shoulders and the
+// back below (pushed out of them as it goes, so over the shoulders it spreads), in clumps that end in tapered, uneven
+// tips. In the head bone's frame; `strands` gets a streaked picture of the hair's colour (the sheet's u runs round it).
+Mesh longHair(const NpcBone& h, const CharLook& L, const HairRest& rest, Texture2D& strands) {
+    const int NC = 72, NR = 48;
+    const double A0 = 1.32;   // (from just in front of the ear, round the back to the other)
+    const double len = h.len;
+    auto hash = [](int k) { unsigned x = (unsigned)k * 2654435761u; x ^= x >> 15; x *= 0x2c1b3c6du; x ^= x >> 12; return (x & 0xffff) / 65535.0; };
+    // the head's own aspect, to find which of its angles points toward a hair point
+    double xs, zs, xq, zq;
+    npcHeadPoint(h, 0.55, PI / 2, xs, zs); npcHeadPoint(h, 0.55, 0, xq, zq);
+    const double aspect = std::fabs(zq) / std::max(1.0, std::fabs(xs));
+    auto shell = [&](double t) { return 3 + 7 * ssf(0.55, 0.95, t) + 1.5; };   // (just over the short hair's shell)
+    // push p (x, z) out of whatever is at height y, `off` clear of it
+    auto pushOut = [&](double y, double& x, double& z, double off) {
+        double t = y / len;
+        if (t >= 0 && t <= 1) {   // the head
+            double a = std::atan2(x * aspect, z), hx, hz;
+            npcHeadPoint(h, t, a, hx, hz);
+            double rh = std::hypot(hx, hz) + shell(t), rp = std::hypot(x, z);
+            if (rp < rh && rp > 1e-6) { x *= rh / rp; z *= rh / rp; }
+        }
+        // the neck, then the torso's slices
+        double w = 0, back = 0, front = 0;
+        if (y <= 0 && y >= -rest.neckLen - 30) { w = back = front = rest.neckR; }
+        for (size_t i = 0; i + 1 < rest.slices.size(); i++) {
+            const auto &u0 = rest.slices[i], &u1 = rest.slices[i + 1];
+            if (y <= u0[0] && y >= u1[0]) {
+                double f = (u0[0] - y) / std::max(1e-6, u0[0] - u1[0]);
+                w = std::max(w, u0[1] + (u1[1] - u0[1]) * f);
+                back = std::max(back, u0[2] + (u1[2] - u0[2]) * f);
+                front = std::max(front, u0[3] + (u1[3] - u0[3]) * f);
+            }
+        }
+        if (!rest.slices.empty() && y < rest.slices.back()[0]) { w = std::max(w, rest.slices.back()[1]); back = std::max(back, rest.slices.back()[2]); front = std::max(front, rest.slices.back()[3]); }
+        if (w > 0) {
+            // (a rounded square, as the shoulders are drawn: an ellipse let their corners through the hair)
+            double d = (z < 0 ? back : front) + off, e = std::cbrt(std::pow(std::fabs(x) / (w + off), 3) + std::pow(std::fabs(z) / d, 3));
+            if (e < 1 && e > 1e-6) { x /= e; z /= e; }
+        }
+    };
+    // each column: its angle, its length (shorter toward the face, in clumps of five with a point in the middle)
+    std::vector<std::vector<Vector3>> O(NR, std::vector<Vector3>(NC)), I(NR, std::vector<Vector3>(NC));
+    for (int k = 0; k < NC; k++) {
+        const double v = (double)k / (NC - 1), a = A0 + v * (2 * PI - 2 * A0);   // (through pi: the middle of the back)
+        const double back = std::sin(PI * v);   // (1 in the middle of the back, 0 by the ears)
+        const int clump = k / 5;
+        const double inClump = (k % 5) / 4.0, point = 1 - std::fabs(inClump - 0.5) * 2;
+        const double drop = len * (1.15 + 0.35 * back + 0.07 * point + 0.08 * (hash(clump) - 0.5));   // (below the chin's height)
+        const double t0 = 0.72 + 0.14 * back;
+        double x, z;
+        npcHeadPoint(h, t0, a, x, z);
+        double r = std::hypot(x, z), off0 = shell(t0);
+        x *= (r + off0) / r; z *= (r + off0) / r;
+        const double y0 = t0 * len, y1 = -drop;
+        double px = x, pz = z;
+        for (int i = 0; i < NR; i++) {
+            const double sAlong = (double)i / (NR - 1), y = y0 + (y1 - y0) * sAlong;
+            if (y < 0) { px *= 0.985; pz *= 0.985; }   // (below the head it settles in against the neck and back)
+            pushOut(y, px, pz, 2.5);
+            // clumps: each lock rounder in the middle, the hair parting a little between them lower down
+            const double sep = ssf(0.25, 0.9, sAlong);
+            double rr = std::hypot(px, pz);
+            double bump = (1.5 + 2.5 * sep) * std::sin(PI * inClump);
+            double ox = px + px / rr * bump, oz = pz + pz / rr * bump;
+            const double thick = 7.5 * (1 - 0.35 * sAlong) * (1 - ssf(0.7, 1.0, sAlong)) * (0.4 + 0.6 * std::sin(PI * std::clamp(inClump * 1.1 - 0.05, 0.0, 1.0)) * sep + 0.6 * (1 - sep)) + 0.3;
+            O[i][k] = {(float)ox, (float)y, (float)oz};
+            I[i][k] = {(float)(ox - px / rr * thick), (float)y, (float)(oz - pz / rr * thick)};
+            // (the tips draw together: the last rows of a lock lean toward its middle)
+            const double pinch = ssf(0.82, 1.0, sAlong) * (inClump - 0.5) * 0.6;
+            if (pinch != 0) {
+                double ta = -pinch * (2 * PI - 2 * A0) / (NC - 1) * 5;   // (toward the clump's middle, round the head)
+                double c = std::cos(ta), sn = std::sin(ta);
+                for (Vector3* q : {&O[i][k], &I[i][k]}) { double qx = q->x * c + q->z * sn, qz = -q->x * sn + q->z * c; q->x = (float)qx; q->z = (float)qz; }
+            }
+        }
+    }
+    std::vector<float> pos, nrm, uv;
+    auto quadGrid = [&](const std::vector<std::vector<Vector3>>& Q, bool outward) {
+        auto N = [&](int i, int k) {
+            Vector3 a = Vector3Subtract(Q[i][std::min(k + 1, NC - 1)], Q[i][std::max(k - 1, 0)]);
+            Vector3 b = Vector3Subtract(Q[std::min(i + 1, NR - 1)][k], Q[std::max(i - 1, 0)][k]);
+            Vector3 n = Vector3Normalize(Vector3CrossProduct(a, b));
+            Vector3 c{Q[i][k].x, 0, Q[i][k].z};
+            if ((Vector3DotProduct(n, c) < 0) == outward) n = Vector3Negate(n);
+            return n;
+        };
+        auto put = [&](int i, int k) {
+            Vector3 n = N(i, k);
+            pos.insert(pos.end(), {Q[i][k].x, Q[i][k].y, Q[i][k].z});
+            nrm.insert(nrm.end(), {n.x, n.y, n.z});
+            uv.insert(uv.end(), {(float)(k / 5.0 * 0.5), (float)((double)i / (NR - 1))});
+        };
+        for (int i = 0; i + 1 < NR; i++)
+            for (int k = 0; k + 1 < NC; k++) { put(i, k); put(i + 1, k); put(i + 1, k + 1); put(i, k); put(i + 1, k + 1); put(i, k + 1); }
+    };
+    quadGrid(O, true);
+    quadGrid(I, false);
+    for (int k : {0, NC - 1})   // the two edges by the ears: closed
+        for (int i = 0; i + 1 < NR; i++) {
+            Vector3 q[4] = {O[i][k], I[i][k], I[i + 1][k], O[i + 1][k]};
+            Vector3 n = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(q[1], q[0]), Vector3Subtract(q[3], q[0])));
+            if ((k == 0) != (Vector3DotProduct(n, Vector3Subtract(O[i][1], O[i][0])) < 0)) n = Vector3Negate(n);
+            for (int j : {0, 1, 2, 0, 2, 3}) {
+                pos.insert(pos.end(), {q[j].x, q[j].y, q[j].z});
+                nrm.insert(nrm.end(), {n.x, n.y, n.z});
+                uv.insert(uv.end(), {0.f, (float)((double)(i + (j >= 2)) / (NR - 1))});
+            }
+        }
+    Mesh m{};
+    m.vertexCount = (int)pos.size() / 3; m.triangleCount = m.vertexCount / 3;
+    m.vertices = (float*)RL_MALLOC(pos.size() * sizeof(float)); std::copy(pos.begin(), pos.end(), m.vertices);
+    m.normals = (float*)RL_MALLOC(nrm.size() * sizeof(float)); std::copy(nrm.begin(), nrm.end(), m.normals);
+    m.texcoords = (float*)RL_MALLOC(uv.size() * sizeof(float)); std::copy(uv.begin(), uv.end(), m.texcoords);
+    UploadMesh(&m, false);
+    // the strands: the hair's colour in fine streaks along it, darker toward the roots and between the locks
+    const int W = 128, H = 256;
+    Image img = GenImageColor(W, H, WHITE);
+    Color* px = (Color*)img.data;
+    Color hc = hexColor(L.hairColor);
+    std::vector<double> streak(W);
+    for (int x = 0; x < W; x++) {
+        double f = 0;
+        for (int o = 0; o < 4; o++) f += (hash(x / (1 << o) + o * 977) - 0.5) / (o + 1);
+        streak[x] = 0.9 + 0.32 * f;
+    }
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            double v = (double)y / (H - 1);
+            double g = streak[x] * (0.86 + 0.14 * ssf(0.0, 0.25, v)) * (1 + 0.05 * std::sin(v * 40 + x * 0.3));
+            g *= 0.9 + 0.1 * std::sin(PI * (x % 64) / 64.0);   // (the middle of each lock catches more light)
+            auto c = [&](unsigned char ch) { return (unsigned char)std::clamp(ch * g + 6, 0.0, 255.0); };
+            px[y * W + x] = Color{c(hc.r), c(hc.g), c(hc.b), 255};
+        }
+    strands = LoadTextureFromImage(img);
+    UnloadImage(img);
+    GenTextureMipmaps(&strands);
+    SetTextureFilter(strands, TEXTURE_FILTER_TRILINEAR);
+    SetTextureWrap(strands, TEXTURE_WRAP_REPEAT);
+    return m;
+}
+
+const HeadMesh& headMesh(const NpcBone& h, const CharLook& L, const HairRest& rest) {
     char key[256];
     std::snprintf(key, sizeof key, "%.2f %.2f %.3f %.3f %.3f %d|%s|%s|%s|%s", h.r0, h.len, h.width, h.depth, h.bulge, h.face, L.skin.c_str(), L.hair.c_str(), L.hairColor.c_str(), L.body.c_str());
-    auto it = gHeads.find(key);
+    std::string fullKey = key;
+    if (L.hair == "long") {   // (what it rests on, to the millimetre: the same every frame however the body moves)
+        char b[64];
+        std::snprintf(b, sizeof b, "|%.0f %.0f", rest.neckLen, rest.neckR); fullKey += b;
+        for (auto& sl : rest.slices) { std::snprintf(b, sizeof b, " %.0f,%.0f,%.0f,%.0f", sl[0], sl[1], sl[2], sl[3]); fullKey += b; }
+    }
+    auto it = gHeads.find(fullKey);
     if (it != gHeads.end()) { it->second.used = GetTime(); return it->second; }
     if (gHeads.size() > 96) {   // (the longest unused go)
         auto old = gHeads.begin();
         for (auto i = gHeads.begin(); i != gHeads.end(); ++i) if (i->second.used < old->second.used) old = i;
-        UnloadMesh(old->second.head); if (old->second.hasEars) UnloadMesh(old->second.ears); if (old->second.hasHair) UnloadMesh(old->second.hair); if (old->second.hasDrape) UnloadMesh(old->second.drape); UnloadTexture(old->second.tex);
+        UnloadMesh(old->second.head); if (old->second.hasEars) UnloadMesh(old->second.ears); if (old->second.hasHair) UnloadMesh(old->second.hair); if (old->second.hasDrape) { UnloadMesh(old->second.drape); UnloadTexture(old->second.strands); } UnloadTexture(old->second.tex);
         gHeads.erase(old);
     }
     // (0.10.21) on the measured head's own grid, so every corner is a measured point (the last column is the first again)
@@ -883,30 +1037,7 @@ const HeadMesh& headMesh(const NpcBone& h, const CharLook& L) {
             double t = tOf(first + i + 1);
             return t > std::min(hairline(angOf(k)), hairline(angOf(k + 1))) - 0.03;
         });
-        if (L.hair == "long") {   // long hair: a curtain round the back of the head, from above the ears down past the shoulders
-            std::vector<std::vector<Vector3>> C;
-            const int CR = 18;
-            for (int i = 0; i < CR; i++) {
-                double y = h.len * (0.62 - 1.55 * i / (CR - 1.0));   // (head frame: down the neck to the shoulders)
-                double t = std::clamp(y / h.len, 0.0, 1.0);
-                std::vector<Vector3> row(COLS + 1);
-                for (int k = 0; k <= COLS; k++) {
-                    double a = angOf(k), back = std::fabs(a);
-                    double ac = std::clamp((back - 1.2) / (PI - 1.2), 0.0, 1.0);   // (0 at the front edge by the ear, 1 at the back)
-                    double ra = 1.2 + ac * (PI - 1.2);
-                    double x, z;
-                    npcHeadPoint(h, std::max(t, 0.45), (a < 0 ? -1 : 1) * ra, x, z);
-                    double below = std::clamp(-(y - 0.45 * h.len) / h.len, 0.0, 1.2);
-                    double out = 10 + 30 * below * below + 6 * below;   // (falls clear of the neck, flaring onto the shoulders)
-                    double l = std::max(1e-6, std::hypot(x / h.width, z));
-                    row[k] = {(float)(x + out * x / l / std::max(0.5, h.width) * h.width * 0.9), (float)y, (float)(z + out * z / l - 12 * below)};
-                }
-                C.push_back(row);
-            }
-            auto CN = normals(C);
-            hm.drape = build(C, CN, 0, [&](int, int k) { return std::fabs(angOf(k)) > 1.25 && std::fabs(angOf(k + 1)) > 1.25; }, true);
-            hm.hasDrape = true;
-        }
+        if (L.hair == "long") { hm.drape = longHair(h, L, rest, hm.strands); hm.hasDrape = true; }
         hm.hasHair = true;
     }
     Image img = headPaint(h, L);
@@ -914,7 +1045,7 @@ const HeadMesh& headMesh(const NpcBone& h, const CharLook& L) {
     UnloadImage(img);
     GenTextureMipmaps(&hm.tex);
     SetTextureFilter(hm.tex, TEXTURE_FILTER_TRILINEAR);
-    return gHeads[key] = hm;
+    return gHeads[fullKey] = hm;
 }
 }  // namespace
 
@@ -966,22 +1097,29 @@ void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Colo
         }
     };
     {   // the torso: from below the hips up through the chest, closing in to the base of the neck
-        Tube t; t.sides = jacket ? 48 : 24;   // (0.9.6: a multiple of 4, so a quad sits right on the front's middle: a jacket's zip)
-        const double b = L.body == "female" ? 1 : 0;   // (a woman's chest swells forward: part of the one skin, not added pieces)
+        Tube t; t.sides = jacket ? 48 : 32;   // (0.9.6: a multiple of 4, so a quad sits right on the front's middle: a jacket's zip)
         const double J = jacket ? 1.04 : 1;   // (a jacket stands a little off the body)
-        t.rings = {{pel, -1, -0.12, 0, 0, 0.55}, {pel, -1, 0.0, 0, 0, 0.95}, {pel, -1, 0.5, 0, 0, 1 * (jacket ? 1.03 : 1)}, {pel, che, 1, 0, 0.5, 1 * J}, {che, -1, 0.2, 0, 0, 0.97 * J},
-                   {che, -1, 0.35, 0, 0, 1 * J}, {che, -1, 0.47, 0, 0, 1 * J, 0.24 * b}, {che, -1, 0.56, 0, 0, 1 * J, 0.4 * b}, {che, -1, 0.65, 0, 0, 1 * J, 0.34 * b},
-                   {che, -1, 0.74, 0, 0, 1 * J, 0.12 * b}, {che, -1, 0.84, 0, 0, 1 * J, 0, 3.0}, {che, -1, 0.92, 0, 0, 1.0 * J, 0, 2.8}, {che, -1, 0.98, 0, 0, 0.93 * J, 0, 2.5},
-                   {che, -1, 1.03, 0, 0, 0.76 * J, 0, 2.2}, {che, -1, 1.07, 0, 0, 0.5, 0, 2}, {che, -1, 1.1, 0, 0, 0.28, 0, 2}};   // (round shoulders sloping in to the neck)
-        t.cols = {T(pants), T(pants), T(pants)};
-        while (t.cols.size() + 1 < t.rings.size()) t.cols.push_back(T(top));
-        if (jacket && !coverall) { t.cols[1] = t.cols[2] = T(top); }   // (a jacket hangs over the hips)
+        // (0.10.22) the trunk's rings follow the measured body (npcTorsoPoint: hips, waist, chest, back, a woman's
+        // bust), close together so its curves show; the shoulders above the armpits are still round ones of our own
+        t.rings = {{pel, -1, -0.12, 0, 0, 0.55}, {pel, -1, 0.0, 0, 0, 0.97}};
+        for (double v : {0.14, 0.28, 0.42, 0.56, 0.7, 0.85}) t.rings.push_back({pel, -1, v, 0, 0, v > 0.3 ? J : 1});
+        t.rings.push_back({pel, che, 1, 0, 0.5, J});
+        for (double v : {0.1, 0.2, 0.3, 0.4, 0.5, 0.57, 0.63, 0.69, 0.74, 0.79}) t.rings.push_back({che, -1, v, 0, 0, J});
+        for (auto [v, k, ex] : {std::tuple{0.84, 1.0, 3.0}, {0.92, 1.0, 2.8}, {0.98, 0.93, 2.5}, {1.03, 0.76, 2.2}})
+            t.rings.push_back({che, -1, v, 0, 0, k * J, 0, ex});
+        t.rings.push_back({che, -1, 1.07, 0, 0, 0.5, 0, 2});
+        t.rings.push_back({che, -1, 1.1, 0, 0, 0.28, 0, 2});   // (round shoulders sloping in to the neck)
+        for (size_t i = 0; i + 1 < t.rings.size(); i++) {   // trousers up to the waist (a jacket hangs over the hips)
+            const RingAt& up = t.rings[i + 1];
+            const bool trousers = jacket && !coverall ? i == 0 : up.a == pel;
+            t.cols.push_back(T(trousers ? pants : top));
+        }
         if (hivis) for (double v : {0.24, 0.31, 0.5, 0.57}) split(t, che, v);
         if (hunting || coverall) for (double v : {0.6, 0.7}) split(t, che, v);
         tubes.push_back(t);
     }
     {   // the neck: from inside the shoulders up into the head (a jacket's collar stands round its base)
-        Tube t; t.sides = 12;
+        Tube t; t.sides = 16;
         if (jacket) {
             t.rings = {{nec, -1, -0.35, 0, 0, 1}, {nec, -1, 0.0, 0, 0, 1.32}, {nec, -1, 0.34, 0, 0, 1.3}, {nec, -1, 0.36, 0, 0, 0.98}, {nec, -1, 0.5, 0, 0, 0.95},
                        {nec, -1, 1.0, 0, 0, 0.95}, {nec, -1, 1.3, 0, 0, 0.85}};
@@ -998,26 +1136,35 @@ void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Colo
         std::string s = std::string(" (") + sd + ")";
         int ua = boneNamed(n, "Upper arm" + s), fa = boneNamed(n, "Forearm" + s), th = boneNamed(n, "Thigh" + s), sh = boneNamed(n, "Shin" + s);
         if (ua >= 0 && fa >= 0) {   // an arm: from the round of the shoulder to the wrist
-            Tube t; t.sides = 12;
+            Tube t; t.sides = 16;
             const double J = jacket ? 1.07 : 1;
-            t.rings = {{ua, -1, -0.04, 0, 0, 0.4}, {ua, -1, 0.0, 0, 0, 0.8 * J}, {ua, -1, 0.07, 0, 0, 0.98 * J}, {ua, -1, 0.17, 0, 0, 1.0 * J}, {ua, -1, 0.3, 0, 0, 1 * J}, {ua, -1, 0.55, 0, 0, 1 * J},
-                       {ua, -1, 0.8, 0, 0, 0.96 * J}, {ua, fa, 1, 0, 0.5, 0.92 * J}, {fa, -1, 0.2, 0, 0, 1 * J}, {fa, -1, 0.5, 0, 0, 1 * J}, {fa, -1, 0.8, 0, 0, 0.95 * J},
-                       {fa, -1, 1.0, 0, 0, 0.9 * (jacket ? 1.1 : 1)}, {fa, -1, 1.05, 0, 0, 0.6}};
+            t.rings = {{ua, -1, -0.04, 0, 0, 0.4}, {ua, -1, 0.0, 0, 0, 0.8 * J}, {ua, -1, 0.07, 0, 0, 0.98 * J}};
+            for (double v : {0.17, 0.3, 0.42, 0.55, 0.68, 0.8}) t.rings.push_back({ua, -1, v, 0, 0, J});
+            t.rings.push_back({ua, fa, 1, 0, 0.5, 0.96 * J});
+            for (double v : {0.12, 0.25, 0.4, 0.55, 0.7, 0.85}) t.rings.push_back({fa, -1, v, 0, 0, J});
+            t.rings.push_back({fa, -1, 1.0, 0, 0, 0.95 * (jacket ? 1.1 : 1)});
+            t.rings.push_back({fa, -1, 1.05, 0, 0, 0.6});
             Color sl = sleeves ? top : skin;
             Color upper = L.top == "tank" ? skin : top;
-            t.cols = {T(upper), T(upper), T(upper), T(upper), T(upper), T(sl), T(sl), T(sl), T(sl), T(sl), T(sl), T(sl)};   // (a T-shirt's sleeve ends half way down the upper arm)
+            for (size_t i = 0; i + 1 < t.rings.size(); i++) {   // (a T-shirt's sleeve ends half way down the upper arm)
+                const RingAt& up = t.rings[i + 1];
+                t.cols.push_back(T(up.a == ua && up.b < 0 && up.ta <= 0.55 + 1e-6 ? upper : sl));
+            }
             if (jacket) split(t, fa, 0.88);   // (the cuff)
             if (hivis) { split(t, ua, 0.6); split(t, ua, 0.7); split(t, fa, 0.42); split(t, fa, 0.52); }
             armTubes.push_back((int)tubes.size());
             tubes.push_back(t);
         }
         if (th >= 0 && sh >= 0) {   // a leg: from inside the hips to the ankle
-            Tube t; t.sides = 12;
+            Tube t; t.sides = 16;
             Color low = L.pants == "shorts" && !coverall ? skin : pants;
-            t.rings = {{th, -1, -0.15, 0, 0, 0.6}, {th, -1, 0.0, 0, 0, 1}, {th, -1, 0.3, 0, 0, 1}, {th, -1, 0.6, 0, 0, 0.98}, {th, -1, 0.85, 0, 0, 0.95},
-                       {th, sh, 1, 0, 0.5, 0.93}, {sh, -1, 0.2, 0, 0, 1}, {sh, -1, 0.45, 0, 0, 1.02}, {sh, -1, 0.75, 0, 0, 0.95}, {sh, -1, 1.0, 0, 0, 0.88},
-                       {sh, -1, 1.06, 0, 0, 0.5}};
-            t.cols = {T(pants), T(pants), T(pants), T(pants), T(pants), T(low), T(low), T(low), T(low), T(low)};
+            t.rings = {{th, -1, -0.15, 0, 0, 0.6}, {th, -1, 0.0, 0, 0, 1}};
+            for (double v : {0.15, 0.3, 0.45, 0.6, 0.75, 0.88}) t.rings.push_back({th, -1, v, 0, 0, 1});
+            t.rings.push_back({th, sh, 1, 0, 0.5, 0.97});
+            for (double v : {0.1, 0.2, 0.32, 0.45, 0.6, 0.75, 0.88}) t.rings.push_back({sh, -1, v, 0, 0, 1});
+            t.rings.push_back({sh, -1, 1.0, 0, 0, 0.93});
+            t.rings.push_back({sh, -1, 1.06, 0, 0, 0.5});
+            for (size_t i = 0; i + 1 < t.rings.size(); i++) t.cols.push_back(T(t.rings[i + 1].a == th ? pants : low));
             if (L.feet == "wellies" || L.feet == "boots") {   // a boot's top: a ring just under the trouser leg, then the boot, wider
                 const double top0 = L.feet == "wellies" ? 0.26 : 0.74;
                 split(t, sh, top0 - 0.02); split(t, sh, top0); split(t, sh, top0 + 0.05);
@@ -1030,19 +1177,60 @@ void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Colo
         }
     }
     Buckets B;
+    // (0.10.22) each limb's measured shape (npcLimbShape) turned to suit the body: its front and the outside of the
+    // body found in the bone's own frame from how the character stands (so it turns with the limb as it moves)
+    const bool fem = L.body == "female";
+    struct LimbFrame { int part = -1; double fx = 0, fz = 1, lx = 1, lz = 0; };
+    std::vector<LimbFrame> LF(n.bones.size());
+    {
+        const auto P0 = npcPose(n);
+        auto dot = [](const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+        for (int i = 0; i < (int)n.bones.size(); i++) {
+            const std::string& nm = n.bones[i].name;
+            int part = nm.rfind("Upper arm", 0) == 0 ? NPC_UPPERARM : nm.rfind("Forearm", 0) == 0 ? NPC_FOREARM : nm.rfind("Thigh", 0) == 0 ? NPC_THIGH
+                     : nm.rfind("Shin", 0) == 0 ? NPC_SHIN : i == nec ? NPC_NECK : -1;
+            if (part < 0 || !n.bones[i].body) continue;
+            const NpcBoneAt& pv = P0[part == NPC_NECK ? che : pel];
+            int root = i;   // (the upper arm or thigh: which side of the body it hangs from)
+            if ((part == NPC_FOREARM || part == NPC_SHIN) && n.bones[i].parent >= 0) root = n.bones[i].parent;
+            double off[3] = {P0[root].a[0] - P0[pel].a[0], P0[root].a[1] - P0[pel].a[1], P0[root].a[2] - P0[pel].a[2]};
+            const double sg = part == NPC_NECK ? 1 : dot(off, pv.x) < 0 ? -1 : 1;
+            LimbFrame f; f.part = part;
+            f.fx = dot(pv.z, P0[i].x); f.fz = dot(pv.z, P0[i].z);
+            double fl = std::hypot(f.fx, f.fz);
+            if (fl < 0.2) { f.fx = 0; f.fz = 1; } else { f.fx /= fl; f.fz /= fl; }
+            f.lx = sg * dot(pv.x, P0[i].x); f.lz = sg * dot(pv.x, P0[i].z);
+            double along = f.lx * f.fx + f.lz * f.fz;
+            f.lx -= along * f.fx; f.lz -= along * f.fz;
+            double ll = std::hypot(f.lx, f.lz);
+            if (ll < 1e-3) { f.lx = f.fz * sg; f.lz = -f.fx * sg; } else { f.lx /= ll; f.lz /= ll; }
+            LF[i] = f;
+        }
+    }
     auto ringPts = [&](const RingAt& r, int sides) {
         std::vector<Vector3> out(sides);
         auto on = [&](int bi, double t, double cx, double cz) {
             const NpcBone& b = n.bones[bi];
             double rad = npcBoneRadius(b, std::clamp(t, 0.0, 1.0)) * r.shrink;
+            if (LF[bi].part >= 0) {   // a measured limb
+                const LimbFrame& f = LF[bi];
+                double phi = std::atan2(cx * f.lx + cz * f.lz, cx * f.fx + cz * f.fz);
+                double k = npcLimbShape(fem, f.part, t, phi);
+                return Vector3Transform(Vector3{(float)(cx * rad * k), (float)(t * b.len), (float)(cz * rad * k)}, M[bi]);
+            }
             bool sq = b.shape == "box" || b.shape == "wedge";
             double ex = r.ex > 0 ? r.ex : sq ? 3.5 : 2;   // a rounded square across a box-shaped bone (the chest), round elsewhere
             double px = (cx < 0 ? -1 : 1) * std::pow(std::fabs(cx), 2 / ex), pz = (cz < 0 ? -1 : 1) * std::pow(std::fabs(cz), 2 / ex);
-            if (r.bust > 0 && cz > 0) {   // two soft curves either side of the middle, on the front only
-                double lobe = std::exp(-std::pow((std::fabs(cx) - 0.42) / 0.3, 2));
-                pz += r.bust * std::pow(cz, 1.5) * (0.35 + 0.65 * lobe);
+            double x = px * rad * b.width, z = pz * rad * b.depth, mx, mz;
+            if ((bi == pel || bi == che) && npcTorsoPoint(n, bi, t, cx, cz, mx, mz)) {   // the measured trunk, eased into the round shoulders
+                // (the sides hand over below the armpits, where the arms were in the way of measuring; the chest and
+                // back carry on up to the collarbones)
+                auto ss = [](double a, double b, double v) { double q = std::clamp((v - a) / (b - a), 0.0, 1.0); return q * q * (3 - 2 * q); };
+                const double u = npcTorsoU(n, bi, t), wSide = 1 - ss(0.74, 0.85, u), wFront = 1 - ss(0.86, 0.97, u);
+                const double w = wFront + (wSide - wFront) * cx * cx;
+                x += (mx * r.shrink - x) * w; z += (mz * r.shrink - z) * w;
             }
-            return Vector3Transform(Vector3{(float)(px * rad * b.width), (float)(t * b.len), (float)(pz * rad * b.depth)}, M[bi]);
+            return Vector3Transform(Vector3{(float)x, (float)(t * b.len), (float)z}, M[bi]);
         };
         for (int k = 0; k < sides; k++) {
             double th = 2 * PI * (k + 0.5) / sides, cx = std::cos(th), cz = std::sin(th);
@@ -1113,11 +1301,29 @@ void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Colo
         RL_FREE(m.vboId);
     }
     if (hed >= 0 && n.bones[hed].body) {   // the head: built once per look, carried by its bone
-        const HeadMesh& hm = headMesh(n.bones[hed], L);
+        HairRest rest;
+        if (L.hair == "long") {   // (from the bones' sizes as the character stands, the chain upright: steady while it moves)
+            const NpcBone &nb = n.bones[nec], &cb = n.bones[che];
+            rest.neckLen = nb.len * std::clamp(n.bones[hed].at, 0.0, 1.0);
+            rest.neckR = npcBoneRadius(nb, 0.5) * (jacket ? 1.34 : 1);   // (a jacket's collar stands round the neck's base)
+            const double y0 = -rest.neckLen - (1 - std::clamp(nb.at, 0.0, 1.0)) * cb.len;   // (the chest's end)
+            for (auto [t, k] : {std::pair{1.1, 0.28}, {1.07, 0.5}, {1.03, 0.76}, {0.98, 0.93}, {0.92, 1.0}, {0.84, 1.0}, {0.74, 1.0}, {0.63, 1.0}, {0.5, 1.0}, {0.3, 1.0}}) {
+                double rad = npcBoneRadius(cb, std::min(t, 1.0)) * k, w = rad * cb.width, bk = rad * cb.depth, fr = bk, mx, mz;
+                const double u = npcTorsoU(n, che, t);
+                auto ss = [](double a, double b, double v) { double q = std::clamp((v - a) / (b - a), 0.0, 1.0); return q * q * (3 - 2 * q); };
+                const double wSide = 1 - ss(0.74, 0.85, u), wFront = 1 - ss(0.86, 0.97, u);
+                if (npcTorsoPoint(n, che, t, 1, 0, mx, mz)) w += (mx - w) * wSide;
+                if (npcTorsoPoint(n, che, t, 0, -1, mx, mz)) bk += (-mz - bk) * wFront;
+                if (npcTorsoPoint(n, che, t, 0, 1, mx, mz)) fr += (mz - fr) * wFront;
+                const double J = jacket ? 1.05 : 1;
+                rest.slices.push_back({y0 + (t - 1) * cb.len, w * J, bk * J, fr * J});
+            }
+        }
+        const HeadMesh& hm = headMesh(n.bones[hed], L, rest);
         drawMeshTex(hm.head, M[hed], tint ? *tint : WHITE, hm.tex);
         if (hm.hasEars) drawMeshTex(hm.ears, M[hed], tint ? *tint : WHITE, hm.tex);
         if (hm.hasHair) drawMeshTex(hm.hair, M[hed], tint ? *tint : WHITE, hm.tex);
-        if (hm.hasDrape) drawMeshTex(hm.drape, M[hed], tint ? *tint : WHITE, hm.tex);
+        if (hm.hasDrape) drawMeshTex(hm.drape, M[hed], tint ? *tint : WHITE, hm.strands);
     }
     rlEnableBackfaceCulling();
 }

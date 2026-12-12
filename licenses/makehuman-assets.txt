@@ -1,9 +1,9 @@
 MakeHuman base mesh and targets
 ===============================
 
-The shape of the characters' heads (src/core/headshape.inc) was measured from the
-MakeHuman base mesh (hm08) with its young male and female ethnic targets mixed evenly,
-by tools/make_head_shape.py run in Blender.
+The shape of the characters' heads (src/core/headshape.inc) and bodies (src/core/bodyshape.inc)
+was measured from the MakeHuman base mesh (hm08) with its young male and female ethnic targets
+mixed evenly, by tools/make_head_shape.py and tools/make_body_shape.py run in Blender.
 
 These assets are released by the MakeHuman team under CC0 1.0 Universal
 (public domain dedication): https://creativecommons.org/publicdomain/zero/1.0/

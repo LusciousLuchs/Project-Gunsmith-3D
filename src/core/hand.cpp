@@ -280,9 +280,15 @@ HandSurface handSurface(const DigitPose digits[DIGIT_COUNT], double cell, HV arm
         }
         double r = b.radius;
         if (b.digit == DIGIT_THUMB) { c.r1 = b.seg == 0 ? 15 : b.seg == 1 ? 10.5 : 9.3; c.r2 = b.seg == 0 ? 10.5 : b.seg == 1 ? 9.3 : 8.2; }
-        else { double base = r * 0.92; c.r1 = base; c.r2 = b.seg == 2 ? base * 0.86 : r * (1 - 0.1 * (b.seg + 1)) * 0.92; }
+        // (0.10.22: slimmer, tapering more to the tip, as a real finger does: they read as sausages)
+        else { double base = r * (0.87 - 0.03 * b.seg); c.r1 = base; c.r2 = b.seg == 2 ? base * 0.8 : r * (1 - 0.1 * (b.seg + 1)) * 0.86; }
         box(c);
         dig[b.digit].push_back(c);
+        if (b.digit != DIGIT_THUMB && b.seg == 0) {   // the knuckle: a rise on the back of the hand where the finger starts
+            Cone k{{b.a.x + b.up.x * 3.5, b.a.y + b.up.y * 3.5, b.a.z + b.up.z * 3.5}, {b.a.x + b.up.x * 3.5 - 4, b.a.y + b.up.y * 3.5, b.a.z + b.up.z * 3.5}, r * 0.78, r * 0.7};
+            box(k);
+            dig[b.digit].push_back(k);
+        }
     }
     // the wrist: a round cone just wider than the forearm's end where they meet (so the forearm's flat end is
     // covered), tapering back inside the forearm (which widens toward the elbow), so the hand and arm join smoothly
@@ -379,6 +385,32 @@ HandSurface handSurface(const DigitPose digits[DIGIT_COUNT], double cell, HV arm
                 if (s0 != (f[at(i, j, k + 1)] < 0))   // a z edge: round it in x and y
                     quad(vid[at(i - 1, j - 1, k)], vid[at(i, j - 1, k)], vid[at(i, j, k)], vid[at(i - 1, j, k)], !s0);
             }
+    // (0.10.22) smoothed (Taubin: a shrink step then a swell step, so it smooths without getting smaller): the
+    // corners of surface nets sit on a grid and the skin looked lumpy close up
+    {
+        const size_t nv = out.v.size() / 3;
+        std::vector<std::vector<unsigned>> nb(nv);
+        for (size_t t = 0; t + 2 < out.idx.size(); t += 3)
+            for (int e = 0; e < 3; e++) {
+                unsigned a = out.idx[t + e], b = out.idx[t + (e + 1) % 3];
+                nb[a].push_back(b); nb[b].push_back(a);
+            }
+        for (auto& l : nb) { std::sort(l.begin(), l.end()); l.erase(std::unique(l.begin(), l.end()), l.end()); }
+        std::vector<float> tmp(out.v.size());
+        for (int it = 0; it < 16; it++) {
+            const float k = it % 2 ? -0.53f : 0.5f;
+            for (size_t i = 0; i < nv; i++) {
+                float sx = 0, sy = 0, sz = 0;
+                for (unsigned j : nb[i]) { sx += out.v[j * 3]; sy += out.v[j * 3 + 1]; sz += out.v[j * 3 + 2]; }
+                float n = (float)nb[i].size();
+                if (n < 1) { for (int c = 0; c < 3; c++) tmp[i * 3 + c] = out.v[i * 3 + c]; continue; }
+                tmp[i * 3] = out.v[i * 3] + k * (sx / n - out.v[i * 3]);
+                tmp[i * 3 + 1] = out.v[i * 3 + 1] + k * (sy / n - out.v[i * 3 + 1]);
+                tmp[i * 3 + 2] = out.v[i * 3 + 2] + k * (sz / n - out.v[i * 3 + 2]);
+            }
+            out.v.swap(tmp);
+        }
+    }
     // normals: each corner the area-weighted average of the faces round it
     out.n.assign(out.v.size(), 0.f);
     for (size_t t = 0; t + 2 < out.idx.size(); t += 3) {

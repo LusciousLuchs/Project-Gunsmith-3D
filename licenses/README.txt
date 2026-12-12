@@ -15,6 +15,6 @@ Built into gunsmith3d.exe
 - MinGW-w64 runtime and winpthreads ......................... permissive (ZPL / MIT-style)     MinGW-w64-runtime-COPYING.txt, winpthreads-COPYING.txt
 
 Art data
-- MakeHuman base mesh and targets (the shape of the heads) .... CC0 1.0 (public domain)   makehuman-assets.txt
+- MakeHuman base mesh and targets (the shape of the heads and bodies) .... CC0 1.0 (public domain)   makehuman-assets.txt
 
 Font Awesome icons by Fonticons, Inc. (https://fontawesome.com), used under CC BY 4.0.

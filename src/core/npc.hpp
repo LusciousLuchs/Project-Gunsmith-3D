@@ -120,4 +120,15 @@ double npcHeadFront(const NpcBone& head, double t, double x);
 // arms rest there), pushed `out` mm off the skin.
 void npcEar(const NpcBone& head, int side, std::vector<float>& pos, std::vector<float>& nrm);
 void npcEarTop(const NpcBone& head, int side, double out, double& x, double& y, double& z);
+// (0.10.22) The character maker's measured body (tools/make_body_shape.py, the same MakeHuman model as the head):
+// npcTorsoPoint puts a ring's point round the Pelvis or Chest bone at t, toward (cx, cz) in the bone's frame (x
+// across, z the front; a unit direction), in mm in that frame: the measured cross-section at that height (u = 0 at the
+// hip joints .. 1 at the shoulder joints), sized to the character's own torso bones. False above the shoulder joints (u past 1)
+// or without the bones; past 0.75 the sides are the arms', not measured (the app eases into its own round shoulders). npcTorsoU: that height.
+// npcLimbShape: a limb's measured shape at t along its bone and angle phi round it (0 its front, + toward the
+// outside of the body; the forearm's front is the thumb's side), times its bulge along: x the bone's own radius.
+enum { NPC_UPPERARM, NPC_FOREARM, NPC_THIGH, NPC_SHIN, NPC_NECK };
+double npcTorsoU(const NpcDef& n, int bone, double t);
+bool npcTorsoPoint(const NpcDef& n, int bone, double t, double cx, double cz, double& x, double& z);
+double npcLimbShape(bool female, int part, double t, double phi);
 double npcBoneReach(const NpcBone& b);      // the most it sticks out from its middle line anywhere (mm), for hits

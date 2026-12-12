@@ -8,6 +8,15 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.22-alpha
+
+### Better bodies, hair and hands
+- Bodies are now shaped from the same properly modelled human as the new faces. Chests, waists, hips and backs have real shapes, and arms and legs have shoulders, elbows, calves and knees instead of plain tubes.
+- Men and women have their own body shapes.
+- Long hair is new: it falls over the shoulders and down the back in strands and clumps, instead of the old flat sheet.
+- The posing hand is smoother and slimmer, with knuckles, so it matches the new faces.
+- Older characters and customers load as before, with the new bodies.
+
 ## 0.10.21-alpha
 
 ### Better faces
