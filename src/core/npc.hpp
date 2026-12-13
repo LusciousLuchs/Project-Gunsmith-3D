@@ -59,6 +59,7 @@ struct CharLook {
     std::string toolBeltColor = "#5a3d26";
     bool gloves = false;
     std::string glovesColor = "#8c7a5a";
+    std::string underColor = "#e4dac6";   // the T-shirt under an open shirt (top "openflannel"; JSON only when changed)
 };
 // The lens colour a look's glasses get (#rrggbbaa: clear ones are see-through)
 std::string npcLensColor(const CharLook& L);

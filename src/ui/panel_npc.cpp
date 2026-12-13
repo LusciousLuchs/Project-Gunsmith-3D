@@ -190,6 +190,10 @@ const std::vector<Outfit>& outfits() {
         {"Hunting", "A blaze orange jacket, camo trousers and rubber boots",
          [](CharLook& L) { L.top = "hunting"; L.topColor = "#e8641c"; L.pants = "camo"; L.pantsColor = "#56603e"; L.feet = "wellies"; L.shoes = "#2e4a2a";
                            L.apron.clear(); L.toolBelt.clear(); L.gloves = false; L.hat = true; L.hatStyle = "beanie"; L.hatColor = "#e8641c"; L.headphones = false; L.glasses = false; }},
+        {"Weekend", "An open flannel shirt over a T-shirt, jeans, boots and a beanie",
+         [](CharLook& L) { L.top = "openflannel"; L.topColor = "#8a2e2a"; L.underColor = "#e4dac6"; L.pants = "jeans"; L.pantsColor = "#3b4f6e"; L.feet = "boots";
+                           L.shoes = "#4a3626"; L.apron.clear(); L.toolBelt.clear(); L.belt = false; L.gloves = false; L.hat = true; L.hatStyle = "beanie";
+                           L.hatColor = "#3a3a3e"; L.headphones = false; L.glasses = false; }},
         {"Casual", "A T-shirt, jeans and shoes",
          [](CharLook& L) { L.top = "tshirt"; L.topColor = "#4f5d52"; L.pants = "jeans"; L.pantsColor = "#3b4f6e"; L.feet = "shoes"; L.shoes = "#26231f";
                            L.apron.clear(); L.toolBelt.clear(); L.belt = true; L.gloves = false; L.hat = false; L.headphones = false; L.glasses = false; }},
@@ -248,6 +252,7 @@ static void characterPanel() {
             rebuild = true;
             if (L.top != was) { std::string u = charpaint::usualColor("top", L.top); if (!u.empty()) L.topColor = u; }
         }
+        if (L.top == "openflannel") { prop("T-shirt under it"); rebuild |= colourPick("under", L.underColor, 3, done); }
         if (L.top != "coveralls") {
             std::string wasP = L.pants;
             if (kindRow("Trousers", "##pants", L.pants, charpaint::pants(), &L.pantsColor, 3, done)) {

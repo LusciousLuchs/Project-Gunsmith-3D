@@ -261,6 +261,97 @@ std::vector<Xf> handBonesXf(const Mesh& hand, const DigitPose dg[DIGIT_COUNT], H
     return out;
 }
 
+Mesh clip(const Mesh& m, const std::function<double(int)>& cut) {
+    const int n = m.corners();
+    std::vector<double> f(n);
+    for (int v = 0; v < n; v++) f[v] = cut(v);
+    Mesh o;
+    o.name = m.name + "~cut"; o.bones = m.bones;
+    std::vector<int> remap(n, -1);
+    auto keep = [&](int v) {
+        if (remap[v] < 0) {
+            remap[v] = o.corners();
+            for (int i = 0; i < 3; i++) { o.pos.push_back(m.pos[(size_t)v * 3 + i]); o.nrm.push_back(m.nrm[(size_t)v * 3 + i]); }
+            for (int i = 0; i < 2; i++) o.uv.push_back(m.uv[(size_t)v * 2 + i]);
+            for (int i = 0; i < 4; i++) { o.bone.push_back(m.bone[(size_t)v * 4 + i]); o.wt.push_back(m.wt[(size_t)v * 4 + i]); }
+            o.part.push_back(m.part[v]);
+        }
+        return remap[v];
+    };
+    std::map<std::pair<int, int>, int> between;
+    auto cross = [&](int a, int b) {   // the new corner where the cut crosses a-b (a kept, b cut away)
+        auto key = std::minmax(a, b);
+        auto it = between.find(key);
+        if (it != between.end()) return it->second;
+        const double u = f[a] / (f[a] - f[b]);
+        const int k = o.corners();
+        double nr[3];
+        for (int i = 0; i < 3; i++) {
+            o.pos.push_back((float)(m.pos[(size_t)a * 3 + i] * (1 - u) + m.pos[(size_t)b * 3 + i] * u));
+            nr[i] = m.nrm[(size_t)a * 3 + i] * (1 - u) + m.nrm[(size_t)b * 3 + i] * u;
+        }
+        const double l = std::sqrt(nr[0] * nr[0] + nr[1] * nr[1] + nr[2] * nr[2]);
+        for (int i = 0; i < 3; i++) o.nrm.push_back((float)(l > 1e-9 ? nr[i] / l : m.nrm[(size_t)a * 3 + i]));
+        for (int i = 0; i < 2; i++) o.uv.push_back((float)(m.uv[(size_t)a * 2 + i] * (1 - u) + m.uv[(size_t)b * 2 + i] * u));
+        std::map<int, double> w;   // (both corners' weights shared out, the four biggest kept)
+        for (int i = 0; i < 4; i++) {
+            w[m.bone[(size_t)a * 4 + i]] += m.wt[(size_t)a * 4 + i] * (1 - u);
+            w[m.bone[(size_t)b * 4 + i]] += m.wt[(size_t)b * 4 + i] * u;
+        }
+        std::vector<std::pair<double, int>> ws;
+        for (auto& [bn, v] : w) if (v > 0) ws.push_back({v, bn});
+        std::sort(ws.rbegin(), ws.rend());
+        ws.resize(std::min<size_t>(4, ws.size()));
+        double sum = 0;
+        for (auto& p : ws) sum += p.first;
+        int given = 0;
+        for (int i = 0; i < 4; i++) {
+            const bool has = i < (int)ws.size() && sum > 0;
+            int q = has ? (int)std::lround(ws[i].first / sum * 255) : 0;
+            if (has && i == (int)ws.size() - 1) q = 255 - given;
+            given += q;
+            o.bone.push_back(has ? (unsigned char)ws[i].second : 0);
+            o.wt.push_back((unsigned char)std::clamp(q, 0, 255));
+        }
+        o.part.push_back(m.part[a]);
+        between[key] = k;
+        return k;
+    };
+    for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
+        const int c[3] = {m.idx[t], m.idx[t + 1], m.idx[t + 2]};
+        const bool in[3] = {f[c[0]] <= 0, f[c[1]] <= 0, f[c[2]] <= 0};
+        if (!in[0] && !in[1] && !in[2]) continue;
+        std::vector<int> poly;
+        for (int k = 0; k < 3; k++) {
+            const int a = c[k], b = c[(k + 1) % 3];
+            const bool ia = in[k], ib = in[(k + 1) % 3];
+            if (ia) poly.push_back(keep(a));
+            if (ia != ib) poly.push_back(ia ? cross(a, b) : cross(b, a));
+        }
+        for (size_t k = 1; k + 1 < poly.size(); k++) {
+            o.idx.push_back((unsigned short)poly[0]); o.idx.push_back((unsigned short)poly[k]); o.idx.push_back((unsigned short)poly[k + 1]);
+        }
+    }
+    return o;
+}
+
+void puff(Mesh& m, const std::function<double(int)>& d) {
+    for (int v = 0; v < m.corners(); v++) {
+        const double k = d(v);
+        if (k != 0) for (int i = 0; i < 3; i++) m.pos[(size_t)v * 3 + i] += (float)(m.nrm[(size_t)v * 3 + i] * k);
+    }
+}
+
+double weightOf(const Mesh& m, int v, std::initializer_list<const char*> bones) {
+    double s = 0;
+    for (int i = 0; i < 4; i++) {
+        const int b = m.bone[(size_t)v * 4 + i];
+        if (b >= (int)m.bones.size() || !m.wt[(size_t)v * 4 + i]) continue;
+        for (const char* nm : bones) if (m.bones[b] == nm) { s += m.wt[(size_t)v * 4 + i] / 255.0; break; }
+    }
+    return s;
+}
+
 void skin(const Mesh& m, const std::vector<Xf>& bones, std::vector<float>& pos, std::vector<float>& nrm) {
     const int nv = m.corners();
     pos.assign((size_t)nv * 3, 0.f); nrm.assign((size_t)nv * 3, 0.f);

@@ -727,7 +727,13 @@ Texture2D upload(const charpaint::Picture& pic) {
     return t;
 }
 // a look's pictures and its body as it stands off the skin, kept while it's in use
-struct LookCache { Texture2D body{}, head{}; std::map<std::string, Texture2D> pieces; charmesh::Mesh puffed; double used = 0; };
+struct LookCache {
+    Texture2D body{}, head{};
+    std::map<std::string, Texture2D> pieces;
+    std::map<std::string, charmesh::Mesh> shapes;   // each piece as this look wears it (cut, stood off)
+    charmesh::Mesh puffed;
+    double used = 0;
+};
 std::map<std::string, LookCache> gLooks;
 LookCache& lookCache(const NpcDef& n, int hed) {
     const CharLook& L = n.look;
@@ -765,8 +771,13 @@ LookCache& lookCache(const NpcDef& n, int hed) {
         SetTextureFilter(c.head, TEXTURE_FILTER_TRILINEAR);
         SetTextureWrap(c.head, TEXTURE_WRAP_REPEAT);
     }
-    for (const std::string& pc : charpaint::piecesOf(L))
-        if (const charmesh::Mesh* pm = charmesh::mesh(body + "_" + pc)) c.pieces[pc] = upload(charpaint::paintPiece(L, *pm, 256));
+    if (const charmesh::Mesh* bm = charmesh::mesh(body + "_body"))
+        for (const std::string& pc : charpaint::piecesOf(L))
+            if (const charmesh::Mesh* pm = charmesh::mesh(body + "_" + charpaint::pieceMesh(pc))) {
+                const bool cloth = pc.rfind("top_", 0) == 0 || pc == "trousers";   // (big pieces with details: a bigger picture)
+                c.pieces[pc] = upload(charpaint::paintPiece(L, pc, *pm, *bm, cloth ? 512 : 256));
+                c.shapes[pc] = charpaint::dressPiece(L, pc, *pm, *bm);
+            }
     return gLooks[key] = std::move(c);
 }
 }  // namespace
@@ -848,11 +859,13 @@ void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Colo
         charmesh::skin(*hm, charmesh::bodyBones(n, *hm, frames), pos, nrm);
         drawSkinned(*hm, pos, nrm, W, &lc.head);
     }
-    for (auto& [pc, tex] : lc.pieces)
-        if (const charmesh::Mesh* pm = charmesh::mesh(body + "_" + pc)) {
-            charmesh::skin(*pm, charmesh::bodyBones(n, *pm, frames), pos, nrm);
-            drawSkinned(*pm, pos, nrm, W, &tex);
-        }
+    for (auto& [pc, tex] : lc.pieces) {
+        auto sh = lc.shapes.find(pc);
+        if (sh == lc.shapes.end() || !sh->second.corners()) continue;
+        const charmesh::Mesh& pm = sh->second;
+        charmesh::skin(pm, charmesh::bodyBones(n, pm, frames), pos, nrm);
+        drawSkinned(pm, pos, nrm, W, &tex);
+    }
     rlEnableBackfaceCulling();
     if (hands)
         for (int side : {-1, 1}) {

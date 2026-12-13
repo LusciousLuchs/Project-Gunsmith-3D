@@ -14,8 +14,14 @@ struct Picture { int w = 0, h = 0; std::vector<unsigned char> rgba; };
 
 // the body's picture for a look (skin, top, trousers, socks; the head is painted by the app's head paint)
 Picture paintBody(const CharLook& L, const charmesh::Mesh& body, int size = 512);
-// a piece of clothing or hair (a mesh called "<body>_<piece>") painted for a look
-Picture paintPiece(const CharLook& L, const charmesh::Mesh& piece, int size = 256);
+// a piece of clothing or hair (`piece` as piecesOf names it; its mesh is "<body>_<piece>" up to any '#') painted for a
+// look; `body` is the body mesh the clothes are measured against
+Picture paintPiece(const CharLook& L, const std::string& piece, const charmesh::Mesh& m, const charmesh::Mesh& body, int size = 256);
+// the piece's mesh as this look wears it: a shirt's hem and short sleeves, shorts' legs cut; thicker cloth stood off a
+// little more. The picture paintPiece made from the whole mesh fits it.
+charmesh::Mesh dressPiece(const CharLook& L, const std::string& piece, const charmesh::Mesh& m, const charmesh::Mesh& body);
+// the mesh a piece is drawn with ("top_crew#under" -> "top_crew")
+std::string pieceMesh(const std::string& piece);
 // how far each corner of the body stands off the skin in this look (mm): a jacket more than a T-shirt
 std::vector<float> puffBody(const CharLook& L, const charmesh::Mesh& body);
 // which pieces this look wears over the body (mesh names without the body's prefix: "hair_short", "apron_shop", ...)

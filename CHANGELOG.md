@@ -8,6 +8,18 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.23-alpha
+
+### New characters and clothes
+- Every character (you, customers and staff) is a new low-poly model: body, head, hair and hands.
+- Clothes are real layers now. Shirts and trousers hang over the body like cloth instead of being painted on the skin, and an open flannel shirt hangs open over a T-shirt.
+- The character maker is much simpler: pick a body, then a kind and a colour for everything you wear. Ready-made outfits get you started: Gunsmith, Machinist, Shop floor, Leather apron, Range day, Hunting, Weekend and Casual.
+- New workshop clothes: polo, work and flannel shirts, an open flannel over a T-shirt, a shop coat, jeans and work trousers, shop, leather and waist aprons, leather and utility tool belts, work gloves and a bump cap.
+- Your staff dress for their jobs: machinists in coveralls or shop coats, assemblers in work shirts with an apron or tool belt, finishers in leather aprons and gloves.
+- Hands are one proper model everywhere: posing, first person and the shop.
+- The bone-by-bone builder and importing your own 3D models are gone from the character maker. Older characters still load.
+- Women's bodies are smoother under their clothes.
+
 ## 0.10.22-alpha
 
 ### Better bodies, hair and hands

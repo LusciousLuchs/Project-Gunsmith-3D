@@ -4,6 +4,8 @@
 #pragma once
 #include "npc.hpp"
 #include "hand.hpp"
+#include <functional>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -53,6 +55,14 @@ Xf handBoneFrame(const NpcDef& n, int side, const Xf& hand);
 Xf inverse(const Xf& f);
 // a relaxed hand hanging at the side
 void relaxedDigits(DigitPose out[DIGIT_COUNT]);
+// m with the part where cut(corner) > 0 cut away: triangles across the line are clipped, the new corners between two
+// old ones (place, normal, texture spot and weights shared out); cut is read once per corner and must change smoothly
+// over the mesh. Its texture spots stay inside the old triangles', so it takes the same picture.
+Mesh clip(const Mesh& m, const std::function<double(int corner)>& cut);
+// each corner moved d(corner) mm out along its normal
+void puff(Mesh& m, const std::function<double(int corner)>& d);
+// how much of a corner the named bones carry (0..1)
+double weightOf(const Mesh& m, int corner, std::initializer_list<const char*> bones);
 // the corners of m carried by its bones (positions and normals, 3 floats each)
 void skin(const Mesh& m, const std::vector<Xf>& bones, std::vector<float>& pos, std::vector<float>& nrm);
 

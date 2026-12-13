@@ -475,6 +475,7 @@ std::string npcToJson(const NpcDef& n) {
         if (!L.lensColor.empty()) o["look"]["lensColor"] = L.lensColor;
         if (!L.apron.empty()) { o["look"]["apron"] = L.apron; o["look"]["apronColor"] = L.apronColor; }
         if (!L.toolBelt.empty()) { o["look"]["toolBelt"] = L.toolBelt; o["look"]["toolBeltColor"] = L.toolBeltColor; }
+        if (L.underColor != CharLook{}.underColor) o["look"]["underColor"] = L.underColor;
         if (L.gloves) { o["look"]["gloves"] = true; o["look"]["glovesColor"] = L.glovesColor; }
     }
     return o.dump(1);
@@ -532,6 +533,7 @@ bool npcFromJson(const std::string& text, NpcDef& out, std::string* err) {
         L.glassesStyle = str(j, "glassesStyle", d.glassesStyle); L.lensColor = str(j, "lensColor", "");
         L.apron = str(j, "apron", ""); L.apronColor = str(j, "apronColor", d.apronColor);
         L.toolBelt = str(j, "toolBelt", ""); L.toolBeltColor = str(j, "toolBeltColor", d.toolBeltColor);
+        L.underColor = str(j, "underColor", d.underColor);
         L.gloves = flag("gloves", false); L.glovesColor = str(j, "glovesColor", d.glovesColor);
     }
     n.model = str(o, "model", "");

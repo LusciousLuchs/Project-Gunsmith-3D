@@ -422,7 +422,7 @@ CharLook lookFor(int id, const std::string& name) {
         const int t2 = next(10), p2 = next(10);
         if (job >= 4 && (L.top == "tshirt" || L.top == "longsleeve")) {
             if (t2 < 2) { L.top = "polo"; }
-            else if (t2 < 4) { L.top = "flannel"; L.topColor = next(2) ? "#8a2e2a" : "#2e4a6a"; }
+            else if (t2 < 4) { L.top = t2 == 3 ? "openflannel" : "flannel"; L.topColor = next(2) ? "#8a2e2a" : "#2e4a6a"; }   // (open over a tee: the same draws)
             else if (t2 < 5) { L.top = "workshirt"; L.topColor = charpaint::usualColor("top", "workshirt"); }
         }
         if (L.pants == "long" && job != 1) {

@@ -107,7 +107,9 @@ struct Ctx {
     std::vector<std::pair<double, double>> mid;   // the trunk's middle (y, z), measured every 20 mm
     double neckAt[36];                            // the neck's own outline round (0, neckZ), every 10 degrees from straight ahead
     RGB skin, top, pants, shoe, belt;
-    explicit Ctx(const CharLook& look, const charmesh::Mesh& m) : L(look) {
+    bool open = false;   // painting an open shirt (worn over a tee)
+    // m: the mesh being painted (its bones); land: the body it's measured against (m itself when that's the body)
+    explicit Ctx(const CharLook& look, const charmesh::Mesh& m, const charmesh::Mesh* land = nullptr) : L(look) {
         for (double& r : neckAt) r = neckR;
         const charmesh::Skeleton* sk = charmesh::skeleton(look.body == "female" ? "female" : "male");
         for (auto& nm : m.bones) {
@@ -123,10 +125,11 @@ struct Ctx {
             knee = Y("Shin (right)"); ankle = Y("Foot (right)");
             // the body's real middle line (the spine's bones run near the back) at the hips and the neck, and the neck's
             // radius a little above where it meets the shoulders
+            const charmesh::Mesh& B = land ? *land : m;
             auto midZ = [&](double y, double& out) {
                 double lo = 1e9, hi = -1e9;
-                for (int v = 0; v < m.corners(); v++) {
-                    const float* q = &m.pos[(size_t)v * 3];
+                for (int v = 0; v < B.corners(); v++) {
+                    const float* q = &B.pos[(size_t)v * 3];
                     if (std::fabs(q[1] - y) < 12 && std::fabs(q[0]) < 30) { lo = std::min(lo, (double)q[2]); hi = std::max(hi, (double)q[2]); }
                 }
                 if (hi > lo) out = (lo + hi) / 2;
@@ -139,8 +142,8 @@ struct Ctx {
                 if (!std::isnan(z)) mid.push_back({y, z});
             }
             std::vector<double> hs;   // (high enough to be clear of the shoulders' slope; the middle value)
-            for (int v = 0; v < m.corners(); v++) {
-                const float* q = &m.pos[(size_t)v * 3];
+            for (int v = 0; v < B.corners(); v++) {
+                const float* q = &B.pos[(size_t)v * 3];
                 const double h = std::hypot(q[0], q[2] - neckZ);
                 if (std::fabs(q[1] - (neck + 45)) < 12 && h < 95) hs.push_back(h);
             }
@@ -148,8 +151,8 @@ struct Ctx {
             // (an oval, deeper than wide: measured from the middle alone, a shirt climbed the back of the neck's sides
             // and dipped down the middle as a V)
             for (double& r : neckAt) r = -1;
-            for (int v = 0; v < m.corners(); v++) {
-                const float* q = &m.pos[(size_t)v * 3];
+            for (int v = 0; v < B.corners(); v++) {
+                const float* q = &B.pos[(size_t)v * 3];
                 const double h = std::hypot(q[0], q[2] - neckZ);
                 if (std::fabs(q[1] - (neck + 40)) > 16 || h > 1.35 * neckR) continue;
                 const int k = ((int)std::floor((std::atan2(q[0], q[2] - neckZ) + PI_) / (2 * PI_) * 36 + 18)) % 36;
@@ -257,17 +260,36 @@ TopKind topKind(const CharLook& L) {
     if (t == "polo") return {1.8f, tucked ? 0.f : 35.f, false, true, true, true, false, 0.4f};
     if (t == "workshirt") return {2.5f, 0.f, true, false, true, true, false, 0.96f};
     if (t == "flannel") return {3.0f, tucked ? 0.f : 60.f, true, false, true, true, false, 0.96f};
+    if (t == "openflannel") return {3.0f, 60.f, true, false, true, true, false, 0.96f};   // (never tucked: it hangs open over a tee)
     if (t == "hunting" || t == "camo") return {6.f, 90.f, true, false, true, false, true, 0.97f};
     if (t == "hivis") return {5.f, 80.f, true, false, true, false, true, 0.97f};
     if (t == "coveralls") return {4.f, 0.f, true, false, true, false, true, 0.97f};
     if (t == "shopcoat") return {4.5f, 50.f, true, false, true, false, true, 0.97f};
     return {1.5f, tucked ? 0.f : 40.f, false, true, false, false, false, 0.45f};   // tshirt
 }
-float pantsPuff(const CharLook& L) {
-    if (L.top == "coveralls") return 4;
-    if (L.pants == "jeans") return 2.5f;
-    if (L.pants == "cargo" || L.pants == "work" || L.pants == "camo") return 3;
-    return 2;
+// the shirt and trousers meshes a look wears (made in Blender as loose layers over the body)
+const char* topMesh(const CharLook& L) {
+    const std::string& t = L.top;
+    if (t == "tank") return "top_tank";
+    if (t == "openflannel") return "top_open";
+    if (t == "polo" || t == "workshirt" || t == "flannel") return "top_v";
+    return "top_crew";
+}
+const char* collarMesh(const CharLook& L) {
+    const std::string& t = L.top;
+    if (t == "polo" || t == "workshirt" || t == "flannel" || t == "openflannel") return "collar_v";
+    if (topKind(L).jacket) return "collar_crew";
+    return nullptr;
+}
+// how much further out than the mesh thicker cloth stands (mm); kept small under an apron or a belt, which were made
+// against the plain layers
+double garmentPuff(const CharLook& L, bool top) {
+    const std::string& t = L.top;
+    double k;
+    if (top) k = t == "hunting" || t == "camo" || t == "hivis" ? 2.5 : t == "coveralls" || t == "shopcoat" ? 1.5 : t == "flannel" || t == "workshirt" ? 1.0 : t == "polo" ? 0.5 : 0;
+    else k = t == "coveralls" ? 1.0 : L.pants == "cargo" || L.pants == "work" || L.pants == "camo" ? 0.8 : L.pants == "jeans" ? 0.3 : 0;
+    if (!L.apron.empty() || !L.toolBelt.empty() || L.belt) k = std::min(k, top ? 0.8 : 0.3);
+    return k;
 }
 
 enum Cover { SKIN, TOP, PANTS, SOCK, SHOE };
@@ -344,7 +366,8 @@ RGB topDetail(const Ctx& C, const Sample& s, double t, RGB c) {
         if (flap && std::fabs(y - (y1 - 24)) < 1.4) c = shade(base, 0.6f);
     };
     const double py1 = C.shoulderY - 95, py0 = C.shoulderY - 195;
-    if (k == "workshirt" || k == "flannel") { pocket(55, py0, py1, 32, true); pocket(-55, py0, py1, 32, true); }
+    const double pcx = C.open ? 66 : 55;   // (an open shirt's pockets clear of its opening)
+    if (k == "workshirt" || k == "flannel") { pocket(pcx, py0, py1, 32, true); pocket(-pcx, py0, py1, 32, true); }
     if (k == "coveralls" || k == "shopcoat") pocket(60, py0, py1, 34, k == "coveralls");
     if (k == "hunting") { pocket(58, py0 + 10, py1, 34, true); pocket(-58, py0 + 10, py1, 34, true); }
     // buttons down a placket, or a zip
@@ -400,10 +423,8 @@ RGB pantsDetail(const Ctx& C, const Sample& s, double t, RGB c) {
             if (in > 0 && in < 2) c = mix(base, RGB{200, 150, 80}, 0.5f);
         }
     }
-    if ((bp == SHIN && t > 0.8) || (L.pants == "shorts" && bp == THIGH && t > 0.44)) {   // the hem
-        double hemT = L.pants == "shorts" ? 0.5 : 0.86;
-        if (std::fabs(t - hemT + 0.02) < 0.012) c = shade(base, 0.82f);
-    }
+    if (L.pants == "shorts" && bp == THIGH && std::fabs(t - 0.48) < 0.012) c = shade(base, 0.82f);   // the hem
+    if (s.p[1] > C.waist - 4 && (bp == PELVIS || bp == CHEST)) c = shade(base, 0.86f);   // the waistband
     return c;
 }
 
@@ -413,8 +434,10 @@ Ink bodyInk(const Ctx& C, const Sample& s) {
     const Cover cv = coverAt(C, s, t);
     switch (cv) {
     case SKIN: return {C.skin, 0};
-    case TOP: return {topDetail(C, s, t, C.top), topKind(C.L).puff};
-    case PANTS: return {pantsDetail(C, s, t, C.pants), pantsPuff(C.L)};
+    // (0.10.23: shirts and trousers are their own layers over the body: under them it's skin, drawn in a little so a
+    // low-poly body's facets can't poke through the cloth)
+    case TOP: return {C.skin, -2.f};
+    case PANTS: return {C.skin, -2.f};
     case SOCK: return {RGB{214, 210, 202}, 0.8f};
     case SHOE: return {C.shoe, 2.5f};
     }
@@ -506,12 +529,26 @@ std::vector<float> puffBody(const CharLook& L, const charmesh::Mesh& body) {
     return out;
 }
 
-Picture paintPiece(const CharLook& L, const charmesh::Mesh& piece, int size) {
+std::string pieceMesh(const std::string& piece) {
+    const size_t h = piece.find('#');
+    return h == std::string::npos ? piece : piece.substr(0, h);
+}
+
+Picture paintPiece(const CharLook& L, const std::string& pieceName, const charmesh::Mesh& piece, const charmesh::Mesh& body, int size) {
     const PosMap& pm = posMap(piece, size);
     const std::string& nm = piece.name;
     auto has = [&](const char* k) { return nm.find(k) != std::string::npos; };
     const RGB hair = hex(L.hairColor), top = hex(L.topColor), shoe = hex(L.shoes), apron = hex(L.apronColor), tb = hex(L.toolBeltColor), belt = hex(L.beltColor);
     const RGB metal{104, 104, 100}, sole{34, 31, 29}, wood{168, 122, 74}, steel{128, 132, 138}, tape{224, 176, 32}, rubber{30, 30, 32};
+    const bool under = pieceName.find("#under") != std::string::npos;
+    const bool shirt = has("_top_"), trousers = has("_trousers");
+    // (shirts and trousers: their details worked out on the body, measured from the body itself; an open shirt painted as
+    // the flannel it is)
+    CharLook L2 = L;
+    if (L.top == "openflannel") L2.top = "flannel";
+    Ctx C(L2, piece, &body);
+    C.open = L.top == "openflannel";
+    const RGB tee = hex(L.underColor);
     Picture pic; pic.w = pic.h = size; pic.rgba.assign((size_t)size * size * 4, 255);
     runRows(size, [&](int y0, int y1) {
         for (int y = y0; y < y1; y++)
@@ -519,17 +556,22 @@ Picture paintPiece(const CharLook& L, const charmesh::Mesh& piece, int size) {
                 const Sample& s = pm.s[(size_t)y * size + x];
                 const int part = s.part;
                 RGB c{128, 128, 128};
-                if (has("hair")) {   // a little variation, streaked along the hair's fall
+                if (under) {
+                    c = tee;
+                } else if (shirt) {
+                    c = topDetail(C, s, C.tAlong(s.bone, s.p), C.top);
+                } else if (trousers) {
+                    c = pantsDetail(C, s, C.tAlong(s.bone, s.p), C.pants);
+                } else if (has("hair")) {   // a little variation, streaked along the hair's fall
                     double v = noise3(s.p[0] / 4, s.p[1] / 40, s.p[2] / 4, 7) * 0.6 + noise3(s.p[0] / 12, s.p[1] / 90, s.p[2] / 12, 8) * 0.4;
                     c = shade(hair, (float)(0.8 + 0.35 * v));
                 } else if (has("collar")) {
-                    c = L.top == "hunting" ? RGB{58, 44, 34} : L.top == "flannel" ? plaid(top, s.p, s.n) : L.top == "camo" ? camo(top, s.p) : top;
+                    c = L.top == "hunting" ? RGB{58, 44, 34} : L.top == "flannel" || L.top == "openflannel" ? plaid(top, s.p, s.n) : L.top == "camo" ? camo(top, s.p) : top;
                     if (part == 1) c = shade(c, 0.8f);
                 } else if (has("shoes") || has("boots") || has("wellies")) {
                     c = part == 1 ? (has("wellies") ? shade(shoe, 0.6f) : sole) : part == 2 ? shade(shoe, 0.55f) : part == 3 ? metal : shoe;
                 } else if (has("apron")) {
                     RGB cl = apron;
-                    if (has("leather")) cl = mix(apron, RGB{90, 60, 36}, 0.0f);
                     c = part == 1 ? shade(cl, 0.7f) : part == 2 ? shade(cl, 0.86f) : part == 3 ? metal : cl;
                     if (has("leather") && part == 0) c = shade(cl, (float)(0.9 + 0.2 * noise3(s.p[0] / 25, s.p[1] / 25, s.p[2] / 25, 9)));
                 } else if (has("toolbelt")) {
@@ -546,10 +588,71 @@ Picture paintPiece(const CharLook& L, const charmesh::Mesh& piece, int size) {
     return pic;
 }
 
+charmesh::Mesh dressPiece(const CharLook& L, const std::string& pieceName, const charmesh::Mesh& m, const charmesh::Mesh& body) {
+    const std::string base = pieceMesh(pieceName);
+    const bool shirt = base.rfind("top_", 0) == 0, trousers = base == "trousers", collar = base.rfind("collar_", 0) == 0;
+    if (!shirt && !trousers && !collar) return m;
+    const bool under = pieceName.find("#under") != std::string::npos;
+    Ctx C(L, m, &body);
+    const charmesh::Skeleton* sk = charmesh::skeleton(L.body == "female" ? "female" : "male");
+    // a cut across a limb: the plane through its bone at t, square to it, away from the body; only on that limb (the
+    // limb's weight in it fades the cut out toward the trunk, so it changes smoothly)
+    auto across = [&](const char* bone, double t, std::initializer_list<const char*> limb) -> std::function<double(int)> {
+        const charmesh::BoneAt* b = sk ? charmesh::boneAt(*sk, bone) : nullptr;
+        if (!b) return [](int) { return -1.0; };
+        double d[3] = {b->b[0] - b->a[0], b->b[1] - b->a[1], b->b[2] - b->a[2]};
+        const double l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        for (double& v : d) v /= std::max(l, 1e-6);
+        const double o[3] = {b->a[0] + (b->b[0] - b->a[0]) * t, b->a[1] + (b->b[1] - b->a[1]) * t, b->a[2] + (b->b[2] - b->a[2]) * t};
+        std::vector<const char*> names(limb);
+        return [&m, d0 = d[0], d1 = d[1], d2 = d[2], o0 = o[0], o1 = o[1], o2 = o[2], names](int v) {
+            const float* p = &m.pos[(size_t)v * 3];
+            double w = 0;
+            for (int i = 0; i < 4; i++) {
+                const int bn = m.bone[(size_t)v * 4 + i];
+                if (bn < (int)m.bones.size()) for (const char* nm : names) if (m.bones[bn] == nm) w += m.wt[(size_t)v * 4 + i] / 255.0;
+            }
+            return std::min((p[0] - o0) * d0 + (p[1] - o1) * d1 + (p[2] - o2) * d2, 200 * (w - 0.5));
+        };
+    };
+    std::vector<std::function<double(int)>> cuts;
+    if (shirt) {
+        const TopKind K = topKind(L);
+        if (L.top != "coveralls") {   // the hem (the arms hanging past it are left alone)
+            const double hemY = C.waist - (under ? 50.0 : K.drop);
+            cuts.push_back([&m, hemY](int v) {
+                const double arm = charmesh::weightOf(m, v, {"Upper arm (left)", "Forearm (left)", "Hand (left)", "Upper arm (right)", "Forearm (right)", "Hand (right)"});
+                return std::min(hemY - m.pos[(size_t)v * 3 + 1], 200 * (0.5 - arm));
+            });
+        }
+        if (under || K.shortSleeves) {
+            const double t = under ? 0.42 : K.sleeveEnd;
+            cuts.push_back(across("Upper arm (right)", t, {"Upper arm (right)", "Forearm (right)", "Hand (right)"}));
+            cuts.push_back(across("Upper arm (left)", t, {"Upper arm (left)", "Forearm (left)", "Hand (left)"}));
+        }
+    }
+    if (trousers && L.pants == "shorts" && L.top != "coveralls") {
+        cuts.push_back(across("Thigh (right)", 0.5, {"Thigh (right)", "Shin (right)", "Foot (right)"}));
+        cuts.push_back(across("Thigh (left)", 0.5, {"Thigh (left)", "Shin (left)", "Foot (left)"}));
+    }
+    charmesh::Mesh out = cuts.empty() ? m : charmesh::clip(m, [&](int v) {
+        double f = -1e9;
+        for (auto& c : cuts) f = std::max(f, c(v));
+        return f;
+    });
+    const double k = under ? 0.0 : garmentPuff(L, !trousers);
+    if (k > 0) charmesh::puff(out, [k](int) { return k; });
+    return out;
+}
+
 std::vector<std::string> piecesOf(const CharLook& L) {
     std::vector<std::string> out;
     if (L.hair == "short" || L.hair == "long" || L.hair == "ponytail" || L.hair == "bun") out.push_back("hair_" + L.hair);
-    if (topKind(L).collar) out.push_back("collar");
+    // the shirt and trousers (an open shirt over a tee), and a collar on a shirt or jacket
+    if (L.top == "openflannel") out.push_back("top_crew#under");
+    out.push_back(topMesh(L));
+    if (const char* c = collarMesh(L)) out.push_back(c);
+    out.push_back("trousers");
     if (L.top == "shopcoat") out.push_back("coat");
     out.push_back(L.feet == "boots" ? "boots" : L.feet == "wellies" ? "wellies" : "shoes");
     if (L.belt && topKind(L).drop == 0 && L.top != "coveralls") out.push_back("belt");
@@ -560,13 +663,14 @@ std::vector<std::string> piecesOf(const CharLook& L) {
 
 std::string paintKey(const CharLook& L) {
     std::string k = L.body + "|" + L.skin + "|" + L.hair + L.hairColor + "|" + L.top + L.topColor + "|" + L.pants + L.pantsColor + "|" + L.feet + L.shoes + "|" +
-                    (L.belt ? "b" : "-") + L.beltColor + "|" + L.apron + L.apronColor + "|" + L.toolBelt + L.toolBeltColor;
+                    (L.belt ? "b" : "-") + L.beltColor + "|" + L.apron + L.apronColor + "|" + L.toolBelt + L.toolBeltColor +
+                    (L.top == "openflannel" ? "|" + L.underColor : "");
     return k;
 }
 
 const std::vector<Choice>& tops() {
     static const std::vector<Choice> v = {{"tshirt", "T-shirt"}, {"longsleeve", "Long sleeves"}, {"tank", "Tank top"}, {"polo", "Polo shirt"},
-                                          {"workshirt", "Work shirt"}, {"flannel", "Flannel shirt"}, {"shopcoat", "Shop coat"}, {"coveralls", "Coveralls"},
+                                          {"workshirt", "Work shirt"}, {"flannel", "Flannel shirt"}, {"openflannel", "Open flannel over a tee"}, {"shopcoat", "Shop coat"}, {"coveralls", "Coveralls"},
                                           {"hivis", "Hi-vis jacket"}, {"hunting", "Hunting jacket"}, {"camo", "Camo jacket"}};
     return v;
 }
@@ -603,7 +707,7 @@ std::string usualColor(const std::string& what, const std::string& kind) {
         if (kind == "coveralls") return "#3a4a66";
         if (kind == "shopcoat") return "#8e969c";
         if (kind == "workshirt") return "#5d7088";
-        if (kind == "flannel") return "#8a2e2a";
+        if (kind == "flannel" || kind == "openflannel") return "#8a2e2a";
         if (kind == "polo") return "#2f4a3a";
     }
     if (what == "pants") {

@@ -9,6 +9,8 @@
 #include "energysound.hpp"
 #include "places.hpp"
 #include "npcai.hpp"
+#include "charmesh.hpp"
+#include "charpaint.hpp"
 #include "rig.hpp"
 #include <array>
 #include <functional>
@@ -3559,11 +3561,13 @@ static void mapsCarryNpcs() {
     NpcDef ch = characterFromLook(L);
     auto has = [&](const NpcDef& n, const std::string& nm) { for (auto& b : n.bones) if (b.name == nm) return true; return false; };
     int fingers = 0; for (auto& b : ch.bones) if (b.name.rfind("Index", 0) == 0 || b.name.rfind("Middle", 0) == 0 || b.name.rfind("Ring", 0) == 0 || b.name.rfind("Little", 0) == 0 || b.name.rfind("Thumb", 0) == 0) fingers++;
-    CHECK(fingers == 30, "the maker's hands have five fingers of three pieces each");
+    // (0.10.23: one modelled hand everywhere, posed by its own skeleton: no finger pieces)
+    CHECK(fingers == 0 && charmesh::mesh("hand"), "the maker's hands are the one modelled hand, not finger pieces");
     bool core = true; for (auto& b : npcPreset("human").bones) core &= has(ch, b.name);
     CHECK(core, "it keeps every bone a human has (the poser finds the arms and the head by name)");
     std::vector<float> earP, earN; { const NpcBone* hd0 = nullptr; for (auto& b : ch.bones) if (b.name == "Head") hd0 = &b; if (hd0) npcEar(*hd0, -1, earP, earN); }
-    CHECK(has(ch, "Eye (left)") && earP.size() > 300 && has(ch, "Belt") && has(ch, "Ear cup (right)") && !has(ch, "Cap"), "a face, ears and the chosen extras");
+    auto wears = [](const CharLook& l, const std::string& pc) { for (auto& p : charpaint::piecesOf(l)) if (p == pc) return true; return false; };
+    CHECK(has(ch, "Eye (left)") && earP.size() > 300 && wears(L, "belt") && has(ch, "Ear cup (right)") && !has(ch, "Cap"), "a face, ears and the chosen extras");
     {   // the sculpted head (its nose, sockets, chin and lips are its own shape; the hair a shell drawn over it)
         const NpcBone* hd = nullptr; for (auto& b : ch.bones) if (b.name == "Head") hd = &b;
         bool sculpted = hd && hd->body && !has(ch, "Nose") && !has(ch, "Hair");
@@ -3578,7 +3582,7 @@ static void mapsCarryNpcs() {
     }
     L.body = "female"; L.hair = "ponytail"; L.hat = true; L.glasses = true; L.top = "tank"; L.pants = "shorts";
     NpcDef fem = characterFromLook(L);
-    CHECK(!has(fem, "Bust (left)") && fem.look.body == "female" && has(fem, "Ponytail") && has(fem, "Cap") && has(fem, "Lens (right)"), "a female body (the chest shaped in the one-piece body, not pieces), a ponytail, a cap and glasses");
+    CHECK(!has(fem, "Bust (left)") && fem.look.body == "female" && wears(L, "hair_ponytail") && has(fem, "Cap") && has(fem, "Lens (right)"), "a female body (the chest shaped in the one-piece body, not pieces), a ponytail, a cap and glasses");
     double hip = 0, hipF = 0; for (auto& b : ch.bones) if (b.name == "Pelvis") hip = b.r1 * b.width; for (auto& b : fem.bones) if (b.name == "Pelvis") hipF = b.r1 * b.width;
     CHECK(hipF > hip * 0.95, "a female body's hips aren't narrower");
     // your own gear stays when the choices change; the look saves and loads
@@ -3587,7 +3591,8 @@ static void mapsCarryNpcs() {
     fem.bones.push_back(vest);
     L.hair = "bun";
     NpcDef again = characterFromLook(L, &fem);
-    CHECK(has(again, "Vest") && has(again, "Bun") && !has(again, "Ponytail"), "gear you added stays when the choices change");
+    // (0.10.23: the maker no longer adds gear, but an older character's own still comes along)
+    CHECK(has(again, "Vest") && wears(L, "hair_bun") && !wears(L, "hair_ponytail"), "an older character's own gear stays when the choices change");
     NpcDef rt;
     CHECK(npcFromJson(npcToJson(again), rt) && rt.look.on && rt.look.body == "female" && rt.look.hair == "bun" && rt.bones.size() == again.bones.size(), "the character's choices save and load");
     NpcDef oldh; npcFromJson(npcToJson(npcPreset("human")), oldh);
@@ -3596,6 +3601,74 @@ static void mapsCarryNpcs() {
     for (size_t i = 0; i < ch.bones.size(); i++) if (ch.bones[i].name == "Iris (left)") eyeOut = P[i].b[2];
     double headFront = 0; for (size_t i = 0; i < ch.bones.size(); i++) if (ch.bones[i].name == "Head") headFront = P[i].a[2] + ch.bones[i].r0 * ch.bones[i].depth * 0.9;
     CHECK(eyeOut > headFront, "the eyes sit out on the face, not inside the head");
+}
+// 0.10.23 (the owner's: "model the clothing so that it doesn't apply at the skin level but as a layer"): shirts and
+// trousers are their own meshes over the body, cut for the look (hems, short sleeves, shorts)
+static void clothesLayers() {
+    std::printf("clothesLayers\n");
+    for (const char* body : {"male", "female"}) {
+        const charmesh::Mesh* bm = charmesh::mesh(std::string(body) + "_body");
+        CHECK(bm != nullptr, "the body model is there");
+        if (!bm) return;
+        CharLook L; L.on = true; L.body = body;
+        bool all = true;
+        for (auto& t : charpaint::tops()) {
+            L.top = t.id;
+            bool top = false, trousers = false;
+            for (auto& pc : charpaint::piecesOf(L)) {
+                const charmesh::Mesh* m = charmesh::mesh(std::string(body) + "_" + charpaint::pieceMesh(pc));
+                if (!m) { all = false; std::printf("  %s: no mesh for %s\n", t.id, pc.c_str()); continue; }
+                top |= pc.rfind("top_", 0) == 0; trousers |= pc == "trousers";
+            }
+            all &= top && trousers;
+        }
+        CHECK(all, (std::string(body) + ": every top is a shirt layer over trousers, each with its mesh").c_str());
+        // how far a mesh's corners reach: down, and out to the side
+        auto low = [](const charmesh::Mesh& m) { double y = 1e9; for (int v = 0; v < m.corners(); v++) y = std::min(y, (double)m.pos[(size_t)v * 3 + 1]); return y; };
+        auto wide = [](const charmesh::Mesh& m) { double x = 0; for (int v = 0; v < m.corners(); v++) x = std::max(x, std::fabs((double)m.pos[(size_t)v * 3])); return x; };
+        const charmesh::Mesh* crew = charmesh::mesh(std::string(body) + "_top_crew");
+        const charmesh::Mesh* tr = charmesh::mesh(std::string(body) + "_trousers");
+        L.top = "longsleeve"; L.belt = false;
+        charmesh::Mesh lng = charpaint::dressPiece(L, "top_crew", *crew, *bm);
+        L.top = "tshirt";
+        charmesh::Mesh tee = charpaint::dressPiece(L, "top_crew", *crew, *bm);
+        L.belt = true;
+        charmesh::Mesh tucked = charpaint::dressPiece(L, "top_crew", *crew, *bm);
+        std::printf("  %s: shirt reaches %.0f mm out (T-shirt %.0f), hem at %.0f (tucked %.0f, as made %.0f)\n", body, wide(lng), wide(tee), low(tee), low(tucked), low(*crew));
+        CHECK(wide(tee) < wide(lng) - 80, (std::string(body) + ": a T-shirt's sleeves are cut short").c_str());
+        CHECK(low(lng) > low(*crew) + 40 && low(tucked) > low(tee) + 20, (std::string(body) + ": the hem is cut, higher when tucked in").c_str());
+        L.pants = "shorts";
+        charmesh::Mesh sh = charpaint::dressPiece(L, "trousers", *tr, *bm);
+        L.pants = "jeans";
+        charmesh::Mesh jn = charpaint::dressPiece(L, "trousers", *tr, *bm);
+        std::printf("  %s: trousers to %.0f mm off the ground, shorts to %.0f\n", body, low(jn), low(sh));
+        CHECK(low(sh) > low(jn) + 250 && sh.idx.size() < jn.idx.size(), (std::string(body) + ": shorts are the trousers cut above the knee").c_str());
+        // the clothes stand off the body: each shirt corner on the trunk is outside the skin
+        int inside = 0, tested = 0;
+        for (int v = 0; v < crew->corners(); v += 7) {
+            const float* p = &crew->pos[(size_t)v * 3];
+            if (charmesh::weightOf(*crew, v, {"Upper arm (left)", "Forearm (left)", "Hand (left)", "Upper arm (right)", "Forearm (right)", "Hand (right)"}) > 0.2) continue;
+            double best = 1e18; int bi = -1;
+            for (int u = 0; u < bm->corners(); u++) {
+                const float* q = &bm->pos[(size_t)u * 3];
+                const double d = (p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]);
+                if (d < best) { best = d; bi = u; }
+            }
+            const float* q = &bm->pos[(size_t)bi * 3]; const float* n = &bm->nrm[(size_t)bi * 3];
+            tested++;
+            if ((p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1] + (p[2] - q[2]) * n[2] < -1.0) inside++;
+        }
+        std::printf("  %s: %d of %d shirt corners tested are under the skin\n", body, inside, tested);
+        CHECK(tested > 100 && inside * 50 < tested, (std::string(body) + ": the shirt is a layer over the skin").c_str());
+    }
+    CharLook L; L.on = true; L.top = "openflannel";
+    bool under = false, open = false;
+    for (auto& pc : charpaint::piecesOf(L)) { under |= pc == "top_crew#under"; open |= pc == "top_open"; }
+    CHECK(under && open, "an open flannel is worn over a T-shirt");
+    NpcDef n = characterFromLook(L), b;
+    CHECK(npcToJson(n).find("underColor") == std::string::npos, "the T-shirt's colour isn't saved until it's changed");
+    n.look.underColor = "#202020";
+    CHECK(npcFromJson(npcToJson(n), b) && b.look.underColor == "#202020", "a changed T-shirt colour saves and loads");
 }
 static void npcsAlive() {
     std::printf("npcsAlive\n");
@@ -5336,7 +5409,7 @@ int main() {
     if (const char* only = std::getenv("GUNSMITH_TESTONLY")) {   // (one quick group while working on it)
         std::string o = only;
         if (o == "springs") controlsAndSprings(); else
-        if (o == "npcs") mapsCarryNpcs(); else
+        if (o == "npcs") { mapsCarryNpcs(); clothesLayers(); } else
         if (o == "across") acrossTest(); else
         if (o == "swing") swingTest(); else
         if (o == "liveproblems") liveProblemTests(); else
@@ -5475,6 +5548,7 @@ int main() {
     animVersionsTest();
     careerStages();
     mapsCarryNpcs();
+    clothesLayers();
     npcsAlive();
     doorsBlock();
     woodPenetration();
