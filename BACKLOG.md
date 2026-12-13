@@ -16,6 +16,11 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
 - **Fix the animation editor (Pose), starting with how rifles are held.** The hands on a rifle sit in places nobody would hold one (seen on one of the example rifles). A rifle should be held like a rifle: the firing hand wrapped round the grip or the stock's wrist, the trigger finger on the trigger, the support hand under the fore-end with the palm up and the fingers along its side, and the butt in the shoulder. Two parts to it:
   1. The holds the game makes for you (a new gun, and the made-for-you animations) should start from a believable grip for the kind of gun, two-handed or one-handed.
   2. The editor should make it quick to put hands right by hand: placing a hand on a part, turning it about the grip, and wrapping the fingers round the part without fiddling joint by joint.
+  - The owner's reference pictures (a scoped bolt-action rifle, three positions; described here, the picture isn't kept in the repository):
+    - **Standing:** body turned side-on with the support shoulder toward the target, feet about shoulder width apart. The support hand is well forward under the fore-end, palm up, with the rifle lying in it and the fingers curled up its side; its elbow sits down under the rifle, not out to the side. The firing hand is round the stock's wrist with its elbow raised out to the side, about level with the shoulder. The butt is in the shoulder pocket, the cheek is down on the stock and the eye is behind the scope.
+    - **Prone:** lying flat, a little angled to the line of fire, the firing-side leg bent up. The fore-end rests on a pack, so the support hand isn't under it: it's back by the shoulder under the butt. Both elbows are on the ground, the firing hand is on the wrist and the cheek is on the stock.
+    - **Sitting:** cross-legged, with both elbows resting on or just inside the knees. The support hand is under the fore-end and the firing hand on the wrist, the same as standing, with the cheek on the stock.
+  - So the range's stances (standing, crouched, prone) need their own body and arm positions, not only the standing hold lowered, and prone with something under the gun (a bipod, a bag, a ledge) should move the support hand back.
 
 ## The owner's to-do list (0.9.33)
 
