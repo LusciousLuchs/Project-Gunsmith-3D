@@ -21,6 +21,9 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
     - **Prone:** lying flat, a little angled to the line of fire, the firing-side leg bent up. The fore-end rests on a pack, so the support hand isn't under it: it's back by the shoulder under the butt. Both elbows are on the ground, the firing hand is on the wrist and the cheek is on the stock.
     - **Sitting:** cross-legged, with both elbows resting on or just inside the knees. The support hand is under the fore-end and the firing hand on the wrist, the same as standing, with the cheek on the stock.
   - So the range's stances (standing, crouched, prone) need their own body and arm positions, not only the standing hold lowered, and prone with something under the gun (a bipod, a bag, a ledge) should move the support hand back.
+  - The owner's pistol reference (a chart of two-handed semi-auto grips, one right and four wrong):
+    - **Right: thumbs forward.** The firing hand is high on the grip, its web up under the back of the frame, with the trigger finger straight along the frame, off the trigger, until firing. The support hand fills the open side of the grip: the heel of its palm presses into the bare panel of the grip, its fingers wrap over the firing hand's fingers under the trigger guard, and both thumbs lie forward along the frame on the support side, below the slide.
+    - **Wrong (the made-for-you holds must never end up like these):** the support index finger *riding the trigger guard* (curled round its front); the *support hand pointing* (its index finger straight along the frame); *crossed thumbs* (the support thumb wrapped behind the slide, where the slide would hit it); and the *tea cup* (the support hand cupped under the magazine's base instead of round the grip).
 
 ## The owner's to-do list (0.9.33)
 
