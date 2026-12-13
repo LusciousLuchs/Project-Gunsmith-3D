@@ -550,8 +550,19 @@ void shopDrawPeople() {
         if (x1 > x0 && z1 > z0 && top > 0)
             drawBox({(float)((x0 + x1) / 2), (float)top + 0.05f, (float)((z0 + z1) / 2)}, {(float)(x1 - x0), 0.1f, (float)(z1 - z0)}, Color{150, 146, 138, 255});
     }
-    if (std::getenv("GUNSMITH_PEOPLESHEET"))   // (screenshots) the first dozen people the shop would make, in a row
-        for (int i = 0; i < 12; i++) drawNpcAt(careerPerson(10000 + i, ""), {(float)(-4.4 + 0.8 * i), 0, -1.5f}, 90, 0.001f);
+    if (const char* ps = std::getenv("GUNSMITH_PEOPLESHEET")) {   // (screenshots) the first dozen people the shop would make, in a row
+        if (std::string(ps) == "staff") {   // (or "staff": two of each kind of worker, dressed for it)
+            static const char* kinds[] = {"machinist", "machinist", "assembler", "assembler", "finisher", "finisher"};
+            static const char* names[] = {"Dale Moore", "Rita Hale", "Sam Price", "June Webb", "Tom Reyes", "Ana Cole"};
+            if (CAREER.staff.size() < 6) {
+                CAREER.staff.clear();
+                for (int i = 0; i < 6; i++) { career::Employee e; e.name = names[i]; e.specialty = kinds[i]; CAREER.staff.push_back(e); }
+            }
+            for (int i = 0; i < 6; i++)
+                drawNpcAt(careerPerson((int)(std::hash<std::string>()(names[i]) & 0x7fffffff), names[i]), {(float)(-2.0 + 0.8 * i), 0, -1.5f}, 90, 0.001f);
+        } else
+            for (int i = 0; i < 12; i++) drawNpcAt(careerPerson(10000 + i, ""), {(float)(-4.4 + 0.8 * i), 0, -1.5f}, 90, 0.001f);
+    }
     // your guns on the displays
     for (auto& e : ME.map.ents) {
         if (gmap::displaySlots(e.type) <= 0 || e.ref.empty()) continue;

@@ -51,6 +51,14 @@ struct CharLook {
     std::string hatStyle = "cap";      // cap, beanie
     std::string glassesStyle = "sun";  // sun (round, dark), aviator, square (clear lenses), shooting (one wrap-round tinted lens), safety (clear, side shields)
     std::string lensColor;             // "" = the style's own (sun: the frame's colour); "clear"; or #rrggbb
+    // 0.10.23: workshop clothes (JSON only when set): tops also polo, workshirt, flannel, shopcoat; trousers also jeans,
+    // work; hats also bump (a bump cap)
+    std::string apron;                 // "" none, shop (canvas bib apron), leather (heavy bib apron), half (waist apron with pockets)
+    std::string apronColor = "#6b5a44";
+    std::string toolBelt;              // "" none, leather (pouches and a hammer), utility (small pouches and a tape measure)
+    std::string toolBeltColor = "#5a3d26";
+    bool gloves = false;
+    std::string glovesColor = "#8c7a5a";
 };
 // The lens colour a look's glasses get (#rrggbbaa: clear ones are see-through)
 std::string npcLensColor(const CharLook& L);

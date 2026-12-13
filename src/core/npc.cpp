@@ -3,6 +3,7 @@
 #include <tuple>
 #include <map>
 #include "npc.hpp"
+#include "charmesh.hpp"
 #include "design.hpp"
 #include "json.hpp"
 
@@ -472,6 +473,9 @@ std::string npcToJson(const NpcDef& n) {
         if (L.hatStyle != d.hatStyle) o["look"]["hatStyle"] = L.hatStyle;
         if (L.glassesStyle != d.glassesStyle) o["look"]["glassesStyle"] = L.glassesStyle;
         if (!L.lensColor.empty()) o["look"]["lensColor"] = L.lensColor;
+        if (!L.apron.empty()) { o["look"]["apron"] = L.apron; o["look"]["apronColor"] = L.apronColor; }
+        if (!L.toolBelt.empty()) { o["look"]["toolBelt"] = L.toolBelt; o["look"]["toolBeltColor"] = L.toolBeltColor; }
+        if (L.gloves) { o["look"]["gloves"] = true; o["look"]["glovesColor"] = L.glovesColor; }
     }
     return o.dump(1);
 }
@@ -526,6 +530,9 @@ bool npcFromJson(const std::string& text, NpcDef& out, std::string* err) {
         L.headphonesColor = str(j, "headphonesColor", d.headphonesColor); L.glassesColor = str(j, "glassesColor", d.glassesColor);
         L.feet = str(j, "feet", d.feet); L.hatStyle = str(j, "hatStyle", d.hatStyle);
         L.glassesStyle = str(j, "glassesStyle", d.glassesStyle); L.lensColor = str(j, "lensColor", "");
+        L.apron = str(j, "apron", ""); L.apronColor = str(j, "apronColor", d.apronColor);
+        L.toolBelt = str(j, "toolBelt", ""); L.toolBeltColor = str(j, "toolBeltColor", d.toolBeltColor);
+        L.gloves = flag("gloves", false); L.glovesColor = str(j, "glovesColor", d.glovesColor);
     }
     n.model = str(o, "model", "");
     out = n;
@@ -550,7 +557,7 @@ bool npcCoreBone(const std::string& name) {
 }
 
 // ---------------------------------------------------------------- the character maker
-static const double HAND_TWIST = -90, CURL = 3.2, THUMB_CURL = 1.6, THUMB_TURN = 12;   // (a loose, relaxed hand)   // the palm toward the thigh, the fingers a little curled
+static const double HAND_TWIST = -90;   // the palm toward the thigh
 NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
     NpcDef n = npcPreset("human");
     n.look = L; n.look.on = true;
@@ -568,13 +575,12 @@ NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
     auto I = [&](const char* nm) -> NpcBone& { return n.bones[find(nm)]; };
     I("Head").vital = true;   // (where a hit hurts most, as for any NPC)
     I("Neck").color = I("Head").color = L.skin;
-    I("Neck").r0 *= 1.22; I("Neck").r1 *= 1.18; I("Neck").len *= 0.8;   // (a neck as thick and short as a real one: a thin one reads as a stalk)
+    I("Neck").r0 *= 1.22; I("Neck").r1 *= 1.18;   // (a neck as thick as a real one: a thin one reads as a stalk)
     I("Chest").color = L.topColor;
     I("Pelvis").color = L.pantsColor;
     if (fem) {
         I("Chest").r0 *= 0.95; I("Chest").r1 *= 0.86; I("Chest").width = 1.12;
         I("Pelvis").r0 *= 1.06; I("Pelvis").r1 *= 1.1; I("Pelvis").width = 1.38;
-        I("Head").r0 *= 0.95; I("Head").r1 *= 0.95; I("Head").len *= 0.96;
         I("Head").face = 1;   // (a woman's face: headshape.inc)
         I("Neck").r0 *= 0.85; I("Neck").r1 *= 0.85;
     }
@@ -599,13 +605,46 @@ NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
         if (L.feet == "wellies") { ft.r0 *= 1.14; ft.r1 *= 1.12; ft.width *= 1.08; }   // (rubber boots: rounder and bigger than shoes)
         if (L.feet == "boots") { ft.r0 *= 1.08; ft.r1 *= 1.06; }
         fa.r0 *= 1.12; fa.r1 *= 1.05;   // (fuller forearms: they read as sticks)
-        hd.len = 88 * H;   // the palm: the fingers carry on from its end
         hd.twist = (std::string(sd) == "left" ? 1 : -1) * HAND_TWIST;   // the palm toward the thigh
+    }
+    // (0.10.23) the skeleton of the Blender-made body this look wears (charmodels.inc), so its skin fits its bones: the
+    // hips' height, the trunk's and limbs' lengths, where the shoulders and hips are, the head's size and place (the
+    // measured head the face, eyes and glasses go by is the same head)
+    if (const charmesh::Skeleton* SK = charmesh::skeleton(fem ? "female" : "male")) {
+        auto B = [&](const std::string& nm) { return charmesh::boneAt(*SK, nm); };
+        auto len3 = [](const charmesh::BoneAt* b) { return std::sqrt(std::pow(b->b[0] - b->a[0], 2) + std::pow(b->b[1] - b->a[1], 2) + std::pow(b->b[2] - b->a[2], 2)); };
+        const charmesh::BoneAt *pel = B("Pelvis"), *che = B("Chest"), *nec = B("Neck"), *hed = B("Head");
+        if (pel && che && nec && hed) {
+            n.rootHeight = pel->a[1] * H;
+            I("Pelvis").len = (che->a[1] - pel->a[1]) * H;
+            I("Chest").len = (che->b[1] - che->a[1]) * H;
+            I("Neck").len = (nec->b[1] - nec->a[1]) * H;
+            NpcBone& h = I("Head");
+            h.len = SK->headLen * H;
+            h.r0 = h.r1 = SK->headHd * H; h.width = SK->headHw / SK->headHd; h.depth = 1;   // (front to back, and its width as a share)
+            h.bend = 0; h.at = 1; h.fwd = hed->a[2] * H;   // (upright, the skull's middle a little in front of the neck)
+            for (const char* sd : {"left", "right"}) {
+                const std::string s = std::string(" (") + sd + ")";
+                const charmesh::BoneAt *ua = B("Upper arm" + s), *fa = B("Forearm" + s), *ha = B("Hand" + s), *th = B("Thigh" + s), *sh = B("Shin" + s), *ft = B("Foot" + s);
+                if (!ua || !fa || !ha || !th || !sh || !ft) continue;
+                NpcBone& u = I(("Upper arm" + s).c_str());
+                u.side = ua->a[0] * H; u.fwd = ua->a[2] * H; u.at = (ua->a[1] - che->a[1]) / std::max(1.0, che->b[1] - che->a[1]); u.len = len3(ua) * H;
+                I(("Forearm" + s).c_str()).len = len3(fa) * H;
+                I(("Hand" + s).c_str()).len = len3(ha) * H;
+                NpcBone& t = I(("Thigh" + s).c_str());
+                t.side = th->a[0] * H; t.fwd = th->a[2] * H; t.len = len3(th) * H;
+                I(("Shin" + s).c_str()).len = len3(sh) * H;
+                NpcBone& f = I(("Foot" + s).c_str());
+                f.len = len3(ft) * H;
+                const double dy = ft->b[1] - ft->a[1], dh = std::hypot(ft->b[0] - ft->a[0], ft->b[2] - ft->a[2]);
+                f.bend = 90 - std::atan2(-dy, dh) * 57.2957795;   // (the foot slopes down to the toes)
+            }
+        }
     }
     for (auto& b : n.bones) {
         b.gen = true;
         // the torso, neck, arms and legs are one continuous skin over these bones (drawn by the app), not pieces
-        for (const char* nm : {"Pelvis", "Chest", "Neck", "Head", "Upper arm", "Forearm", "Thigh", "Shin"})
+        for (const char* nm : {"Pelvis", "Chest", "Neck", "Head", "Upper arm", "Forearm", "Hand", "Thigh", "Shin", "Foot"})
             if (b.name.rfind(nm, 0) == 0) b.body = true;
     }
     // more pieces: hang one off a bone by name
@@ -639,54 +678,8 @@ NpcDef characterFromLook(const CharLook& L, const NpcDef* keep) {
     // (ears: part of the sculpted head, drawn by the app with it: npcEar. 0.9.3: they were flat pills)
     // (a woman's chest is shaped in the one-piece body: drawCharacterBody in the app)
     // (sleeves, shorts and a tank top are colours on the one-piece body: see drawCharacterBody in the app)
-    // fingers: three pieces each, from the end of the palm, a little curled; the thumb from the side of the palm
-    for (const char* sd : {"left", "right"}) {
-        std::string hn = std::string("Hand (") + sd + ")";
-        const double sg = std::string(sd) == "left" ? 1 : -1;   // (which way across the palm is the thumb's side)
-        const char* names[4] = {"Index", "Middle", "Ring", "Little"};
-        const double lens[4][3] = {{40, 24, 20}, {44, 28, 21}, {41, 27, 20}, {32, 20, 18}};
-        const double across[4] = {21, 7, -7, -20};
-        for (int f = 0; f < 4; f++) {
-            int prev = find(hn.c_str());
-            double r = f == 3 ? 7.5 : 8.5;
-            for (int k = 0; k < 3; k++) {
-                NpcBone b = piece((std::string(names[f]) + " " + std::to_string(k + 1) + " (" + sd + ")").c_str(), k == 0 ? 1 : 1, k == 0 ? sg * across[f] : 0, 0,
-                                  lens[f][k], r - k * 0.9, r - (k + 1) * 0.9, CURL * (k == 0 ? 12 : 18), 0, L.skin, "cylinder");
-                b.parent = prev; b.gen = true; n.bones.push_back(b);
-                prev = (int)n.bones.size() - 1;
-            }
-        }
-        int prev = find(hn.c_str());
-        const double tl[3] = {36, 30, 24};
-        for (int k = 0; k < 3; k++) {
-            NpcBone b = piece((std::string("Thumb ") + std::to_string(k + 1) + " (" + sd + ")").c_str(), k == 0 ? 0.25 : 1, k == 0 ? sg * 27 : 0, k == 0 ? 6 : 0,
-                              tl[k], 10 - k * 1.1, 9 - k * 1.1, THUMB_CURL * (k == 0 ? 20 : 10), k == 0 ? sg * THUMB_TURN : 0, L.skin, "cylinder");
-            b.parent = prev; b.gen = true; n.bones.push_back(b);
-            prev = (int)n.bones.size() - 1;
-        }
-    }
-    // hair
-    const std::string& hc = L.hairColor;
-    if (L.hair != "none") {
-        double grow = L.hair == "buzz" ? 3 : 8;
-        (void)grow;   // (the hair on the head is a shell over the sculpted head, drawn by the app; these are what hangs from it)
-        // (long hair hangs from the head's shell down the back: drawn by the app with it)
-        if (L.hair == "ponytail") add("Head", piece("Ponytail", 0.68, 0, -hr * 0.95, 190, 22, 12, 150, 0, hc, "capsule"));
-        if (L.hair == "bun") add("Head", piece("Bun", 0.86, 0, -hr * 0.8, 70, 34, 34, -50, 0, hc, "ball"));
-    }
-    // extras
-    if (L.belt && (L.top == "tshirt" || L.top == "tank" || L.top == "longsleeve")) {   // (0.9.6: under a jacket or coveralls it doesn't show)
-        // hugging the body at the waist (0.10.22: the measured body's width there, and the front or back, whichever
-        // sticks out more), a little out
-        const int pelI = find("Pelvis");
-        double hw = 0, zf = 0, zb = 0, tmp = 0;
-        npcTorsoPoint(n, pelI, 0.76, 1, 0, hw, tmp);
-        npcTorsoPoint(n, pelI, 0.76, 0, 1, tmp, zf);
-        npcTorsoPoint(n, pelI, 0.76, 0, -1, tmp, zb);
-        const double rd = std::max(zf, -zb) + 3, rw = hw + 3;
-        add("Pelvis", piece("Belt", 0.66, 0, 0, 30, rd / H, rd / H, 0, 0, L.beltColor, "cylinder", rw / rd, 1));
-        add("Pelvis", piece("Buckle", 0.76, 0, (zf + 3) / H, 6, 14, 14, 90, 0, "#b8a46a", "box", 1.3, 1));
-    }
+    // (0.10.23: the hands are the Blender-made hand, skinned to the game's hand skeleton: drawn by the app)
+    // (0.10.23: hair, belts, aprons and tool belts are Blender-made meshes over the body: drawn by the app)
     if (L.hat && L.hatStyle == "beanie") {   // a knitted beanie: snug over the crown, a folded cuff round the brow
         const double bt = npcFace(head).browT + 0.06;   // (0.10.21: the cuff just over the brows, the crown hugged)
         add("Head", piece("Beanie", bt - 0.12, 0, -hr * 0.08, head.len / H * 0.56, hr + 8, hr + 6, -6, 0, L.hatColor, "ball", head.width * 1.02, 1.0));

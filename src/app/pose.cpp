@@ -2,7 +2,6 @@
 #include <map>
 #include "app/pose.hpp"
 #include "app/perf.hpp"
-#include "app/charmodel.hpp"
 #include "app/app.hpp"
 #include "app/render.hpp"
 #include "app/fonts.hpp"
@@ -196,83 +195,23 @@ HandGeo handGeo(const HandHold& h, int side) {   // a hand on the gun
 }
 void capsule(Vector3 a, Vector3 b, float r, Color c) { drawCyl(a, b, r, c); drawSphereLit(a, r, c); drawSphereLit(b, r, c); }
 
-// ---- the hand's skin: one smooth mesh round the finger bones (core handSurface), cached by pose. Building one takes a
-// few milliseconds, so at most two are built a frame; a hand whose pose isn't built yet shows its last one meanwhile.
-struct SkinMesh { Mesh m{}; unsigned long long used = 0; };
-std::map<std::string, SkinMesh> gSkins;
-unsigned long long gSkinTick = 0;
-int gSkinBuilt = 0;
-std::string gSkinLast[2];   // (each hand's last mesh)
-std::string skinKey(const DigitPose* dg, int picked, HV arm) {
-    std::string k;
-    for (double v : {arm.x, arm.y, arm.z}) { k += std::to_string((long)std::lround(v * 12)); k += ','; }   // (about 5 degrees)
-    for (int d = 0; d < DIGIT_COUNT; d++) {
-        const DigitPose& p = dg[d];
-        for (double v : {p.bend[0], p.bend[1], p.bend[2], p.spread, p.oppose}) { k += std::to_string((long)std::lround(v / 1.5)); k += ','; }
-    }
-    k += "p" + std::to_string(picked);
-    return k;
+// ---- the hand: the characters' Blender-made hand (core charmesh "hand"), its finger bones bent to the pose. Hand space
+// -> the world is the hand's frame; a mirrored frame (the left hand) is drawn with culling off.
+charmesh::Xf handWorldXf(const WF& f) {
+    double o[3] = {f.o.x, f.o.y, f.o.z}, x[3] = {f.x.x, f.x.y, f.x.z}, y[3] = {f.y.x, f.y.y, f.y.z}, z[3] = {f.z.x, f.z.y, f.z.z};
+    return charmesh::frameXf(o, x, y, z);
 }
-const Mesh* skinMesh(const DigitPose* dg, int picked, int slot, HV arm) {
-    {   // (the budget starts again each frame)
-        static unsigned long long lastF = ~0ull;
-        if (perf::frameNo() != lastF) { lastF = perf::frameNo(); gSkinBuilt = 0; }
-    }
-    picked = -1;   // (not tinted any more: one mesh whichever finger is picked)
-    std::string key = skinKey(dg, picked, arm);
-    auto it = gSkins.find(key);
-    if (it == gSkins.end()) {
-        if (gSkinBuilt >= 2) {   // (over this frame's budget: the hand's last mesh, if it has one)
-            auto last = gSkins.find(gSkinLast[slot & 1]);
-            if (last != gSkins.end()) { last->second.used = ++gSkinTick; return &last->second.m; }
-        }
-        gSkinBuilt++;
-        HV qa{std::lround(arm.x * 12) / 12.0, std::lround(arm.y * 12) / 12.0, std::lround(arm.z * 12) / 12.0};   // (as keyed)
-        HandSurface hs = handSurface(dg, 2.5, qa);
-        if (hs.idx.empty() || hs.v.size() / 3 > 65535) return nullptr;
-        Mesh m{};
-        m.vertexCount = (int)(hs.v.size() / 3);
-        m.triangleCount = (int)(hs.idx.size() / 3);
-        m.vertices = (float*)MemAlloc((unsigned)(hs.v.size() * sizeof(float)));
-        m.normals = (float*)MemAlloc((unsigned)(hs.n.size() * sizeof(float)));
-        m.colors = (unsigned char*)MemAlloc((unsigned)(m.vertexCount * 4));
-        m.indices = (unsigned short*)MemAlloc((unsigned)(hs.idx.size() * sizeof(unsigned short)));
-        std::copy(hs.v.begin(), hs.v.end(), m.vertices);
-        std::copy(hs.n.begin(), hs.n.end(), m.normals);
-        // one skin colour all over (0.9.12, the owner's "the fingers are discoloured": the picked finger used to be tinted
-        // orange, and the tint bled onto the back of the hand; its joint dots show which one is picked)
-        std::fill(m.colors, m.colors + m.vertexCount * 4, (unsigned char)255);
-        for (size_t i = 0; i < hs.idx.size(); i++) m.indices[i] = (unsigned short)hs.idx[i];
-        UploadMesh(&m, false);
-        if (gSkins.size() >= 48) {   // (the least lately used goes)
-            auto old = gSkins.begin();
-            for (auto j = gSkins.begin(); j != gSkins.end(); ++j) if (j->second.used < old->second.used && j->first != gSkinLast[0] && j->first != gSkinLast[1]) old = j;
-            UnloadMesh(old->second.m);
-            gSkins.erase(old);
-        }
-        it = gSkins.emplace(key, SkinMesh{m, 0}).first;
-    }
-    it->second.used = ++gSkinTick;
-    gSkinLast[slot & 1] = key;
-    return &it->second.m;
-}
-// the hand drawn as its skin, where its frame puts it (a mirrored frame draws with culling off: its triangles turn over)
-void drawHandSkin(const HandGeo& g, Color c, int picked, int slot, Vector3 elbow) {
-    const WF& f = g.f;
+// the forearm's way from the wrist, in hand space
+HV armDirOf(const WF& f, Vector3 elbow) {
     Matrix M{f.x.x, f.y.x, f.z.x, f.o.x, f.x.y, f.y.y, f.z.y, f.o.y, f.x.z, f.y.z, f.z.z, f.o.z, 0, 0, 0, 1};
-    HV arm{-1, 0, 0};   // the forearm's way from the wrist, in hand space
-    {
-        Vector3 l = Vector3Transform(elbow, MatrixInvert(M));
-        HV w = handWrist(), d{l.x - w.x, l.y - w.y, l.z - w.z};
-        double len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-        if (len > 1) arm = {d.x / len, d.y / len, d.z / len};
-    }
-    const Mesh* m = skinMesh(g.dg, picked, slot, arm);
-    if (!m) return;
-    bool mirrored = Vector3DotProduct(f.x, Vector3CrossProduct(f.y, f.z)) < 0;
-    if (mirrored) rlDisableBackfaceCulling();
-    drawMesh(*m, M, c);
-    if (mirrored) rlEnableBackfaceCulling();
+    Vector3 l = Vector3Transform(elbow, MatrixInvert(M));
+    HV w = handWrist(), d{l.x - w.x, l.y - w.y, l.z - w.z};
+    double len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    return len > 1 ? HV{d.x / len, d.y / len, d.z / len} : HV{-1, 0, 0};
+}
+void drawHandSkin(const HandGeo& g, Color c, int picked, int slot, Vector3 elbow) {
+    (void)picked; (void)slot;
+    drawHandModel(handWorldXf(g.f), g.dg, armDirOf(g.f, elbow), c);
 }
 
 // ---- the mannequin's shapes: smooth tubes through rings (each a rounded-square section: a half-width across, a
@@ -606,7 +545,6 @@ void drawPoseBody() {
     Matrix BM{F.f.x * U, F.u.x * U, F.r.x * U, F.o.x, F.f.y * U, F.u.y * U, F.r.y * U, F.o.y, F.f.z * U, F.u.z * U, F.r.z * U, F.o.z, 0, 0, 0, 1};
     auto at = [&](float f, float u, float r) { return MatrixMultiply(MatrixTranslate(f, u, r), BM); };
     CharFit CF = charFit();
-    const bool modelled = CF.ok && charModelUsable(*CF.n);   // (a modelled character: its skin over the bones instead of their shapes)
     // your character: its body as it stands (everything but its arms, which reach for the hands below)
     std::vector<int> armOf, anchor;      // which arm a bone belongs to (-1: none); the arm bone it rides with
     std::vector<Matrix> stand;           // each bone's standing frame, in the world
@@ -628,7 +566,7 @@ void drawPoseBody() {
         handed = Vector3DotProduct(X, Vector3CrossProduct(Y, Z)) >= 0 ? 1.f : -1.f;
         if (handed < 0) rlDisableBackfaceCulling();
         for (int i = 0; i < (int)n.bones.size(); i++)
-            if (armOf[i] < 0 && !npcBodyBone(n, i) && !modelled) drawNpcBone(n.bones[i], stand[i], hexColor(n.bones[i].color));
+            if (armOf[i] < 0 && !npcBodyBone(n, i)) drawNpcBone(n.bones[i], stand[i], hexColor(n.bones[i].color));
         if (handed < 0) rlEnableBackfaceCulling();
     } else {
     // torso in a shirt, the neck, the head (eyes, nose), ear defenders on a band over the top
@@ -696,7 +634,7 @@ void drawPoseBody() {
             bodyStrain |= strain;
             if (handed < 0) rlDisableBackfaceCulling();
             for (int i = 0; i < (int)n.bones.size(); i++) {
-                if (armOf[i] != side || onHand[i] || npcBodyBone(n, i) || modelled) continue;   // (the hand and its fingers: the posed finger skeleton, below)
+                if (armOf[i] != side || onHand[i] || npcBodyBone(n, i)) continue;   // (the hand and its fingers: the posed finger skeleton, below)
                 Color c = strain ? STRAIN : hexColor(n.bones[i].color);
                 if (i == CF.upper[side]) drawNpcBone(n.bones[i], now[0], c);
                 else if (i == CF.fore[side]) drawNpcBone(n.bones[i], now[1], c);
@@ -714,13 +652,58 @@ void drawPoseBody() {
         limb(SH.fore, a.e, a.w, strain ? STRAIN : SKIN);
         }
         const Color SKIN = handCol;   // (the hand: the character's hand colour)
-        if (g.on) {
+        if (CF.ok && CF.n->look.on && CF.hand[side] >= 0 && (g.on || true)) {
+            // the character's own hand; its Hand bone put where the hand is, so the wrist of the body follows it
+            const NpcDef& n = *CF.n;
+            const int cs = side == 0 ? 1 : -1;
+            charmesh::Xf hw = handWorldXf(g.f);
+            if (!g.on) {   // (no hold: a relaxed hand on the end of the arm, the fingers on along the forearm)
+                Vector3 X = Vector3Normalize(Vector3Subtract(a.w, a.e)), Y0 = F.r;
+                Vector3 Y = Vector3Normalize(Vector3Subtract(Y0, Vector3Scale(X, Vector3DotProduct(Y0, X))));
+                if (side == 1) Y = Vector3Negate(Y);
+                Vector3 Z = Vector3Scale(Vector3CrossProduct(X, Y), side == 0 ? 1.f : -1.f);
+                WF f{{0, 0, 0}, Vector3Scale(X, U), Vector3Scale(Y, U), Vector3Scale(Z, U)};
+                HV hwr = handWrist();
+                f.o = Vector3Subtract(a.w, Vector3Add(Vector3Scale(f.x, (float)hwr.x), Vector3Add(Vector3Scale(f.y, (float)hwr.y), Vector3Scale(f.z, (float)hwr.z))));
+                hw = handWorldXf(f);
+                g.f = f;
+                charmesh::relaxedDigits(g.dg);
+            }
+            charmesh::Xf bf = charmesh::handBoneFrame(n, cs, hw);
+            auto det = [](const double* r) { return r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) + r[2] * (r[3] * r[7] - r[4] * r[6]); };
+            const Matrix& fm = bodyM[CF.fore[side]];
+            const double fd = fm.m0 * (fm.m5 * fm.m10 - fm.m9 * fm.m6) - fm.m4 * (fm.m1 * fm.m10 - fm.m9 * fm.m2) + fm.m8 * (fm.m1 * fm.m6 - fm.m5 * fm.m2);
+            if ((det(bf.r) < 0) != (fd < 0)) {   // (a mirrored fit: the bone turned over too, so the wrist doesn't fold)
+                charmesh::Xf hz = hw;
+                for (int i = 0; i < 3; i++) hz.r[i * 3 + 2] = -hz.r[i * 3 + 2];
+                bf = charmesh::handBoneFrame(n, cs, hz);
+            }
+            bodyM[CF.hand[side]] = matOf(bf);
+            {   // the forearm takes half the hand's roll (as the real one turns along its length), so neither the
+                // wrist nor the elbow is wrung flat
+                auto col = [](const Matrix& M, int c) { return c == 0 ? Vector3{M.m0, M.m1, M.m2} : c == 1 ? Vector3{M.m4, M.m5, M.m6} : Vector3{M.m8, M.m9, M.m10}; };
+                auto about = [](Vector3 a, Vector3 b, Vector3 ax) {
+                    a = Vector3Subtract(a, Vector3Scale(ax, Vector3DotProduct(a, ax)));
+                    b = Vector3Subtract(b, Vector3Scale(ax, Vector3DotProduct(b, ax)));
+                    return std::atan2(Vector3DotProduct(Vector3CrossProduct(a, b), ax), Vector3DotProduct(a, b));
+                };
+                const int fo = CF.fore[side], ha = CF.hand[side];
+                Matrix& fm2 = bodyM[fo];
+                const Vector3 ys = Vector3Normalize(col(stand[fo], 1)), yf = Vector3Normalize(col(fm2, 1));
+                float tw = about(col(fm2, 0), col(bodyM[ha], 0), yf) - about(col(stand[fo], 0), col(stand[ha], 0), ys);
+                while (tw > PI) tw -= 2 * PI;
+                while (tw < -PI) tw += 2 * PI;
+                const Vector3 X = Vector3RotateByAxisAngle(col(fm2, 0), yf, tw * 0.5f), Z = Vector3RotateByAxisAngle(col(fm2, 2), yf, tw * 0.5f);
+                fm2.m0 = X.x; fm2.m1 = X.y; fm2.m2 = X.z; fm2.m8 = Z.x; fm2.m9 = Z.y; fm2.m10 = Z.z;
+            }
+            Color red = STRAIN;
+            drawCharacterHand(n, cs, hw, g.dg, armDirOf(g.f, a.e), strain ? &red : nullptr);
+        } else if (g.on) {
             drawHandSkin(g, SKIN, A.poseHand == side ? A.poseDigit : -1, side, a.e);
         } else drawSphereLit(a.w, 45 * U, SKIN);
         if (side == 1) drawHeldClip(g, clipShown(), A.S && sim::animPlaying(*A.S) ? sim::clipSlide(*A.S) : -1);
     }
-    if (CF.ok && modelled) { Color red = STRAIN; drawCharModel(*CF.n, bodyM, bodyStrain ? &red : nullptr); }   // a modelled character, its arms reaching
-    else if (CF.ok && CF.n->look.on) { Color red = STRAIN; drawCharacterBody(*CF.n, bodyM, bodyStrain ? &red : nullptr); }   // the one-piece body, arms reaching
+    if (CF.ok && CF.n->look.on) { Color red = STRAIN; drawCharacterBody(*CF.n, bodyM, bodyStrain ? &red : nullptr, false); }   // the body, arms reaching (its hands above)
 }
 
 // First person (the range): your arms and hands on the gun, as posed (and as an animation moves them). Drawn in the
@@ -738,24 +721,34 @@ void drawFirstPersonArms(Vector3 eye, Vector3 fwd, Vector3 up) {
     gFPFrame = {eye, f, u, Vector3CrossProduct(f, u)};
     Frame F = bodyFrame();
     Shapes& SH = shapes();
-    Color skin = SKIN, shirt = SHIRT;
+    Color skin = SKIN, shirt = SHIRT, hand = SKIN, fore = SKIN, upper = SKIN;
+    bool sleeve = true;
     CharFit CF = charFit();
     if (CF.ok) {
         const NpcDef& n = *CF.n;
-        if (CF.hand[0] >= 0) skin = hexColor(n.bones[CF.hand[0]].color);
-        if (CF.upper[0] >= 0) shirt = hexColor(n.bones[CF.upper[0]].color);
-    }
+        if (n.look.on) {   // the character's own colours: its skin, gloves and top (long sleeves to the wrist)
+            const CharLook& L = n.look;
+            skin = hexColor(L.skin); shirt = hexColor(L.topColor);
+            hand = L.gloves ? hexColor(L.glovesColor) : skin;
+            const bool shortSl = L.top == "tshirt" || L.top == "polo", none = L.top == "tank";
+            upper = skin; sleeve = !none; fore = shortSl || none ? skin : shirt;
+        } else {
+            if (CF.hand[0] >= 0) skin = hexColor(n.bones[CF.hand[0]].color);
+            if (CF.upper[0] >= 0) shirt = hexColor(n.bones[CF.upper[0]].color);
+            hand = fore = upper = skin;
+        }
+    } else hand = fore = upper = skin;
     ViewHands VH = viewHands();
     for (int side = 0; side < 2; side++) {
         Limb LB = sideLimb(F, VH, side);
         HandGeo& g = LB.g;
         Arm& a = LB.arm;
-        limb(SH.upper, a.s, a.e, skin);
-        limb(SH.sleeve, a.s, a.e, shirt);
-        limb(SH.fore, a.e, a.w, skin);
-        if (!g.on) { drawSphereLit(a.w, 45 * U, skin); continue; }
+        limb(SH.upper, a.s, a.e, upper);
+        if (sleeve) limb(SH.sleeve, a.s, a.e, shirt);
+        limb(SH.fore, a.e, a.w, fore);
+        if (!g.on) { drawSphereLit(a.w, 45 * U, hand); continue; }
         if (side == 1) drawHeldClip(g, clipShown(), A.S && sim::animPlaying(*A.S) ? sim::clipSlide(*A.S) : -1);
-        drawHandSkin(g, skin, -1, side, a.e);
+        drawHandSkin(g, hand, -1, side, a.e);
     }
     gFP = false;
     A.poseHold = keepHold;

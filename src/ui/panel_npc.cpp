@@ -1,6 +1,6 @@
 // Gunsmith3D - the NPC editor's top bar and side panel (see app/npcedit.hpp).
 #include "app/npcedit.hpp"
-#include "app/charmodel.hpp"
+#include "core/charpaint.hpp"
 #include "app/paths.hpp"
 #include "app/usertex.hpp"
 #include <filesystem>
@@ -53,12 +53,14 @@ void npcToolbar() {
     ImGui::SameLine();
     if (ImGui::Button(ICON_FA_ROTATE_RIGHT)) npcRedo();
     if (tipHover()) ImGui::SetTooltip("Redo (Ctrl+Y)");
+    if (!NE.player) {   // (the character maker has nothing to turn by hand)
     ImGui::SameLine(0, 18 * CFG.uiScale);
     if (accentButton(ICON_FA_ARROWS_ROTATE "  Rings", CFG.editRings)) { CFG.editRings = !CFG.editRings; saveSettings(); }
     if (tipHover()) ImGui::SetTooltip("The rotation circles round the picked bone's joint (on or off)");
     ImGui::SameLine(0, 4 * CFG.uiScale);
     if (accentButton(ICON_FA_ARROWS_TO_CIRCLE "  Arrows", CFG.editArrows)) { CFG.editArrows = !CFG.editArrows; saveSettings(); }
     if (tipHover()) ImGui::SetTooltip("Move arrows on a picked bone end: drag one to aim the bone that way only (on or off)");
+    }
     ImGui::End();
     if (showOpen) { ImGui::OpenPopup("Open an NPC"); showOpen = false; }
     ImGui::SetNextWindowSize({420 * CFG.uiScale, 0});
@@ -99,203 +101,227 @@ bool colour(const char* id, std::string& hex) {
     if (ImGui::ColorEdit3(id, col, ImGuiColorEditFlags_NoInputs)) { hex = colorHex(col); return true; }
     return false;
 }
-// a bone of your own gear: where it hangs, its shape and size, its look
-void gearEditor(NpcDef& n, NpcBone& b, bool& done) {
-    auto fin = [&]() { if (ImGui::IsItemDeactivatedAfterEdit()) done = true; };
-    prop("Name"); inputText("##gname", b.name); fin();
-    prop("Hangs off");
-    if (ImGui::BeginCombo("##gparent", n.bones[b.parent].name.c_str())) {
-        for (int k = 0; k < NE.sel; k++)
-            if (ImGui::Selectable((n.bones[k].name + "##gp" + std::to_string(k)).c_str(), b.parent == k)) { b.parent = k; done = true; }
+// a type from a list (a drop-down); true if another was picked
+bool kindCombo(const char* id, std::string& v, const std::vector<charpaint::Choice>& opts, float w) {
+    const char* cur = opts.empty() ? "" : opts[0].name;
+    for (auto& o : opts) if (v == o.id) cur = o.name;
+    bool hit = false;
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::BeginCombo(id, cur, ImGuiComboFlags_HeightLarge)) {
+        for (auto& o : opts)
+            if (ImGui::Selectable(o.name, v == o.id) && v != o.id) { v = o.id; hit = true; }
         ImGui::EndCombo();
     }
-    pNum("Where on it", b.at, 0.01, "%.2f", "0: its start, 1: its end."); b.at = std::clamp(b.at, 0.0, 1.0); fin();
-    pNumU("Across", b.side, 1, Q::Length, 0, "To its right (+) or left.", SIGNED); fin();
-    pNumU("In front", b.fwd, 1, Q::Length, 0, "In front of it (+) or behind.", SIGNED); fin();
-    pNumU("Length", b.len, 2, Q::Length, 0); b.len = std::max(1.0, b.len); fin();
-    pNumU("Thick at start", b.r0, 1, Q::Length, 0); b.r0 = std::max(0.5, b.r0); fin();
-    pNumU("Thick at end", b.r1, 1, Q::Length, 0); b.r1 = std::max(0.5, b.r1); fin();
-    static const char* shapes[] = {"capsule", "cylinder", "box", "ball", "wedge"};
-    int sh = 0;
-    for (int k = 0; k < 5; k++) if (b.shape == shapes[k]) sh = k;
-    prop("Shape");
-    if (ImGui::Combo("##gshape", &sh, "Rounded\0Cylinder\0Box\0Ball / egg\0Wedge\0")) { b.shape = shapes[sh]; done = true; }
-    double wp = b.width * 100, dp = b.depth * 100;
-    if (pNum("Width", wp, 1, "%.0f%%")) b.width = std::clamp(wp / 100, 0.05, 10.0);
-    fin();
-    if (pNum("Depth", dp, 1, "%.0f%%")) b.depth = std::clamp(dp / 100, 0.05, 10.0);
-    fin();
-    prop("Colour"); colour("##gcol", b.color); fin();
-    prop("Picture", "One of the gun finishes, or your own from your Textures folder.");
-    if (texturePicker(b.texture)) done = true;
-    pNum("Bend", b.bend, 1, "%.0f\xc2\xb0", "Forward (+) or back. Or drag the dot at its end in the view."); fin();
-    pNum("Turn", b.turn, 1, "%.0f\xc2\xb0"); fin();
-    pNum("Twist", b.twist, 1, "%.0f\xc2\xb0"); fin();
+    return hit;
 }
-// A modelled character (a skinned .glb/.gltf from Blender or any 3D program) drawn over the bones instead of their shapes
-void modelSection(NpcDef& n, bool& done, bool player) {
-    if (!section("3D model", !n.model.empty())) return;
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled(player ? "Use a modelled character instead of the one made here: a .glb or .gltf with its skeleton, in the Models folder. It moves with these bones."
-                               : "Draw this NPC as a modelled character: a .glb or .gltf with its skeleton, in the Models folder. Its joints follow the bones by name.");
-    ImGui::PopTextWrapPos();
-    auto files = charModelFiles();
-    prop("Model");
-    if (ImGui::BeginCombo("##model", n.model.empty() ? (player ? "None: the one made here" : "None: the bones' shapes") : n.model.c_str())) {
-        if (ImGui::Selectable(player ? "None: the one made here" : "None: the bones' shapes", n.model.empty())) { n.model.clear(); done = true; }
-        for (auto& f : files)
-            if (ImGui::Selectable(f.c_str(), f == n.model)) { n.model = f; done = true; }
-        ImGui::EndCombo();
+// a colour: a swatch that opens the usual colours for it and a picker; `done` when an edit is finished (for undo)
+const std::vector<const char*>& swatchesOf(int kind) {
+    static const std::vector<const char*> skin = {"#f6dccb", "#f1d3bd", "#e0b394", "#c8a088", "#a5785a", "#8a5e40", "#7a5238", "#4e3424"};
+    static const std::vector<const char*> hair = {"#1c1a18", "#3b2a1e", "#6a4a2e", "#7a3a20", "#c8a060", "#e0c890", "#8a8682", "#dcdad6",
+                                                  "#a02030", "#2a4a9a", "#c84a8a", "#3a8a4a"};
+    static const std::vector<const char*> eyes = {"#2a1c14", "#5a3a22", "#7a6a3a", "#4a6a3a", "#4a6a8a", "#6a7680"};
+    static const std::vector<const char*> cloth = {"#e8e6e0", "#a8aaa8", "#5d6064", "#3a3c3e", "#1e1f22", "#2a3550", "#3a5a8a", "#3b4f6e",
+                                                   "#8a2e2a", "#5a2228", "#e8641c", "#e3e83a", "#56603e", "#2f4a3a", "#a58f6a", "#5f5a46",
+                                                   "#8a7050", "#5a3d26"};
+    static const std::vector<const char*> leather = {"#26231f", "#1e1f22", "#4a3626", "#5a3d26", "#6e4a2c", "#8a6440", "#a58f6a", "#2e4a2a",
+                                                     "#8c7a5a", "#d8c8a0", "#3a4038", "#c8402a"};
+    switch (kind) { case 0: return skin; case 1: return hair; case 2: return eyes; case 4: return leather; default: return cloth; }
+}
+bool colourPick(const char* id, std::string& hex, int kind, bool& done) {
+    Color c = hexColor(hex);
+    ImVec4 cv(c.r / 255.f, c.g / 255.f, c.b / 255.f, 1);
+    bool hit = false;
+    ImGui::PushID(id);
+    const float h = ImGui::GetFrameHeight();
+    if (ImGui::ColorButton("##sw", cv, ImGuiColorEditFlags_NoTooltip, {h * 1.6f, h})) ImGui::OpenPopup("##pick");
+    if (tipHover()) ImGui::SetTooltip("Its colour: click to change it");
+    if (ImGui::BeginPopup("##pick")) {
+        const auto& sw = swatchesOf(kind);
+        const float s = 22 * CFG.uiScale;
+        for (size_t i = 0; i < sw.size(); i++) {
+            Color q = hexColor(sw[i]);
+            ImGui::PushID((int)i);
+            if (i % 6) ImGui::SameLine(0, 3 * CFG.uiScale);
+            if (ImGui::ColorButton("##q", ImVec4(q.r / 255.f, q.g / 255.f, q.b / 255.f, 1), ImGuiColorEditFlags_NoTooltip, {s, s})) { hex = sw[i]; hit = done = true; }
+            ImGui::PopID();
+        }
+        float col[3] = {c.r / 255.f, c.g / 255.f, c.b / 255.f};
+        ImGui::SetNextItemWidth(6 * s + 15 * CFG.uiScale);
+        if (ImGui::ColorPicker3("##p", col, ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_PickerHueBar)) { hex = colorHex(col); hit = true; }
+        if (ImGui::IsItemDeactivatedAfterEdit()) done = true;
+        ImGui::EndPopup();
     }
-    if (!n.model.empty()) {
-        CharModelInfo I = charModelInfo(n.model, n);
-        ImGui::PushTextWrapPos(0);
-        if (!I.ok) ImGui::TextColored(ImVec4(1, 0.55f, 0.4f, 1), "Can't use it: %s", I.error.c_str());
-        else ImGui::TextDisabled("%d joints, %d triangles. %s.", I.joints, I.triangles, I.report.c_str());
-        ImGui::PopTextWrapPos();
-    }
-    float w2 = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
-    if (ImGui::Button("Open the Models folder", {w2, 0})) { std::error_code ec; std::filesystem::create_directories(MODELS_DIR, ec); openFolder(std::filesystem::absolute(MODELS_DIR).string()); }
-    ImGui::SameLine();
-    if (ImGui::Button("Load again", {w2, 0})) charModelsForget();
-    if (tipHover()) ImGui::SetTooltip("After changing a model's file: reads it again.");
-    if (files.empty() && n.model.empty()) {
-        ImGui::PushTextWrapPos(0);
-        ImGui::TextDisabled("Export from Blender as glTF 2.0 (.glb) with its armature: standing on the ground, facing Blender's front view, "
-                            "up to 4 bone weights a vertex. Mixamo's names and Blender's (upper_arm.L...) are understood. Models in \"Shop people\" walk into your career shop.");
-        ImGui::PopTextWrapPos();
-    }
+    ImGui::PopID();
+    return hit;
+}
+// one row: its name, the kind, and (when it has one) its colour
+bool kindRow(const char* label, const char* id, std::string& v, const std::vector<charpaint::Choice>& opts, std::string* col, int ckind, bool& done,
+             bool showColour = true) {
+    prop(label);
+    const float h = ImGui::GetFrameHeight(), sp = ImGui::GetStyle().ItemSpacing.x;
+    bool hit = kindCombo(id, v, opts, col && showColour ? ImGui::GetContentRegionAvail().x - h * 1.6f - sp : ImGui::GetContentRegionAvail().x);
+    if (hit) done = true;
+    if (col && showColour) { ImGui::SameLine(0, sp); hit |= colourPick(id, *col, ckind, done); }
+    return hit;
+}
+// a look's whole outfit at once
+struct Outfit { const char* name; const char* tip; void (*apply)(CharLook&); };
+const std::vector<Outfit>& outfits() {
+    static const std::vector<Outfit> v = {
+        {"Gunsmith", "A work shirt, a canvas shop apron, work trousers, boots, safety glasses",
+         [](CharLook& L) { L.top = "workshirt"; L.topColor = "#5d7088"; L.pants = "work"; L.pantsColor = "#4a4034"; L.feet = "boots"; L.shoes = "#4a3626";
+                           L.apron = "shop"; L.apronColor = "#6b5a44"; L.toolBelt.clear(); L.belt = true; L.gloves = false; L.hat = false; L.headphones = false;
+                           L.glasses = true; L.glassesStyle = "safety"; L.glassesColor = "#3a3d42"; L.lensColor.clear(); }},
+        {"Machinist", "Coveralls, a bump cap, safety glasses, ear defenders and gloves",
+         [](CharLook& L) { L.top = "coveralls"; L.topColor = "#3a4a66"; L.feet = "boots"; L.shoes = "#26231f"; L.apron.clear(); L.toolBelt.clear();
+                           L.hat = true; L.hatStyle = "bump"; L.hatColor = "#2a3550"; L.headphones = true; L.headphonesColor = "#c8402a";
+                           L.glasses = true; L.glassesStyle = "safety"; L.glassesColor = "#3a3d42"; L.lensColor.clear(); L.gloves = true; L.glovesColor = "#8c7a5a"; }},
+        {"Shop floor", "A shop coat, jeans, a leather tool belt and work boots",
+         [](CharLook& L) { L.top = "shopcoat"; L.topColor = "#8e969c"; L.pants = "jeans"; L.pantsColor = "#3b4f6e"; L.feet = "boots"; L.shoes = "#4a3626";
+                           L.apron.clear(); L.toolBelt = "leather"; L.toolBeltColor = "#6e4a2c"; L.hat = false; L.headphones = false; L.glasses = false; L.gloves = false; }},
+        {"Leather apron", "A flannel shirt under a heavy leather apron, gloves",
+         [](CharLook& L) { L.top = "flannel"; L.topColor = "#8a2e2a"; L.pants = "jeans"; L.pantsColor = "#3b4f6e"; L.feet = "boots"; L.shoes = "#4a3626";
+                           L.apron = "leather"; L.apronColor = "#6e4a2c"; L.toolBelt.clear(); L.gloves = true; L.glovesColor = "#8c7a5a"; L.hat = false;
+                           L.headphones = false; L.glasses = true; L.glassesStyle = "square"; L.glassesColor = "#1c1e22"; L.lensColor.clear(); }},
+        {"Range day", "A polo shirt, cargo trousers, a cap, shooting glasses and ear defenders",
+         [](CharLook& L) { L.top = "polo"; L.topColor = "#2f4a3a"; L.pants = "cargo"; L.pantsColor = "#5f5a46"; L.feet = "boots"; L.shoes = "#4a3626";
+                           L.apron.clear(); L.toolBelt.clear(); L.belt = true; L.gloves = false; L.hat = true; L.hatStyle = "cap"; L.hatColor = "#4a5240";
+                           L.headphones = true; L.headphonesColor = "#3a4038"; L.glasses = true; L.glassesStyle = "shooting"; L.glassesColor = "#26282c"; L.lensColor.clear(); }},
+        {"Hunting", "A blaze orange jacket, camo trousers and rubber boots",
+         [](CharLook& L) { L.top = "hunting"; L.topColor = "#e8641c"; L.pants = "camo"; L.pantsColor = "#56603e"; L.feet = "wellies"; L.shoes = "#2e4a2a";
+                           L.apron.clear(); L.toolBelt.clear(); L.gloves = false; L.hat = true; L.hatStyle = "beanie"; L.hatColor = "#e8641c"; L.headphones = false; L.glasses = false; }},
+        {"Casual", "A T-shirt, jeans and shoes",
+         [](CharLook& L) { L.top = "tshirt"; L.topColor = "#4f5d52"; L.pants = "jeans"; L.pantsColor = "#3b4f6e"; L.feet = "shoes"; L.shoes = "#26231f";
+                           L.apron.clear(); L.toolBelt.clear(); L.belt = true; L.gloves = false; L.hat = false; L.headphones = false; L.glasses = false; }},
+    };
+    return v;
 }
 }  // namespace
 
+// The character maker (0.10.23): a body, then a kind and a colour for each thing it wears. Nothing is shaped by hand.
 static void characterPanel() {
     auto& n = NE.npc;
     CharLook& L = n.look;
     bool rebuild = false, done = false;
     auto fin = [&]() { if (ImGui::IsItemDeactivatedAfterEdit()) done = true; };
     ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("Your character holds your guns in Pose (Test bench > Pose). It's kept as you go.");
+    ImGui::TextDisabled("You, in Pose, on the range and in your shop. Pick a kind and a colour for each; it's kept as you go.");
     ImGui::PopTextWrapPos();
     prop("Name"); inputText("##cname", n.name); fin();
-    ImGui::TextDisabled("%.2f m tall", npcHeight(n) / 1000);
+
+    if (section("Outfits", true)) {
+        ImGui::TextDisabled("A whole outfit at once (change any of it after):");
+        float avail = ImGui::GetContentRegionAvail().x, x = 0, sp = 3 * CFG.uiScale;
+        for (auto& o : outfits()) {
+            float w = ImGui::CalcTextSize(o.name).x + ImGui::GetStyle().FramePadding.x * 2;
+            if (x > 0 && x + sp + w <= avail) ImGui::SameLine(0, sp); else x = 0;
+            if (ImGui::Button(o.name)) { o.apply(L); rebuild = done = true; }
+            if (tipHover()) ImGui::SetTooltip("%s", o.tip);
+            x += w + sp;
+        }
+    }
     if (section("Body", true)) {
         rebuild |= choices("body", L.body, {{"male", "Male"}, {"female", "Female"}});
-        double hp = L.height * 100, bp = L.build * 100;
-        if (pNum("Height", hp, 0.5, "%.0f%%", "Taller or shorter than average: arms and legs too.")) { L.height = std::clamp(hp / 100, 0.85, 1.15); rebuild = true; }
+        float hp = (float)L.height * 100, bp = (float)L.build * 100;
+        prop("Height");
+        if (ImGui::SliderFloat("##h", &hp, 85, 115, "%.0f%%")) { L.height = hp / 100.0; rebuild = true; }
         fin();
-        if (pNum("Build", bp, 0.5, "%.0f%%", "Slim (low) to heavy (high).")) { L.build = std::clamp(bp / 100, 0.8, 1.3); rebuild = true; }
+        prop("Build");
+        if (ImGui::SliderFloat("##b", &bp, 80, 130, bp < 95 ? "Slim (%.0f%%)" : bp > 110 ? "Heavy (%.0f%%)" : "%.0f%%")) { L.build = bp / 100.0; rebuild = true; }
         fin();
-        prop("Skin"); rebuild |= colour("##skin", L.skin); fin();
+        ImGui::TextDisabled("%.2f m tall", npcHeight(n) / 1000);
+        prop("Skin"); rebuild |= colourPick("skin", L.skin, 0, done);
         ImGui::SameLine();
-        for (const char* sk : {"#f1d3bd", "#e0b394", "#c8a088", "#a5785a", "#7a5238", "#4e3424"}) {   // a few to start from
+        for (const char* sk : swatchesOf(0)) {   // the usual tones, right here
             Color c = hexColor(sk);
             ImGui::PushID(sk);
-            if (ImGui::ColorButton("##sw", ImVec4(c.r / 255.f, c.g / 255.f, c.b / 255.f, 1), ImGuiColorEditFlags_NoTooltip, {16 * CFG.uiScale, 16 * CFG.uiScale})) { L.skin = sk; rebuild = done = true; }
-            ImGui::PopID();
             ImGui::SameLine(0, 2 * CFG.uiScale);
+            if (ImGui::ColorButton("##sw", ImVec4(c.r / 255.f, c.g / 255.f, c.b / 255.f, 1), ImGuiColorEditFlags_NoTooltip, {14 * CFG.uiScale, ImGui::GetFrameHeight()})) { L.skin = sk; rebuild = done = true; }
+            ImGui::PopID();
         }
-        ImGui::NewLine();
-        prop("Eyes"); rebuild |= colour("##eyes", L.eyes); fin();
-    }
-    if (section("Hair", true)) {
-        rebuild |= choices("hair", L.hair, {{"none", "None"}, {"buzz", "Buzz cut"}, {"short", "Short"}, {"long", "Long"}, {"ponytail", "Ponytail"}, {"bun", "Bun"}});
-        if (L.hair != "none") { prop("Colour"); rebuild |= colour("##hairc", L.hairColor); fin(); }
+        prop("Eyes"); rebuild |= colourPick("eyes", L.eyes, 2, done);
+        rebuild |= kindRow("Hair", "##hair", L.hair, charpaint::hairs(), &L.hairColor, 1, done, L.hair != "none");
     }
     if (section("Clothes", true)) {
-        prop("Top");
         std::string was = L.top;
-        rebuild |= choices("top", L.top, {{"longsleeve", "Long sleeves"}, {"tshirt", "T-shirt"}, {"tank", "Tank top"}, {"hunting", "Hunting jacket"},
-                                          {"hivis", "Hi-vis jacket"}, {"camo", "Camo jacket"}, {"coveralls", "Coveralls"}});
-        if (L.top != was) {   // a jacket picked: its usual colour to start from
-            if (L.top == "hunting") L.topColor = "#f0641c";
-            else if (L.top == "hivis") L.topColor = "#d6ec1e";
-            else if (L.top == "camo") L.topColor = "#56603e";
-            else if (L.top == "coveralls") L.topColor = "#2f4a3a";
+        if (kindRow("Top", "##top", L.top, charpaint::tops(), &L.topColor, 3, done)) {
+            rebuild = true;
+            if (L.top != was) { std::string u = charpaint::usualColor("top", L.top); if (!u.empty()) L.topColor = u; }
         }
-        prop("Its colour"); rebuild |= colour("##topc", L.topColor); fin();
         if (L.top != "coveralls") {
-            prop("Pants");
-            rebuild |= choices("pants", L.pants, {{"long", "Long"}, {"shorts", "Shorts"}, {"cargo", "Cargo"}, {"camo", "Camo"}});
-            prop("Their colour"); rebuild |= colour("##pantc", L.pantsColor); fin();
-        }
-        prop("On the feet");
-        std::string wasF = L.feet;
-        rebuild |= choices("feet", L.feet, {{"shoes", "Shoes"}, {"boots", "Work boots"}, {"wellies", "Wellies"}});
-        if (L.feet != wasF) L.shoes = L.feet == "wellies" ? "#2e4a2a" : L.feet == "boots" ? "#4a3626" : "#26231f";
-        prop("Their colour"); rebuild |= colour("##shoes", L.shoes); fin();
-    }
-    if (section("Extras", true)) {
-        auto extra = [&](const char* label, bool& on, std::string& col, const char* id) {
-            if (ImGui::Checkbox(label, &on)) { rebuild = done = true; }
-            if (on) { ImGui::SameLine(PANEL_W * 0.55f); rebuild |= colour(id, col); fin(); }
-        };
-        extra("Belt", L.belt, L.beltColor, "##beltc");
-        extra("Hat", L.hat, L.hatColor, "##hatc");
-        if (L.hat) { ImGui::Indent(); rebuild |= choices("hatst", L.hatStyle, {{"cap", "Cap"}, {"beanie", "Beanie"}}); ImGui::Unindent(); }
-        extra("Ear defenders", L.headphones, L.headphonesColor, "##hpc");
-        extra("Glasses", L.glasses, L.glassesColor, "##glc");
-        if (L.glasses) {
-            ImGui::Indent();
-            std::string was = L.glassesStyle;
-            rebuild |= choices("glst", L.glassesStyle, {{"sun", "Round sunglasses"}, {"aviator", "Aviators"}, {"square", "Square frames"},
-                                                         {"shooting", "Shooting glasses"}, {"safety", "Safety glasses"}});
-            if (L.glassesStyle != was) {   // the style's own frame and lenses to start from
-                L.lensColor.clear();
-                L.glassesColor = L.glassesStyle == "aviator" ? "#c9a85a" : L.glassesStyle == "shooting" ? "#26282c" : L.glassesStyle == "safety" ? "#3a3d42" : "#1c1e22";
+            std::string wasP = L.pants;
+            if (kindRow("Trousers", "##pants", L.pants, charpaint::pants(), &L.pantsColor, 3, done)) {
+                rebuild = true;
+                if (L.pants != wasP) { std::string u = charpaint::usualColor("pants", L.pants); if (!u.empty()) L.pantsColor = u; }
             }
-            ImGui::TextDisabled("Lenses");
-            std::string lc = L.lensColor;
-            rebuild |= choices("lens", lc, {{"", "Usual"}, {"clear", "Clear"}, {"#1a1c1e", "Dark"}, {"#e8b41cb8", "Yellow"}, {"#e0703090", "Amber"}, {"#4b5646", "Green"}, {"#3c6a9ab0", "Blue"}});
-            L.lensColor = lc;
-            ImGui::Unindent();
+        } else ImGui::TextDisabled("Coveralls are top and trousers in one.");
+        std::string wasF = L.feet;
+        if (kindRow("Feet", "##feet", L.feet, charpaint::feet(), &L.shoes, 4, done)) {
+            rebuild = true;
+            if (L.feet != wasF) L.shoes = L.feet == "wellies" ? "#2e4a2a" : L.feet == "boots" ? "#4a3626" : "#26231f";
+        }
+        static const std::vector<charpaint::Choice> gloves = {{"", "None"}, {"on", "Work gloves"}};
+        std::string g = L.gloves ? "on" : "";
+        if (kindRow("Gloves", "##gloves", g, gloves, &L.glovesColor, 4, done, L.gloves)) { L.gloves = !g.empty(); rebuild = true; }
+    }
+    if (section("Workshop", true)) {
+        std::string wasA = L.apron;
+        if (kindRow("Apron", "##apron", L.apron, charpaint::aprons(), &L.apronColor, 4, done, !L.apron.empty())) {
+            rebuild = true;
+            if (L.apron != wasA && !L.apron.empty()) L.apronColor = charpaint::usualColor("apron", L.apron);
+        }
+        std::string wasT = L.toolBelt;
+        if (kindRow("Tool belt", "##tbelt", L.toolBelt, charpaint::toolBelts(), &L.toolBeltColor, 4, done, !L.toolBelt.empty())) {
+            rebuild = true;
+            if (L.toolBelt != wasT && !L.toolBelt.empty()) L.toolBeltColor = charpaint::usualColor("toolbelt", L.toolBelt);
+        }
+        static const std::vector<charpaint::Choice> belts = {{"", "None"}, {"on", "Belt"}};
+        std::string b = L.belt ? "on" : "";
+        if (kindRow("Belt", "##belt", b, belts, &L.beltColor, 4, done, L.belt)) { L.belt = !b.empty(); rebuild = true; }
+    }
+    if (section("Head", true)) {
+        std::string h = L.hat ? L.hatStyle : "";
+        if (kindRow("Hat", "##hat", h, charpaint::hats(), &L.hatColor, 3, done, L.hat)) {
+            L.hat = !h.empty();
+            if (L.hat) { if (h == "bump" && L.hatStyle != "bump") L.hatColor = "#2a3550"; L.hatStyle = h; }
+            rebuild = true;
+        }
+        static const std::vector<charpaint::Choice> ears = {{"", "None"}, {"on", "Ear defenders"}};
+        std::string e = L.headphones ? "on" : "";
+        if (kindRow("Ears", "##ears", e, ears, &L.headphonesColor, 3, done, L.headphones)) { L.headphones = !e.empty(); rebuild = true; }
+        static const std::vector<charpaint::Choice> glasses = {{"", "None"}, {"sun", "Round sunglasses"}, {"aviator", "Aviators"}, {"square", "Square frames"},
+                                                               {"shooting", "Shooting glasses"}, {"safety", "Safety glasses"}};
+        std::string gs = L.glasses ? L.glassesStyle : "";
+        if (kindRow("Glasses", "##glasses", gs, glasses, &L.glassesColor, 3, done, L.glasses)) {
+            L.glasses = !gs.empty();
+            if (L.glasses && gs != L.glassesStyle) {   // the style's own frame and lenses to start from
+                L.glassesStyle = gs;
+                L.lensColor.clear();
+                L.glassesColor = gs == "aviator" ? "#c9a85a" : gs == "shooting" ? "#26282c" : gs == "safety" ? "#3a3d42" : "#1c1e22";
+            }
+            rebuild = true;
+        }
+        if (L.glasses) {
+            static const std::vector<charpaint::Choice> lenses = {{"", "Usual"}, {"clear", "Clear"}, {"#1a1c1e", "Dark"}, {"#e8b41cb8", "Yellow"},
+                                                                  {"#e0703090", "Amber"}, {"#4b5646", "Green"}, {"#3c6a9ab0", "Blue"}};
+            rebuild |= kindRow("Lenses", "##lens", L.lensColor, lenses, nullptr, 3, done);
         }
     }
+    L.height = std::clamp(L.height, 0.85, 1.15);
+    L.build = std::clamp(L.build, 0.8, 1.3);
     if (rebuild) {
-        int keepSel = NE.sel;
-        n = characterFromLook(L, &n);
-        if (keepSel >= (int)n.bones.size()) keepSel = 0;
-        NE.sel = keepSel;
+        std::string nm = n.name;
+        n = characterFromLook(L);   // (nothing else kept: the maker is only these choices)
+        n.name = nm;
+        NE.sel = 0;
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) done = true;
-    }
-    modelSection(n, done, true);
-    if (section("Your own gear", true)) {
-        ImGui::PushTextWrapPos(0);
-        ImGui::TextDisabled("Anything else: a helmet, a vest, pouches. Click a part of your character in the view, then add gear to it.");
-        ImGui::PopTextWrapPos();
-        for (size_t i = 0; i < n.bones.size(); i++) {
-            const NpcBone& g = n.bones[i];
-            if (g.gen || npcCoreBone(g.name)) continue;
-            ImGui::PushID((int)i);
-            if (ImGui::Selectable(g.name.c_str(), NE.sel == (int)i)) { NE.sel = (int)i; NE.endPicked = false; }
-            ImGui::PopID();
-        }
-        if (NE.sel >= (int)n.bones.size()) NE.sel = 0;
-        float w2 = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
-        if (ImGui::Button("Add gear", {w2, 0})) {
-            NpcBone b; b.parent = NE.sel; b.name = "Gear " + std::to_string(n.bones.size() + 1);
-            const NpcBone& p = n.bones[NE.sel];
-            b.len = std::max(30.0, p.len * 0.5); b.r0 = b.r1 = p.r1 * 1.1; b.at = 0.5; b.color = "#4a5240"; b.shape = "box";
-            n.bones.push_back(b); NE.sel = (int)n.bones.size() - 1; done = true;
-        }
-        if (tipHover()) ImGui::SetTooltip("A piece of gear on %s.", n.bones[NE.sel].name.c_str());
-        ImGui::SameLine();
-        NpcBone& b = n.bones[NE.sel];
-        bool mine = !b.gen && !npcCoreBone(b.name);
-        ImGui::BeginDisabled(!mine);
-        if (dangerButton("Delete", {w2, 0})) { npcRemoveBone(n, NE.sel); NE.sel = 0; done = true; }
-        ImGui::EndDisabled();
-        if (NE.sel < (int)n.bones.size()) {
-            NpcBone& sb = n.bones[NE.sel];
-            if (!sb.gen && !npcCoreBone(sb.name)) { heading(sb.name.c_str()); gearEditor(n, sb, done); }
-            else ImGui::TextDisabled("Picked: %s (part of your character).", sb.name.c_str());
-        }
     }
     if (done) npcCommit();
 }
 
 void npcPanel() {
     auto& n = NE.npc;
-    if (NE.player && n.look.on) {
+    if (NE.player) {
         ImGui::SetNextWindowPos({GetScreenWidth() - PANEL_W, TOOLBAR_H});
         ImGui::SetNextWindowSize({PANEL_W, GetScreenHeight() - TOOLBAR_H});
         ImGui::Begin("##npcpanel", nullptr, FIXED);
@@ -308,23 +334,10 @@ void npcPanel() {
     ImGui::Begin("##npcpanel", nullptr, FIXED);
     bool done = false;   // an edit finished this frame: it goes on the undo list
     auto fin = [&]() { if (ImGui::IsItemDeactivatedAfterEdit()) done = true; };
-    if (NE.player) {
-        ImGui::PushTextWrapPos(0);
-        ImGui::TextDisabled("This character was shaped bone by bone. The character maker is simpler: pick a body, hair, clothes and extras.");
-        ImGui::PopTextWrapPos();
-        if (accentButton("Use the character maker", true, {-1, 0})) {
-            CharLook L; L.on = true;
-            n = characterFromLook(L, &n);   // (your own gear comes along; Undo brings the old one back)
-            NE.sel = 0; npcCommit(); npcFrame();
-        }
-        if (tipHover()) ImGui::SetTooltip("Builds your character from choices. Gear you added is kept. Undo brings this one back.");
-        ImGui::Dummy({0, 4 * CFG.uiScale});
-    }
     prop("Name"); if (inputText("##nname", n.name)) {} fin();
     ImGui::TextDisabled("%d bones, %.2f m tall", (int)n.bones.size(), npcHeight(n) / 1000);
     ImGui::Dummy({0, 4 * CFG.uiScale});
 
-    modelSection(n, done, false);
     if (section("Body", true)) {
         ImGui::TextDisabled("Click a bone in the view, or here.");
         ImGui::BeginChild("##bones", {0, 150 * CFG.uiScale}, ImGuiChildFlags_Borders);

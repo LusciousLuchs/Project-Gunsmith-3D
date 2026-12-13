@@ -34,6 +34,7 @@
 #include "ui/ui.hpp"
 #include "app/range.hpp"
 #include "solver.hpp"
+#include "charpaint.hpp"
 #include "version.hpp"
 #include "imgui.h"
 #include "rlImGui.h"
@@ -430,16 +431,39 @@ int main(int argc, char** argv) {
         }
     }
     if (const char* c = std::getenv("GUNSMITH_LOOK")) {   // (screenshots) the character maker's choices: body,hair,top,pants,extras
-        char body[16] = "", hair[16] = "", top[16] = "", pants[16] = "", ex[16] = "", feet[16] = "", gst[16] = "", hst[16] = "", topc[16] = "", shc[16] = "";
-        std::sscanf(c, "%15[^,],%15[^,],%15[^,],%15[^,],%15[^,],%15[^,],%15[^,],%15[^,],%15[^,],%15s", body, hair, top, pants, ex, feet, gst, hst, topc, shc);   // (then feet, glasses style, hat style, top colour, shoe colour)
+        std::vector<std::string> f;   // (then feet, glasses style, hat style, top colour, shoe colour; empty fields allowed)
+        { std::stringstream ls(c); std::string w; while (std::getline(ls, w, ',')) f.push_back(w); }
+        f.resize(10);
+        const std::string &body = f[0], &hair = f[1], &top = f[2], &pants = f[3], &ex = f[4], &feet = f[5], &gst = f[6], &hst = f[7], &topcs = f[8], &shc = f[9];
+        const char* topc = topcs.c_str();
         CharLook L; L.on = true; L.body = body; L.hair = hair; L.top = top; L.pants = pants;
-        if (*feet) L.feet = feet;
-        if (*gst) L.glassesStyle = gst;
-        if (*hst) L.hatStyle = hst;
+        if (!feet.empty()) L.feet = feet;
+        if (!gst.empty()) L.glassesStyle = gst;
+        if (!hst.empty()) L.hatStyle = hst;
         if (*topc) L.topColor = std::string("#") + topc;
-        if (*shc) L.shoes = std::string("#") + shc;
+        if (!shc.empty()) L.shoes = std::string("#") + shc;
         std::string e = ex; L.belt = e.find('b') != std::string::npos; L.hat = e.find('c') != std::string::npos; L.headphones = e.find('h') != std::string::npos; L.glasses = e.find('g') != std::string::npos;
-        NE.npc = characterFromLook(L, &NE.npc);
+        if (const char* x = std::getenv("GUNSMITH_LOOKX")) {   // (screenshots) more: "apron=shop;tool=leather;gloves=1;pants=#hex;apronc=#hex;hair=#hex;skin=#hex"
+            std::stringstream xs(x); std::string kv;
+            while (std::getline(xs, kv, ';')) {
+                auto q = kv.find('=');
+                if (q == std::string::npos) continue;
+                std::string k = kv.substr(0, q), v = kv.substr(q + 1);
+                if (k == "apron") { L.apron = v; L.apronColor = charpaint::usualColor("apron", v); }
+                else if (k == "tool") { L.toolBelt = v; L.toolBeltColor = charpaint::usualColor("toolbelt", v); }
+                else if (k == "gloves") L.gloves = v == "1";
+                else if (k == "pants") L.pantsColor = v;
+                else if (k == "apronc") L.apronColor = v;
+                else if (k == "hair") L.hairColor = v;
+                else if (k == "skin") L.skin = v;
+            }
+        }
+        if (!std::getenv("GUNSMITH_LOOKKEEPCOL")) {   // (the kinds' usual colours, as the character maker gives them)
+            std::string tc = charpaint::usualColor("top", L.top), pc2 = charpaint::usualColor("pants", L.pants);
+            if (!tc.empty() && !*topc) L.topColor = tc;
+            if (!pc2.empty()) L.pantsColor = pc2;
+        }
+        { std::string nm = NE.npc.name; NE.npc = characterFromLook(L); NE.npc.name = nm; }
         if (const char* w = std::getenv("GUNSMITH_WALKPOSE")) NE.npc = npcai::walking(NE.npc, std::atof(w), 1.25);   // (screenshots) a moment of the walk
         npcCommit();
     }

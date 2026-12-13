@@ -40,11 +40,19 @@ std::vector<std::string> npcGunFiles(); // the blueprints in user/guns made for 
 // An NPC drawn standing at `origin` (drawing units), facing `yawDeg` (0 along +x, as map entities face), at
 // `unitsPerMm` (the NPC editor: 0.01; maps, in metres: 0.001). `highlight`: a bone drawn brighter (-1: none).
 #include "raylib.h"
+#include "charmesh.hpp"
 // One bone drawn with M taking its own frame (millimetres; y along it from its start) to the world
 void drawNpcBone(const NpcBone& b, Matrix M, Color c);
 // The character maker's one-piece body (torso, neck, arms, legs) over the bones; M[i]: bone i's frame (bone mm -> world).
 // `tint`: one colour for all of it (an arm reaching too far shows red). npcBodyBone: drawn as part of it, not as a piece.
-void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Color* tint = nullptr);
+// (0.10.23: the Blender-made body, head, clothes and hair, skinned to the bones; `hands`: its hands too, relaxed)
+void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Color* tint = nullptr, bool hands = true);
+// One of the character's hands: hand space (core hand.hpp: mm, x along the fingers, y out of the palm) -> the world,
+// posed by `digits` (nullptr: relaxed); armDir: the forearm's way from the wrist in hand space
+void drawCharacterHand(const NpcDef& n, int side, const charmesh::Xf& handToWorld, const DigitPose* digits, HV armDir, const Color* tint = nullptr);
+// the same hand in one colour (the mannequin, first person without a character)
+void drawHandModel(const charmesh::Xf& handToWorld, const DigitPose* digits, HV armDir, Color c);
+Matrix matOf(const charmesh::Xf& f);
 bool npcBodyBone(const NpcDef& n, int i);
 void drawNpcAt(const NpcDef& n, Vector3 origin, float yawDeg, float unitsPerMm, int highlight = -1,
                Vector3 fallAxis = {0, 0, 0}, float fallAngle = 0);   // fallen: turned about its feet

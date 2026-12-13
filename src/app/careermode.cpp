@@ -1,6 +1,6 @@
 // Gunsmith3D - Career mode in the app (see careermode.hpp).
 #include "app/careermode.hpp"
-#include "app/charmodel.hpp"
+#include "core/charpaint.hpp"
 #include <cstdlib>
 #include "app/app.hpp"
 #include "app/paths.hpp"
@@ -417,6 +417,43 @@ CharLook lookFor(int id, const std::string& name) {
     L.glassesStyle = gst[next(5)];
     if (L.glassesStyle == "aviator") L.glassesColor = "#c9a85a";
     if (L.hat && job > 0 && next(3) == 0) L.hatStyle = "beanie";
+    // (0.10.23, drawn after the rest) the newer clothes: polo, work and flannel shirts, jeans and work trousers
+    {
+        const int t2 = next(10), p2 = next(10);
+        if (job >= 4 && (L.top == "tshirt" || L.top == "longsleeve")) {
+            if (t2 < 2) { L.top = "polo"; }
+            else if (t2 < 4) { L.top = "flannel"; L.topColor = next(2) ? "#8a2e2a" : "#2e4a6a"; }
+            else if (t2 < 5) { L.top = "workshirt"; L.topColor = charpaint::usualColor("top", "workshirt"); }
+        }
+        if (L.pants == "long" && job != 1) {
+            if (p2 < 4) { L.pants = "jeans"; L.pantsColor = next(3) ? "#3b4f6e" : "#2a3242"; }
+            else if (p2 < 5) { L.pants = "work"; L.pantsColor = charpaint::usualColor("pants", "work"); }
+        }
+    }
+    // your staff dress for the work: machinists in coveralls or a shop coat with a bump cap, assemblers in a work shirt
+    // and a canvas apron, finishers in a leather apron and gloves; safety glasses for all
+    for (auto& emp : CAREER.staff) {
+        if ((int)(std::hash<std::string>()(emp.name) & 0x7fffffff) != id || emp.name != name) continue;
+        L.hat = false; L.headphones = false; L.toolBelt.clear(); L.apron.clear(); L.gloves = false;
+        L.glasses = true; L.glassesStyle = "safety"; L.glassesColor = "#3a3d42"; L.lensColor.clear();
+        L.feet = "boots"; L.shoes = next(2) ? "#4a3626" : "#26231f";
+        if (emp.specialty == "machinist") {
+            L.top = next(2) ? "coveralls" : "shopcoat"; L.topColor = charpaint::usualColor("top", L.top);
+            if (L.top == "shopcoat") { L.pants = "work"; L.pantsColor = charpaint::usualColor("pants", "work"); }
+            L.hat = next(2); L.hatStyle = "bump"; L.hatColor = "#2a3550";
+            L.headphones = next(2); L.headphonesColor = "#c8402a";
+        } else if (emp.specialty == "finisher") {
+            L.top = next(2) ? "flannel" : "workshirt"; L.topColor = L.top == "flannel" ? "#6a2a26" : charpaint::usualColor("top", "workshirt");
+            L.pants = "jeans"; L.pantsColor = "#3b4f6e";
+            L.apron = "leather"; L.apronColor = charpaint::usualColor("apron", "leather"); L.gloves = true; L.glovesColor = "#8c7a5a";
+        } else {
+            L.top = next(2) ? "workshirt" : "polo"; L.topColor = charpaint::usualColor("top", L.top);
+            L.pants = "work"; L.pantsColor = charpaint::usualColor("pants", "work");
+            if (next(2)) { L.apron = "shop"; L.apronColor = charpaint::usualColor("apron", "shop"); }
+            else { L.toolBelt = next(2) ? "leather" : "utility"; L.toolBeltColor = charpaint::usualColor("toolbelt", L.toolBelt); }
+        }
+        break;
+    }
     if (CAREER.neon()) {   // (the Neon career) the city's people: dyed hair, dark street gear, visors and tinted lenses
         static const char* neonHair[] = {"#ff2fa8", "#29e6ff", "#9b4dff", "#3bff8a", "#e8e8f0", "#ff5a2a", "#121212", "#121212"};
         static const char* dark[] = {"#121214", "#1c1c22", "#24182c", "#14202a", "#2a1418", "#202020", "#2e2e36"};
@@ -475,7 +512,6 @@ const NpcDef& careerPerson(int id, const std::string& name) {
     if (nm.empty()) for (auto& w : CAREER.walkins) if (w.id == id) nm = w.name;
     NpcDef p = characterFromLook(lookFor(id, nm));
     npcRelaxedStance(p, (unsigned)id);
-    p.model = shopPersonModel(id, p.look.body == "female");   // (modelled people in Models/Shop people, if there are any)
     return people[id] = p;
 }
 Texture2D careerPortrait(int id) { auto it = gPortraits.find(id); return it == gPortraits.end() ? Texture2D{} : it->second.texture; }
