@@ -377,4 +377,98 @@ void skin(const Mesh& m, const std::vector<Xf>& bones, std::vector<float>& pos, 
     }
 }
 
+std::vector<unsigned char> legCorners(const Mesh& m) {
+    std::vector<unsigned char> out((size_t)m.corners(), 0);
+    std::vector<unsigned char> isLeg(m.bones.size(), 0);
+    for (size_t i = 0; i < m.bones.size(); i++)
+        isLeg[i] = m.bones[i].rfind("Thigh", 0) == 0 || m.bones[i].rfind("Shin", 0) == 0 || m.bones[i].rfind("Foot", 0) == 0;
+    for (int v = 0; v < m.corners(); v++) {
+        int w = 0;
+        for (int j = 0; j < 4; j++) {
+            const int b = m.bone[(size_t)v * 4 + j];
+            if (b < (int)isLeg.size() && isLeg[b]) w += m.wt[(size_t)v * 4 + j];
+        }
+        out[(size_t)v] = w > 128;
+    }
+    return out;
+}
+
+std::vector<std::vector<int>> neighbours(const Mesh& m) {
+    std::vector<std::vector<int>> nb((size_t)m.corners());
+    auto link = [&](int a, int b) {
+        if (a == b) return;
+        auto& l = nb[(size_t)a];
+        if (std::find(l.begin(), l.end(), b) == l.end()) l.push_back(b);
+    };
+    for (size_t t = 0; t + 2 < m.idx.size(); t += 3)
+        for (int k = 0; k < 3; k++) { const int a = m.idx[t + k], b = m.idx[t + (k + 1) % 3]; link(a, b); link(b, a); }
+    return nb;
+}
+
+void clearLegs(const Mesh& m, const Skeleton& s, const std::vector<Xf>& bones, std::vector<float>& pos,
+               const std::vector<float>& legPts, const std::vector<std::vector<int>>& nb) {
+    int pel = -1;
+    for (size_t i = 0; i < m.bones.size(); i++) if (m.bones[i] == "Pelvis") pel = (int)i;
+    const BoneAt* th = boneAt(s, "Thigh (right)");
+    if (pel < 0 || pel >= (int)bones.size() || !th || legPts.empty()) return;
+    const Xf& P = bones[pel];
+    double ax[3][3], k[3];   // the pelvis's side, up and forward (the model's x, y, z), unit length; k: world per mm
+    for (int c = 0; c < 3; c++) {
+        double l = 0;
+        for (int i = 0; i < 3; i++) { ax[c][i] = P.r[i * 3 + c]; l += ax[c][i] * ax[c][i]; }
+        l = std::sqrt(l);
+        if (l < 1e-12) return;
+        for (int i = 0; i < 3; i++) ax[c][i] /= l;
+        k[c] = l;
+    }
+    auto local = [&](const float* p, double out[3]) {   // (mm, as the model has them)
+        const double d[3] = {p[0] - P.t[0], p[1] - P.t[1], p[2] - P.t[2]};
+        for (int c = 0; c < 3; c++) out[c] = (d[0] * ax[c][0] + d[1] * ax[c][1] + d[2] * ax[c][2]) / k[c];
+    };
+    // the legs' front, in 20 mm cells across and up (the pelvis's frame, from the model's origin on the ground): how
+    // far forward any leg corner there is
+    const double CELL = 20, S0 = -400, U0 = -300;
+    const int NS = 40, NU = 110;
+    std::vector<float> front((size_t)NS * NU, -1e9f);
+    for (size_t i = 0; i + 2 < legPts.size(); i += 3) {
+        double q[3];
+        local(&legPts[i], q);
+        const int si = (int)std::floor((q[0] - S0) / CELL), ui = (int)std::floor((q[1] - U0) / CELL);
+        if (si < 0 || si >= NS || ui < 0 || ui >= NU) continue;
+        float& f = front[(size_t)ui * NS + si];
+        f = std::max(f, (float)q[2]);
+    }
+    const double hipY = th->a[1];
+    const int nv = std::min(m.corners(), (int)pos.size() / 3);
+    std::vector<float> push((size_t)nv, 0.f);
+    std::vector<unsigned char> hangs((size_t)nv, 0);
+    for (int v = 0; v < nv; v++) {
+        if (m.pos[(size_t)v * 3 + 1] > hipY + 40) continue;   // (above it, the apron lies on the body as made)
+        hangs[(size_t)v] = 1;
+        double q[3];
+        local(&pos[(size_t)v * 3], q);
+        const int si = (int)std::floor((q[0] - S0) / CELL), ui = (int)std::floor((q[1] - U0) / CELL);
+        float best = -1e9f;
+        for (int du = -1; du <= 1; du++)
+            for (int ds = -2; ds <= 2; ds++) {
+                const int a = si + ds, b = ui + du;
+                if (a < 0 || a >= NS || b < 0 || b >= NU) continue;
+                best = std::max(best, front[(size_t)b * NS + a]);
+            }
+        if (best > -1e8f) push[(size_t)v] = (float)std::max(0.0, best + 8 - q[2]);
+    }
+    // (spread, as cloth draped over a knee: each corner at least 3/4 of its most pushed neighbour)
+    for (int pass = 0; pass < 5; pass++) {
+        std::vector<float> nx = push;
+        for (int v = 0; v < nv; v++) {
+            if (!hangs[(size_t)v] || v >= (int)nb.size()) continue;
+            for (int w : nb[(size_t)v]) if (w < nv) nx[(size_t)v] = std::max(nx[(size_t)v], 0.75f * push[(size_t)w]);
+        }
+        push.swap(nx);
+    }
+    for (int v = 0; v < nv; v++)
+        if (push[(size_t)v] > 0)
+            for (int i = 0; i < 3; i++) pos[(size_t)v * 3 + i] += (float)(ax[2][i] * push[(size_t)v] * k[2]);
+}
+
 }  // namespace charmesh

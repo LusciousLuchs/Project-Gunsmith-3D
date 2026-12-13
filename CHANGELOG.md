@@ -8,6 +8,12 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.24-alpha
+
+### Aprons hang flat
+- Shop, leather and waist aprons now hang straight down and flat at the front below the waist, instead of wrapping round each leg.
+- When someone walks, a knee stepping forward pushes the apron out like real cloth instead of coming through it.
+
 ## 0.10.23-alpha
 
 ### New characters and clothes

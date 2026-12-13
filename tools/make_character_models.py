@@ -655,7 +655,7 @@ class Piece:
         o = len(self.V)
         self.V += other.V; self.F += [[i + o for i in f] for f in other.F]; self.part += other.part; self.smooth += other.smooth
 
-def make_piece(name, pc, hi, rigid=None, outward=None, uv=True):
+def make_piece(name, pc, hi, rigid=None, outward=None, uv=True, weights=None):
     V = np.array(pc.V)
     ob = make_object(name, V, pc.F)
     for p, sm in zip(ob.data.polygons, pc.smooth): p.use_smooth = sm
@@ -674,6 +674,7 @@ def make_piece(name, pc, hi, rigid=None, outward=None, uv=True):
     for b in bones: ob.vertex_groups.new(name=b)
     if rigid: W = np.zeros((len(V), len(bones))); W[:, hi["bi"][rigid]] = 1
     else: W = weights_from(hi, V)
+    if weights: W = weights(V, W)
     for i, row in enumerate(W):
         for j in np.nonzero(row > 0.01)[0]: ob.vertex_groups[int(j)].add([i], float(row[j]), "REPLACE")
     if uv: smart_uv(ob, 0.03)
@@ -923,9 +924,11 @@ def build_footwear(B, hi, kinds=("shoes", "boots", "wellies")):
 
 def apron_sheet(B, hi, top, bottom, wtop, wmid, off, rows=16, cols=13):
     """A sheet hanging in front of the body from height top to bottom: half-width wtop at the top, wmid from the waist
-    down; bridging the gap between the legs (each row's front a rounded envelope)."""
+    down. Over the chest it lies on the body (a rounded envelope across, bridging any dip); at the waist the ties pull
+    its sides round the hips; below that it hangs straight down and flat across from the frontmost point above it, as
+    cloth does, instead of wrapping each leg."""
     waist = B.bone["Pelvis"][0][1] + 0.55 * (B.bone["Chest"][0][1] - B.bone["Pelvis"][0][1])
-    G = []
+    R = []
     for i in range(rows + 1):
         y = top + (bottom - top) * i / rows
         w = wmid if y < waist else wtop + (wmid - wtop) * ss_(0.0, 1.0, (top - y) / max(1.0, top - waist))
@@ -934,15 +937,23 @@ def apron_sheet(B, hi, top, bottom, wtop, wmid, off, rows=16, cols=13):
         for x in np.linspace(-w * 1.1, w * 1.1, 41):
             p, _ = cast(hi, np.array([x, y, 500.0]), np.array([0, 0, -1.0]), skip=("Upper arm", "Forearm", "Hand"))
             zf.append((x, p[2] if p is not None else -1e9))
-        row = []
-        for x in xs:
-            z = max(zz - 0.0025 * (x - xx) ** 2 for xx, zz in zf)   # (a rounded envelope: no dip between the legs)
-            row.append(np.array([x, y, z + off]))
-        G.append(row)
-    # (a little smoothing down the sheet, never back into the body)
+        env = [max(zz - 0.0025 * (x - xx) ** 2 for xx, zz in zf) + off for x in xs]   # (a rounded envelope: no dip between the legs)
+        R.append((y, xs, env, max(zz for _, zz in zf) + off))
+    G, P = [], None
+    for y, xs, env, F in R:
+        if y < waist: P = F if P is None else max(P, F)   # (hanging plumb: never back in under something it has passed)
+        # how flat across: a bib lies fairly flat over the chest and the ties only round its sides a little at the
+        # waist (pulled in any further it read as a pot belly from the front); below it's flat
+        flat = 0.6 if y >= waist else 0.6 + 0.4 * ss_(0.0, 1.0, (waist - y) / 110.0)
+        if y >= waist: Fz = F
+        else: Fz = P
+        G.append([np.array([x, y, e + (Fz - e) * flat]) for x, e in zip(xs, env)])
+    # (a little smoothing down the sheet over the chest and into the waist, never back into the body; below the
+    # waist it's already straight)
     for _ in range(3):
         H = [list(r) for r in G]
         for i in range(1, rows):
+            if G[i][0][1] < waist - 110: continue
             for j in range(cols):
                 H[i][j] = G[i][j].copy(); H[i][j][2] = max(G[i][j][2], (G[i - 1][j][2] + G[i + 1][j][2]) / 2)
         G = H
@@ -1007,8 +1018,25 @@ def build_aprons(B, hi):
             for s in (-1, 1):
                 c = G[0][0 if s < 0 else -1] + np.array([-s * 8, -10, 2])
                 pc.box(c, [4, 0, 0], [0, 4, 0], [0, 0, 2], 3)
-        out[kind] = make_piece(f"{B.gender}_apron_{kind}", pc, hi)
+        out[kind] = make_piece(f"{B.gender}_apron_{kind}", pc, hi, weights=apron_weights(B, hi))
     return out
+
+def apron_weights(B, hi):
+    """Below the hips an apron hangs from the waist: its corners go with the pelvis alone, so its front stays flat
+    however the legs stand (tied to the thighs, the game's stance pulled its hem in); the game pushes it forward
+    where a leg comes through (charmesh::clearLegs), and never with the shins (the knee bending back would fold the
+    hem)."""
+    bi = hi["bi"]; hipY = B.bone["Thigh (right)"][0][1]
+    def f(V, W):
+        W = W.copy()
+        for i, p in enumerate(V):
+            u = ss_(0.0, 1.0, (hipY + 40 - p[1]) / 140.0)
+            if u <= 0: continue
+            low = np.zeros(W.shape[1])
+            low[bi["Pelvis"]] = 1.0
+            W[i] = (1 - u) * W[i] + u * low
+        return W
+    return f
 
 def build_belts(B, hi):
     out = {}

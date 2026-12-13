@@ -731,6 +731,8 @@ struct LookCache {
     Texture2D body{}, head{};
     std::map<std::string, Texture2D> pieces;
     std::map<std::string, charmesh::Mesh> shapes;   // each piece as this look wears it (cut, stood off)
+    std::map<std::string, std::vector<unsigned char>> legs;   // the corners the legs carry, per piece ("" the body)
+    std::map<std::string, std::vector<std::vector<int>>> nbrs;   // each hanging piece's corners' neighbours
     charmesh::Mesh puffed;
     double used = 0;
 };
@@ -850,20 +852,38 @@ void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Colo
     const Color W = tint ? *tint : WHITE;
     std::vector<float> pos, nrm;
     rlDisableBackfaceCulling();   // (a mirrored frame turns the winding round: the shader lights either side)
+    std::vector<float> legPts;   // (the legs as drawn: an apron is kept in front of them)
+    auto keepLegs = [&](const std::string& key, const charmesh::Mesh& m) {
+        auto it = lc.legs.find(key);
+        if (it == lc.legs.end() || it->second.size() != (size_t)m.corners()) it = lc.legs.insert_or_assign(key, charmesh::legCorners(m)).first;
+        const auto& mask = it->second;
+        for (size_t v = 0; v < mask.size() && v * 3 + 2 < pos.size(); v++)
+            if (mask[v]) legPts.insert(legPts.end(), pos.begin() + v * 3, pos.begin() + v * 3 + 3);
+    };
     {
         const charmesh::Mesh& src = lc.puffed.corners() ? lc.puffed : *bm;
         charmesh::skin(src, charmesh::bodyBones(n, src, frames), pos, nrm);
+        keepLegs("", src);
         drawSkinned(src, pos, nrm, W, &lc.body);
     }
     if (const charmesh::Mesh* hm = charmesh::mesh(body + "_head")) {
         charmesh::skin(*hm, charmesh::bodyBones(n, *hm, frames), pos, nrm);
         drawSkinned(*hm, pos, nrm, W, &lc.head);
     }
+    for (int pass = 0; pass < 2; pass++)   // (aprons last: they're kept in front of the legs drawn before them)
     for (auto& [pc, tex] : lc.pieces) {
+        if ((pc.rfind("apron_", 0) == 0) != (pass == 1)) continue;
         auto sh = lc.shapes.find(pc);
         if (sh == lc.shapes.end() || !sh->second.corners()) continue;
         const charmesh::Mesh& pm = sh->second;
-        charmesh::skin(pm, charmesh::bodyBones(n, pm, frames), pos, nrm);
+        const auto bx = charmesh::bodyBones(n, pm, frames);
+        charmesh::skin(pm, bx, pos, nrm);
+        if (pc.rfind("apron_", 0) == 0) {   // (it hangs from the hips: kept in front of a leg stepping forward)
+            auto nb = lc.nbrs.find(pc);
+            if (nb == lc.nbrs.end() || nb->second.size() != (size_t)pm.corners()) nb = lc.nbrs.insert_or_assign(pc, charmesh::neighbours(pm)).first;
+            if (const charmesh::Skeleton* sk = charmesh::skeleton(body)) charmesh::clearLegs(pm, *sk, bx, pos, legPts, nb->second);
+        } else if (pc == "trousers" || pc == "boots" || pc == "wellies" || pc == "shoes")
+            keepLegs(pc, pm);
         drawSkinned(pm, pos, nrm, W, &tex);
     }
     rlEnableBackfaceCulling();

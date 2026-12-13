@@ -3604,6 +3604,81 @@ static void mapsCarryNpcs() {
 }
 // 0.10.23 (the owner's: "model the clothing so that it doesn't apply at the skin level but as a layer"): shirts and
 // trousers are their own meshes over the body, cut for the look (hems, short sleeves, shorts)
+// an apron hangs flat in front below the hips, and a leg stepping forward pushes it out instead of coming through
+static void apronHangs() {
+    std::printf("apronHangs\n");
+    for (const char* body : {"male", "female"}) {
+        const charmesh::Mesh* bm = charmesh::mesh(std::string(body) + "_body");
+        const charmesh::Skeleton* sk = charmesh::skeleton(body);
+        for (const char* kind : {"shop", "leather"}) {
+            const charmesh::Mesh* am = charmesh::mesh(std::string(body) + "_apron_" + kind);
+            CHECK(bm && am && sk, "the body, its apron and skeleton are there");
+            if (!bm || !am || !sk) return;
+            const charmesh::BoneAt* th = charmesh::boneAt(*sk, "Thigh (right)");
+            const charmesh::BoneAt* kn = charmesh::boneAt(*sk, "Shin (right)");
+            if (!th || !kn) return;
+            // flat: front-facing corners at one height, well below the hips, are all equally far forward
+            double worst = 0;
+            int rows = 0;
+            {
+                std::vector<std::pair<double, double>> yz;   // (front-facing corners well below the hips: height, forward)
+                for (int v = 0; v < am->corners(); v++) {
+                    const float* p = &am->pos[(size_t)v * 3];
+                    if (p[1] < kn->a[1] + 60 || p[1] > th->a[1] - 120 || std::fabs(am->nrm[(size_t)v * 3 + 2]) < 0.9f || std::fabs(p[0]) > 160) continue;
+                    yz.push_back({p[1], p[2]});
+                }
+                std::sort(yz.begin(), yz.end());
+                for (size_t i = 0; i < yz.size();) {   // (a row: corners within 3 mm of each other's height)
+                    size_t j = i + 1;
+                    double lo = yz[i].second, hi = lo;
+                    while (j < yz.size() && yz[j].first - yz[j - 1].first < 3) { lo = std::min(lo, yz[j].second); hi = std::max(hi, yz[j].second); j++; }
+                    if (j - i >= 3) { worst = std::max(worst, hi - lo); rows++; }
+                    i = j;
+                }
+            }
+            CHECK(rows >= 3 && worst < 4, (std::string(body) + " " + kind + " apron: flat across below the hips (" + std::to_string(rows) + " heights, " + std::to_string(worst) + " mm)").c_str());
+            // a stride: the right thigh swung 35 degrees forward about the hip (its shin with it)
+            auto bonesFor = [&](const charmesh::Mesh& m) {
+                std::vector<charmesh::Xf> out(m.bones.size());
+                const double a = 35 * M_PI / 180, c = std::cos(a), sn = std::sin(a);
+                for (size_t i = 0; i < m.bones.size(); i++) {
+                    if (m.bones[i] != "Thigh (right)" && m.bones[i] != "Shin (right)" && m.bones[i] != "Foot (right)") continue;
+                    charmesh::Xf f;   // (about the x axis through the hip: down turns forward)
+                    f.r[4] = c; f.r[5] = sn; f.r[7] = -sn; f.r[8] = c;
+                    const double* h = th->a;
+                    f.t[0] = 0; f.t[1] = h[1] - (c * h[1] + sn * h[2]); f.t[2] = h[2] - (-sn * h[1] + c * h[2]);
+                    out[i] = f;
+                }
+                return out;
+            };
+            std::vector<float> bp, bn, ap, an;
+            charmesh::skin(*bm, bonesFor(*bm), bp, bn);
+            const auto legs = charmesh::legCorners(*bm);
+            std::vector<float> legPts;
+            for (size_t v = 0; v < legs.size(); v++) if (legs[v]) legPts.insert(legPts.end(), bp.begin() + v * 3, bp.begin() + v * 3 + 3);
+            const auto ab = bonesFor(*am);
+            charmesh::skin(*am, ab, ap, an);
+            // leg corners in front of the apron: under its front corners (within 15 mm across and up), further forward
+            auto through = [&](const std::vector<float>& P) {
+                int n = 0;
+                for (size_t i = 0; i + 2 < legPts.size(); i += 3) {
+                    double front = -1e9;
+                    for (int v = 0; v < am->corners(); v++) {
+                        if (am->pos[(size_t)v * 3 + 1] > th->a[1] || std::fabs(am->nrm[(size_t)v * 3 + 2]) < 0.5f) continue;
+                        if (std::fabs(P[(size_t)v * 3] - legPts[i]) < 15 && std::fabs(P[(size_t)v * 3 + 1] - legPts[i + 1]) < 15) front = std::max(front, (double)P[(size_t)v * 3 + 2]);
+                    }
+                    if (front > -1e8 && legPts[i + 2] > front) n++;
+                }
+                return n;
+            };
+            const int before = through(ap);
+            charmesh::clearLegs(*am, *sk, ab, ap, legPts, charmesh::neighbours(*am));
+            const int after = through(ap);
+            CHECK(before > 0 && after == 0, (std::string(body) + " " + kind + " apron: a knee stepping forward pushes it out (" + std::to_string(before) + " leg corners through it, then " + std::to_string(after) + ")").c_str());
+        }
+    }
+}
+
 static void clothesLayers() {
     std::printf("clothesLayers\n");
     for (const char* body : {"male", "female"}) {
@@ -5409,7 +5484,7 @@ int main() {
     if (const char* only = std::getenv("GUNSMITH_TESTONLY")) {   // (one quick group while working on it)
         std::string o = only;
         if (o == "springs") controlsAndSprings(); else
-        if (o == "npcs") { mapsCarryNpcs(); clothesLayers(); } else
+        if (o == "npcs") { mapsCarryNpcs(); clothesLayers(); apronHangs(); } else
         if (o == "across") acrossTest(); else
         if (o == "swing") swingTest(); else
         if (o == "liveproblems") liveProblemTests(); else
@@ -5549,6 +5624,7 @@ int main() {
     careerStages();
     mapsCarryNpcs();
     clothesLayers();
+    apronHangs();
     npcsAlive();
     doorsBlock();
     woodPenetration();

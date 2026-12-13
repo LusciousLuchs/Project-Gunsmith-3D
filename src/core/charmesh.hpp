@@ -65,5 +65,16 @@ void puff(Mesh& m, const std::function<double(int corner)>& d);
 double weightOf(const Mesh& m, int corner, std::initializer_list<const char*> bones);
 // the corners of m carried by its bones (positions and normals, 3 floats each)
 void skin(const Mesh& m, const std::vector<Xf>& bones, std::vector<float>& pos, std::vector<float>& nrm);
+// which corners the legs carry (Thigh, Shin and Foot bones over half their weight): 1 / 0 per corner
+std::vector<unsigned char> legCorners(const Mesh& m);
+// each corner's neighbours along the triangles' edges
+std::vector<std::vector<int>> neighbours(const Mesh& m);
+// a piece that hangs from the hips (an apron: below them its corners go with the pelvis, so it keeps its flat front
+// whatever the legs do): after skin(), its corners are pushed forward (the pelvis's forward) until they're 8 mm in
+// front of legPts (the legs as drawn this frame, 3 floats each: the body's and the trousers' leg corners), and the
+// push spread to their neighbours (nb) as cloth would drape over a knee. s: the body's skeleton; bones as given to
+// skin().
+void clearLegs(const Mesh& m, const Skeleton& s, const std::vector<Xf>& bones, std::vector<float>& pos,
+               const std::vector<float>& legPts, const std::vector<std::vector<int>>& nb);
 
 }  // namespace charmesh
