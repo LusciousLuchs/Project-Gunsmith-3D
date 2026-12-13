@@ -11,6 +11,12 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
 - **Alpha 14: new modes**, such as wave defense, and custom maps, so people can actually fight things.
 - **Alpha 15: multiplayer.**
 
+## The owner's to-do list (0.10.24)
+
+- **Fix the animation editor (Pose), starting with how rifles are held.** The hands on a rifle sit in places nobody would hold one (seen on one of the example rifles). A rifle should be held like a rifle: the firing hand wrapped round the grip or the stock's wrist, the trigger finger on the trigger, the support hand under the fore-end with the palm up and the fingers along its side, and the butt in the shoulder. Two parts to it:
+  1. The holds the game makes for you (a new gun, and the made-for-you animations) should start from a believable grip for the kind of gun, two-handed or one-handed.
+  2. The editor should make it quick to put hands right by hand: placing a hand on a part, turning it about the grip, and wrapping the fingers round the part without fiddling joint by joint.
+
 ## The owner's to-do list (0.9.33)
 
 - **Neon City map needs refinement** (the neon alley and shop).
