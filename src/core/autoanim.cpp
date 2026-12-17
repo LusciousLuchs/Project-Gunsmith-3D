@@ -278,7 +278,9 @@ void route(const Shape& S, const Design& d, Animation& a) {
 // magazines), and which part each hand has hold of. A point of the hands, arms, head or body that a moving part has
 // come into (inside it where it is then, not where it's drawn) is a clash: a slide coming back into the web of the
 // hand, a bolt handle into the face, a charging handle through the support arm.
-struct PartAt { const BodyDef* b; double x, y, a, x0, y0; int root; };
+// (the part's own copy: the physics' copy of the design it came from is gone once the recording ends; reading
+// through a pointer into it made the made-for-you animations come out differently from run to run)
+struct PartAt { std::shared_ptr<const BodyDef> b; double x, y, a, x0, y0; int root; };
 struct Moment { double t = 0; std::vector<PartAt> parts; int grip[2] = {-1, -1}; };
 std::vector<Moment> record(const Design& d0, const Animation& a, const std::string& slot, bool emptyMag) {
     std::vector<Moment> out;
@@ -294,6 +296,12 @@ std::vector<Moment> record(const Design& d0, const Animation& a, const std::stri
     sim::playAnim(*S, slot, true);
     auto rootOf = [&](const sim::Body* b) { const sim::Body* r = b->root ? b->root : b; return (int)(r - &S->bodies[0]); };
     double next = 0;
+    std::vector<std::pair<const BodyDef*, std::shared_ptr<const BodyDef>>> kept;   // one copy of each moving part
+    auto keep = [&](const BodyDef* bd) {
+        for (auto& k : kept) if (k.first == bd) return k.second;
+        kept.push_back({bd, std::make_shared<const BodyDef>(*bd)});
+        return kept.back().second;
+    };
     for (int i = 0; i < 1500 && sim::animPlaying(*S); i++) {
         sim::run(*S, 0.01);
         if (S->animT < next) continue;
@@ -305,7 +313,7 @@ std::vector<Moment> record(const Design& d0, const Animation& a, const std::stri
             if (std::hypot(b.x - b.x0, b.y - b.y0) < 0.0005 && std::fabs(b.a) < 0.01) continue;   // (hasn't moved: as drawn)
             if (std::find(seen.begin(), seen.end(), b.d) != seen.end()) continue;   // (a carved part's slabs move together)
             seen.push_back(b.d);
-            m.parts.push_back({b.d, b.x, b.y, b.a, b.x0, b.y0, rootOf(&b)});
+            m.parts.push_back({keep(b.d), b.x, b.y, b.a, b.x0, b.y0, rootOf(&b)});
         }
         for (int k = 0; k < 2; k++) { const auto& h = S->animHand[k]; if (h.on && h.b) m.grip[k] = rootOf(h.b); }
         out.push_back(m);
