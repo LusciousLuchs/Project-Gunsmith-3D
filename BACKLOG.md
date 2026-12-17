@@ -33,12 +33,12 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
 - [x] **Pins can't be configured visually** (0.9.34) and show as unsightly bits: give them a look (diameter, length, head, colour, hidden) and handles in the view.
 - [x] **Shaping should be easier** in general (0.10.6: corners snap to other parts with their edge lengths and angles shown, Level / Upright / Even for picked corners; more to come).
 - [x] **Springs: their own configurable guide rods** (0.9.34), and easier to set up when they're inside a gun (hard to reach and pick there now).
-- **Recoilless launchers.**
-- **Rocket-propelled weapons.**
-- **Cannons.**
-- **Muzzle loaders** (see also *Muzzle loaders with lead balls* below): powder, wad and ball loaded from the muzzle, rammed down with a ramrod (a drawn part or a hand animation); ignition by flintlock, percussion cap or matchlock (pan, frizzen, nipple); loose powder charge as a setting with real effect; slow reloading on the range.
+- [x] **Recoilless launchers.** (0.10.17)
+- [x] **Rocket-propelled weapons.** (0.10.17)
+- [x] **Cannons.** (0.10.17: cannon shells and field gun rounds)
+- [x] **Muzzle loaders** (0.10.2: powder, ball, patch, ramming, percussion caps, paper cartridges; flintlocks and matchlocks still to do) (see also *Muzzle loaders with lead balls* below): powder, wad and ball loaded from the muzzle, rammed down with a ramrod (a drawn part or a hand animation); ignition by flintlock, percussion cap or matchlock (pan, frizzen, nipple); loose powder charge as a setting with real effect; slow reloading on the range.
 - [x] **Tutorials for working weapon systems** (0.10.6: six lessons under *Working actions*, each step with Do it for me): blowback, short recoil, long recoil, bolt action, gas operated, gas operated with a rotating bolt.
-- **A more advanced 3D cartridge designer** (not replacing the 2D one) for making new round types. Also in the ammunition list below.
+- [x] **A more advanced 3D cartridge designer** (0.10.17) (not replacing the 2D one) for making new round types. Also in the ammunition list below.
 - [x] **Pins that hold any number of parts** (0.9.37).
 - **A better way to make moving parts in the editor** (the owner's, after a toggle-lock lever action was unstable; the owner wants all five):
   1. [x] Joints as real handles in the view: drag a pin's pivot, a slot's ends; hover shows what it holds. (hover labels 0.9.38; 0.10.6: points snap to corners and other joints, a picked slot moves or turns as a whole)
