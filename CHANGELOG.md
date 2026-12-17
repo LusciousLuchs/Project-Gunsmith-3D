@@ -8,6 +8,14 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.27-alpha
+
+### Rifles held like rifles
+
+- The support hand now holds a rifle's fore-end from underneath: the fore-end lies in the palm, the fingers come up the far side, the thumb lies along the near side, and the elbow stays down under the gun instead of sticking out.
+- The support hand was being drawn as a mirror image of the right hand, with its thumb on the wrong side. Every hand is the right way round now.
+- Your older guns get the new hold too, unless you'd already moved or turned the support hand yourself. To get the old hand back, set **Style** in Pose to **On the fore-end's side**.
+
 ## 0.10.26-alpha
 
 ### Make it for me, the same every time

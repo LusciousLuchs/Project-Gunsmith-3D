@@ -1838,7 +1838,7 @@ static void grips() {
     Design back; designFromJson(designToJson(r), back);
     CHECK(back.pose.firing.on && back.pose.support.on && back.pose.butt.on && std::fabs(back.pose.firing.angle - 105) < 1e-9 && back.pose.firing.part == "stock",
           "grip markers from earlier versions become the pose's hands and butt, and save as a pose");
-    CHECK(r.pose.support.under && back.pose.support.under && !r.pose.firing.under, "an older rifle's support hand sits with its knuckles at the fore-end's top (clear of the sights), and keeps it when saved");
+    CHECK(r.pose.support.cradle && back.pose.support.cradle && !r.pose.firing.cradle, "an older rifle's support hand holds the fore-end from under it (palm up), and keeps it when saved");
     r.pose.hold[HOLD_HIGH].set = true; r.pose.hold[HOLD_HIGH].eye = {12, -340}; r.pose.hold[HOLD_HIGH].yaw = 20;
     designFromJson(designToJson(r), back);
     CHECK(back.pose.hold[HOLD_HIGH].set && std::fabs(back.pose.hold[HOLD_HIGH].yaw - 20) < 1e-9 && !back.pose.hold[HOLD_AIM].set, "a posed hold saves; the others stay worked out from the gun");
@@ -5007,6 +5007,91 @@ static void autoAnimTest() {
 
 
 // (0.8.58) the hand's skin is one smooth closed surface; a knuckle can be placed on its own
+// (0.10.27) a rifle's support hand under the fore-end: palm up, the fingers up the far side, the thumb along the near side,
+// the elbow down; hands built the right way round; older blueprints' untouched holds upgraded, chosen ones kept
+static void cradleHoldTest() {
+    std::printf("\n== support hand cradling the fore-end\n");
+    auto fmt1 = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return std::string(b); };
+    using nlohmann::json;
+    // every hand is its own side's hand: (X x Y) . Z = side in the gun's coordinates
+    {
+        Design d = loadPreset("boltaction");
+        int bad = 0;
+        for (double ang : {0.0, 30.0, 95.0, 105.0, 145.0, 180.0})
+            for (int side : {1, -1})
+                for (int cr = 0; cr < 2; cr++) {
+                    HandHold h = d.pose.support; h.angle = ang; h.cradle = cr; h.under = false;
+                    HandFrame f = handFrame(d, h, side);
+                    HV c{f.X.y * f.Y.z - f.X.z * f.Y.y, f.X.z * f.Y.x - f.X.x * f.Y.z, f.X.x * f.Y.y - f.X.y * f.Y.x};
+                    double det = c.x * f.Z.x + c.y * f.Z.y + c.z * f.Z.z;
+                    if (!f.on || std::fabs(det - side) > 0.05) bad++;
+                }
+        CHECK(bad == 0, ("every hand frame is its own side's hand (none mirrored): " + std::to_string(bad) + " wrong").c_str());
+    }
+    for (const char* pr : {"boltaction", "pumpshotgun"}) {
+        Design d = loadPreset(pr);
+        const HandHold& h = d.pose.support;
+        CHECK(h.on && h.cradle && !h.under, (std::string(pr) + ": its support hand rests the fore-end in the palm").c_str());
+        const BodyDef* fore = nullptr;
+        for (auto& b : d.bodies) if (b.id == h.part) fore = &b;
+        if (!fore) { CHECK(false, (std::string(pr) + ": the fore-end is there").c_str()); continue; }
+        double ylo = 1e9, yhi = -1e9;
+        for (auto& p : fore->pts) { ylo = std::min(ylo, p.y); yhi = std::max(yhi, p.y); }
+        double zNear = fore->z - fore->thick / 2, zFar = fore->z + fore->thick / 2;   // (the support hand's side is -z)
+        HandFrame f = handFrame(d, h, -1);
+        DigitPose dg[DIGIT_COUNT];
+        digitsOf(h, "support", dg, &d);
+        HV palm = handToGun(f, {0, 0, 0});
+        CHECK(palm.y > yhi - 2 && f.Y.y < -0.9, (std::string(pr) + ": the palm is under it, facing up (palm at " + fmt1(palm.y) + ", its bottom " + fmt1(yhi) + ")").c_str());
+        int deep = 0, farUp = 0, thumbNear = 0;
+        double worst = 0;
+        for (auto& b : handBones(dg)) {
+            HV a = handToGun(f, b.a), e = handToGun(f, b.b);
+            for (double s : {0.5, 1.0}) {
+                HV q{a.x + (e.x - a.x) * s, a.y + (e.y - a.y) * s, a.z + (e.z - a.z) * s};
+                for (auto& o : d.bodies) {
+                    if (o.magazine || o.pts.size() < 3) continue;
+                    double in = std::min(q.z - (o.z - o.thick / 2), (o.z + o.thick / 2) - q.z);
+                    if (in > 0 && sim::inPoly(q.x, q.y, o.pts)) { deep++; worst = std::max(worst, in); }
+                }
+            }
+            if (b.digit > 0 && b.seg == 0 && e.z > zFar && e.y < (ylo + yhi) / 2) farUp++;   // up the far side
+            if (b.digit == 0 && b.seg == 1 && e.z < zNear) thumbNear++;                        // along the near side,
+            if (b.digit == 0 && b.seg == 2 && e.y > ylo - 6) thumbNear++;                        // not up over the top
+        }
+        CHECK(deep == 0, (std::string(pr) + ": no finger inside the gun (" + std::to_string(deep) + ", deepest " + fmt1(worst) + " mm)").c_str());
+        CHECK(farUp >= 3, (std::string(pr) + ": the fingers go up its far side (" + std::to_string(farUp) + " of 4)").c_str());
+        CHECK(thumbNear == 2, (std::string(pr) + ": the thumb lies along its near side, not over the top").c_str());
+        double pole[3], plain[3];
+        elbowPole(h, -1, pole);
+        HandHold side = h; side.cradle = false; side.under = true;
+        elbowPole(side, -1, plain);
+        CHECK(pole[1] < -0.9 && std::fabs(pole[2]) < std::fabs(plain[2]), (std::string(pr) + ": the elbow is kept down under the gun, not out to the side").c_str());
+    }
+    // older blueprints: a support hand left as the game put it on a fore-end becomes a cradle (with its animation keys);
+    // one the player put on the side (saved from now on) or turned stays as it was
+    {
+        Design d = loadPreset("boltaction");
+        d.pose.support.cradle = false; d.pose.support.under = true;
+        AnimKey k; k.t = 0.5; k.support = d.pose.support; d.anims["reload"].keys.push_back(k);
+        std::string text = designToJson(d);
+        json o = json::parse(text);
+        o["pose"]["support"].erase("cradle");                       // (as an older game saved it)
+        for (auto& jk : o["anims"]["reload"]) jk["support"].erase("cradle");
+        Design old;
+        CHECK(designFromJson(o.dump(), old) && old.pose.support.cradle && !old.pose.support.under &&
+                  old.anims["reload"].keys[0].support.cradle, "an older blueprint's untouched fore-end hold (and its keys) now cradles it");
+        Design kept;
+        CHECK(designFromJson(text, kept) && !kept.pose.support.cradle && kept.pose.support.under,
+              "a hand put on the fore-end's side (and saved) stays on its side");
+        json o2 = o; o2["pose"]["support"]["twist"] = 20;
+        Design turned;
+        CHECK(designFromJson(o2.dump(), turned) && !turned.pose.support.cradle, "an older hold the player turned stays as it was");
+        Design c = loadPreset("boltaction"), back;
+        CHECK(designFromJson(designToJson(c), back) && back.pose.support.cradle, "a cradling hand saves and loads");
+    }
+}
+
 static void handSkinTest() {
     std::printf("\n== hand skin and joints\n");
     for (const char* pr : {"grip", "trigger", "open", "fist"}) {
@@ -5538,7 +5623,7 @@ int main() {
         else if (o == "autoanim") autoAnimTest();
         else if (o == "animversions") animVersionsTest();
         else if (o == "animedit") poseAndGunMoves();
-        else if (o == "hand") handSkinTest();
+        else if (o == "hand") { handSkinTest(); cradleHoldTest(); }
         else if (o == "muzzle") muzzleLoaders();
         else if (o == "barrels") barrelRework();
         else if (o == "ordnance") ordnanceTests();
@@ -5551,6 +5636,7 @@ int main() {
     muzzleLoaders();
     barrelRework();
     handSkinTest();
+    cradleHoldTest();
     fittingAttachments();
     attachmentsData();
     railsAndMounts();

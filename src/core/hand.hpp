@@ -19,8 +19,12 @@ struct HandBone {
 const char* digitName(int d);   // "Thumb", "Index", ...
 const char* handPresets();      // "\0"-separated: the preset names, in preset-id order
 const char* handPresetId(int i);
-// The pose of the digits as posed, or a preset that suits the hand ("firing" holds the trigger, "support" wraps).
-void digitsOf(const HandHold& h, const std::string& which, DigitPose out[DIGIT_COUNT]);
+// The pose of the digits as posed, or a preset that suits the hand ("firing" holds the trigger, "support" wraps). With
+// the gun given, a hand cradling a part that hasn't been posed gets its fingers curled round that part (cradleDigits).
+void digitsOf(const HandHold& h, const std::string& which, DigitPose out[DIGIT_COUNT], const Design* d = nullptr);
+// A cradling hand's digits: each finger curled from straight until it meets the part, or its tip reaches the part's top
+// edge (it doesn't hook over the top); the thumb likewise up the near side. Cached by the hold and the part's shape.
+void cradleDigits(const Design& d, const HandHold& h, int side, DigitPose out[DIGIT_COUNT]);
 void applyHandPreset(HandHold& h, const std::string& which, const std::string& preset);
 std::vector<HandBone> handBones(const DigitPose digits[DIGIT_COUNT]);
 HV handWrist();                 // where the wrist joint is, in hand space
@@ -52,6 +56,9 @@ struct HandFrame { bool on = false; HV o, X, Y, Z; };
 V2 wristOff(double angleDeg);   // where the wrist is for a hand round this grip line: off the side away from the gun
 void gunSpan(const Design& d, V2 at, const std::string& part, double& zc, double& half);   // the gun's width where a hand holds it
 HandFrame handFrame(const Design& d, const HandHold& h, int side);   // side: +1 the firing hand (the gun's right), -1 support
+// Which way the elbow points for this hold, in the body's frame (forward, up, right): down and out to the side, back a
+// little; a hand cradling a fore-end keeps its elbow down under the gun (not winged out).
+void elbowPole(const HandHold& h, int side, double out[3]);
 inline HV handToGun(const HandFrame& f, HV p) {
     return {f.o.x + f.X.x * p.x + f.Y.x * p.y + f.Z.x * p.z, f.o.y + f.X.y * p.x + f.Y.y * p.y + f.Z.y * p.z, f.o.z + f.X.z * p.x + f.Y.z * p.y + f.Z.z * p.z};
 }

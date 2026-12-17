@@ -180,7 +180,7 @@ bool isFinger(int id) { int d, s; return fingerId(id, d, s); }
 struct HandGeo { bool on = false; Vector3 c, wrist; WF f; std::vector<HandBone> bones; DigitPose dg[DIGIT_COUNT]; };
 void finishGeo(HandGeo& g, const HandHold& h, int side) {
     DigitPose* dg = g.dg;
-    digitsOf(h, side > 0 ? "firing" : "support", dg);
+    digitsOf(h, side > 0 ? "firing" : "support", dg, &A.design);
     g.bones = handBones(dg);
     g.c = handPt(g.f, {0, 0, 0});
     g.wrist = handPt(g.f, handWrist());
@@ -401,8 +401,10 @@ static Matrix boneM(Vector3 o, Vector3 X, Vector3 Y, Vector3 Z) {   // (X, Y, Z 
     return Matrix{X.x, Y.x, Z.x, o.x, X.y, Y.y, Z.y, o.y, X.z, Y.z, Z.z, o.z, 0, 0, 0, 1};
 }
 static Vector3 shoulderPt(const Frame& F, bool right) { const double* s = gShoulder[right ? 0 : 1]; return bp(F, s[0], s[1], s[2]); }
-static Vector3 elbowPole(const Frame& F, bool right) {
-    return Vector3Add(Vector3Scale(F.u, -1), Vector3Add(Vector3Scale(F.r, right ? 0.7f : -0.7f), Vector3Scale(F.f, -0.3f)));
+static Vector3 elbowPole(const Frame& F, bool right, const HandHold& h) {
+    double p[3];
+    ::elbowPole(h, right ? 1 : -1, p);
+    return Vector3Add(Vector3Scale(F.f, (float)p[0]), Vector3Add(Vector3Scale(F.u, (float)p[1]), Vector3Scale(F.r, (float)p[2])));
 }
 // where a hand off the gun goes: placed, or hanging at the side
 static Vector3 offGunWrist(const Frame& F, const HandHold& h, bool right) {
@@ -440,9 +442,9 @@ static Limb limbFor(const Frame& F, const HandHold& h, int side) {
     Limb L;
     if (h.on) {
         L.g = handGeo(h, side);
-        L.arm = reach(shoulderPt(F, right), L.g.wrist, elbowPole(F, right), h.elbow, F.u, right ? 0 : 1);
+        L.arm = reach(shoulderPt(F, right), L.g.wrist, elbowPole(F, right, h), h.elbow, F.u, right ? 0 : 1);
     } else {
-        L.arm = reach(shoulderPt(F, right), offGunWrist(F, h, right), elbowPole(F, right), h.elbow, F.u, right ? 0 : 1);
+        L.arm = reach(shoulderPt(F, right), offGunWrist(F, h, right), elbowPole(F, right, h), h.elbow, F.u, right ? 0 : 1);
         L.g = freeGeo(F, h, side, L.arm);
     }
     return L;
@@ -466,7 +468,8 @@ static Limb sideLimb(const Frame& F, const ViewHands& V, int k) {
     L.g.f.o = Vector3Subtract(wrist, Vector3Add(Vector3Scale(L.g.f.x, (float)hw.x), Vector3Add(Vector3Scale(L.g.f.y, (float)hw.y), Vector3Scale(L.g.f.z, (float)hw.z))));
     L.g.c = handPt(L.g.f, {0, 0, 0}); L.g.wrist = wrist;
     double elbow = V.from[k].elbow + (V.to[k].elbow - V.from[k].elbow) * u;
-    L.arm = reach(shoulderPt(F, side > 0), wrist, elbowPole(F, side > 0), elbow, F.u, side > 0 ? 0 : 1);
+    HandHold mid = u < 0.5f ? V.from[k] : V.to[k];   // (the elbow's way: the nearer key's hold)
+    L.arm = reach(shoulderPt(F, side > 0), wrist, elbowPole(F, side > 0, mid), elbow, F.u, side > 0 ? 0 : 1);
     return L;
 }
 
@@ -968,7 +971,7 @@ bool jointFor(int id, Rings& g, PJ& J) {
         if (seg == 0) { g.ax[1] = nrm(Vector3Subtract(handPt(L.g.f, {b0->a.x + up.x, b0->a.y + up.y, b0->a.z + up.z}), g.c)); g.label[1] = "Spread "; }
         J.set = [k, digit, seg](int a, double d) {
             HandHold& h = *editHand(k);
-            if (!h.digitsSet) { digitsOf(h, k == 0 ? "firing" : "support", h.digits); h.digitsSet = true; }
+            if (!h.digitsSet) { digitsOf(h, k == 0 ? "firing" : "support", h.digits, &A.design); h.digitsSet = true; }
             DigitPose& p = h.digits[digit];
             if (a == 0) p.bend[seg] += d; else p.spread += d;
             clampDigit(digit, p);
@@ -994,7 +997,7 @@ bool jointFor(int id, Rings& g, PJ& J) {
         g.ax[1] = nrm(Vector3Subtract(handPt(L.g.f, {b0->a.x + up.x, b0->a.y + up.y, b0->a.z + up.z}), g.c)); g.label[1] = "Spread ";
         J.set = [k, digit](int a, double d) {
             HandHold& h = *editHand(k);
-            if (!h.digitsSet) { digitsOf(h, k == 0 ? "firing" : "support", h.digits); h.digitsSet = true; }
+            if (!h.digitsSet) { digitsOf(h, k == 0 ? "firing" : "support", h.digits, &A.design); h.digitsSet = true; }
             DigitPose& p = h.digits[digit];
             const double share[3] = {0.35, 0.4, 0.25};
             if (a == 0) for (int s2 = 0; s2 < 3; s2++) p.bend[s2] += d * share[s2] * 1.6;   // (the fingertip goes round about as far as the ring)
@@ -1091,7 +1094,7 @@ void arrowsApply(int id, Vector3 q) {
     if (int fd, fs; fingerId(id, fd, fs) && A.poseHand >= 0) {
         int k = A.poseHand == 0 ? 0 : 1, digit = fd;
         HandHold& h = *editHand(k);
-        if (!h.digitsSet) { digitsOf(h, k == 0 ? "firing" : "support", h.digits); h.digitsSet = true; }
+        if (!h.digitsSet) { digitsOf(h, k == 0 ? "firing" : "support", h.digits, &A.design); h.digitsSet = true; }
         HandGeo g = limbFor(F, h, k == 0 ? 1 : -1).g;
         if (!g.on) return;
         Vector3 o = handPt(g.f, {0, 0, 0});
@@ -1213,7 +1216,7 @@ void poseInput(bool overUI) {
         int id = fingerUnderMouse(), fd, fs;
         if (id >= 0 && fingerId(id, fd, fs)) {
             HandHold& h = *editHand(A.poseHand == 0 ? 0 : 1);
-            if (!h.digitsSet) { digitsOf(h, A.poseHand == 0 ? "firing" : "support", h.digits); h.digitsSet = true; }
+            if (!h.digitsSet) { digitsOf(h, A.poseHand == 0 ? "firing" : "support", h.digits, &A.design); h.digitsSet = true; }
             DigitPose& d = h.digits[fd];
             float w = GetMouseWheelMove() * 5.f;
             if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) d.spread += w;
@@ -1259,7 +1262,7 @@ void poseInput(bool overUI) {
     if (int fd, fs; fingerId(A.poseDrag, fd, fs)) {
         int side = A.poseHand == 0 ? 1 : -1, digit = fd;
         HandHold& h = *editHand(A.poseHand == 0 ? 0 : 1);
-        if (!h.digitsSet) { digitsOf(h, A.poseHand == 0 ? "firing" : "support", h.digits); h.digitsSet = true; }
+        if (!h.digitsSet) { digitsOf(h, A.poseHand == 0 ? "firing" : "support", h.digits, &A.design); h.digitsSet = true; }
         DigitPose& d = h.digits[digit];
         if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {   // Shift: just curl it, up opens, down closes
             float dy = GetMouseDelta().y;
@@ -1309,7 +1312,7 @@ void poseInput(bool overUI) {
             HandHold& h = *editHand(k);
             Limb L = limbFor(F, h, side);
             Vector3 s = L.arm.s, w = L.arm.w, dir = Vector3Normalize(Vector3Subtract(w, s));
-            Vector3 pole = elbowPole(F, side > 0);
+            Vector3 pole = elbowPole(F, side > 0, h);
             Vector3 p0 = Vector3Normalize(Vector3Subtract(pole, Vector3Scale(dir, Vector3DotProduct(pole, dir))));
             Vector3 c = Vector3Lerp(s, w, 0.5f);
             float den = Vector3DotProduct(rr.direction, dir);

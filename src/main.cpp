@@ -378,7 +378,7 @@ int main(int argc, char** argv) {
         Animation an;
         AnimKey k; k.firing = A.design.pose.firing; k.support = A.design.pose.support;
         k.t = 0.3; k.event = "clipin"; an.keys.push_back(k);
-        k.support.at = {br.face.x - br.cart.oal * 0.45, br.face.y - 50}; k.support.angle = 90; k.support.under = false;
+        k.support.at = {br.face.x - br.cart.oal * 0.45, br.face.y - 50}; k.support.angle = 90; k.support.under = false; k.support.cradle = false;
         k.t = 0.8; k.event = "strip"; an.keys.push_back(k);
         k.support.at.y += 15; k.t = 1.6; k.event = ""; an.keys.push_back(k);
         k.t = 1.9; k.event = "clipout"; an.keys.push_back(k);

@@ -1923,6 +1923,8 @@ std::string designToJson(const Design& d, bool pretty) {
             if (h.twist != 0) o["twist"] = h.twist;
             if (h.dz != 0 && h.on) o["dz"] = h.dz;
             if (h.under && h.on) o["under"] = true;
+            // (a hand on a part's side, knuckles at its top, says so too: from 0.10.27 that's chosen, not the old default)
+            if (h.on && (h.cradle || h.under)) o["cradle"] = h.cradle;
             if (h.digitsSet) {
                 json a = json::array();
                 for (auto& d : h.digits) a.push_back({d.bend[0], d.bend[1], d.bend[2], d.spread, d.oppose});
@@ -2444,6 +2446,7 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
         if (!jh.is_object()) return;
         h.elbow = opt<double>(jh, "elbow", 0.0); h.twist = opt<double>(jh, "twist", 0.0); h.dz = opt<double>(jh, "dz", 0.0);
         h.under = opt<bool>(jh, "under", false);
+        h.cradle = opt<bool>(jh, "cradle", false);
         if (jh.contains("free") && jh["free"].is_array() && jh["free"].size() == 3) {   // placed off the gun
             h.on = false; h.free = true;
             for (int q = 0; q < 3; q++) h.pos[q] = jh["free"][q].get<double>();
@@ -2578,8 +2581,26 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
             if (!h.on) {
                 readHand(jg, h, k == "shoulder" ? "butt" : k.c_str());
                 double a = std::fmod(std::fabs(h.angle), 180.0);
-                if (k == "support" && (a < 45 || a > 135)) h.under = true;   // (0.8.20: knuckles at the top, clear of the sights)
+                if (k == "support" && (a < 45 || a > 135)) h.cradle = true;   // (0.10.27: a fore-end rests in the palm)
             }
+        }
+    }
+    {   // (0.10.27) a support hand left as the game put it on a fore-end (stood on its side, the fingers hooked over the
+        // top) now cradles it, as a rifle's fore-end is held; so do the animation keys that kept that same hold. A hand
+        // the player turned, rolled, lifted or posed the fingers of stays as it was.
+        HandHold& s = d.pose.support;
+        double a = std::fmod(std::fabs(s.angle), 180.0);
+        bool saidSo = o.contains("pose") && o["pose"].is_object() && o["pose"].contains("support") &&
+                      o["pose"]["support"].is_object() && o["pose"]["support"].contains("cradle");   // (saved from 0.10.27 on)
+        if (!saidSo && s.on && s.under && !s.cradle && (a < 1 || a > 179) && s.twist == 0 && s.dz == 0 && s.elbow == 0 && !s.digitsSet) {
+            HandHold old = s;
+            auto same = [&](const HandHold& k) {
+                return k.on && k.under && !k.cradle && !k.digitsSet && k.part == old.part && std::fabs(k.at.x - old.at.x) < 0.01 &&
+                       std::fabs(k.at.y - old.at.y) < 0.01 && std::fabs(k.angle - old.angle) < 0.01 && k.twist == 0 && k.dz == 0 && k.elbow == 0;
+            };
+            for (auto& [slot, an] : d.anims)
+                for (auto& k : an.keys) if (same(k.support)) { k.support.cradle = true; k.support.under = false; }
+            s.cradle = true; s.under = false;
         }
     }
     for (auto& b : d.bodies) if (b.gen.on) b.gen.pts0 = b.pts;   // as fitted (or as reshaped): a later change is the player's

@@ -559,6 +559,8 @@ struct HandHold {
     double dz = 0;         // mm: on the gun, lifted off its side (away from the gun)
     bool under = false;    // a support hand along a fore-end: slid down the side so its knuckles are at the part's top
                            // edge (the fingers wrap over it, clear of the sights); off: centred on its point
+    bool cradle = false;   // (0.10.27) the part rests in the palm: the hand under it, palm up, the fingers across its bottom
+                           // and up the far side, the thumb along the near side (how a rifle's fore-end is held)
     bool free = false;     // off the gun (on = false) and placed somewhere: the wrist at `pos` (else it hangs at the side)
     double pos[3] = {0, -500, 0};   // free: the wrist, body frame mm (forward, up, right of the aiming eye)
 };

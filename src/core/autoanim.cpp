@@ -57,7 +57,7 @@ int clipsOf(const Shape& S, const Design& d, const HandHold& h, int side, int di
     HandFrame f = handFrame(d, h, side);
     if (!f.on) return 0;
     DigitPose dg[DIGIT_COUNT];
-    digitsOf(h, whichOf(side), dg);
+    digitsOf(h, whichOf(side), dg, &d);
     int n = 0;
     for (auto& b : handBones(dg)) {
         if (digit >= -1 && b.digit != digit) continue;
@@ -72,7 +72,8 @@ int clipsOf(const Shape& S, const Design& d, const HandHold& h, int side, int di
 // curl each finger (and the thumb) from straight until it touches the gun, no further
 void wrapFingers(const Shape& S, const Design& d, HandHold& h, int side) {
     if (!h.on) return;
-    if (!h.digitsSet) { digitsOf(h, whichOf(side), h.digits); h.digitsSet = true; }
+    if (h.cradle) { cradleDigits(d, h, side, h.digits); h.digitsSet = true; return; }   // (round the part's underside)
+    if (!h.digitsSet) { digitsOf(h, whichOf(side), h.digits, &d); h.digitsSet = true; }
     static const double FULL[3] = {80, 95, 65}, THUMB[3] = {30, 40, 35};
     for (int dg = 0; dg < DIGIT_COUNT; dg++) {
         DigitPose base = h.digits[dg];
@@ -93,7 +94,7 @@ void wrapFingers(const Shape& S, const Design& d, HandHold& h, int side) {
     }
 }
 void openFingers(const Design& d, HandHold& h, int side, double k = 0.25) {
-    if (!h.digitsSet) { digitsOf(h, whichOf(side), h.digits); h.digitsSet = true; }
+    if (!h.digitsSet) { digitsOf(h, whichOf(side), h.digits, &d); h.digitsSet = true; }
     for (int dg = 0; dg < DIGIT_COUNT; dg++) { for (int s = 0; s < 3; s++) h.digits[dg].bend[s] *= k; clampDigit(dg, h.digits[dg]); }
     (void)d;
 }
@@ -152,7 +153,8 @@ BodyFr bodyFr(const Design& d) {
 // a limb or part of the body as a capsule (in the gun's design mm), and what it is
 struct Cap { HV a, b; double r; int what; };   // what: 0/1 firing/support upper arm, 2/3 forearms, 4 head, 5 chest
 // the arm from the shoulder to the wrist: two bones, the elbow out and down (Pose's reach)
-void armOf(const BodyFr& F, int k, HV wrist, double elbowDeg, HV& S, HV& E) {
+void armOf(const BodyFr& F, int k, HV wrist, const HandHold& h, HV& S, HV& E) {
+    double elbowDeg = h.elbow;
     const AnimBody& B = animBody();
     const double* s = B.shoulder[k];
     S = F.at(s[0], s[1], s[2]);
@@ -164,7 +166,9 @@ void armOf(const BodyFr& F, int k, HV wrist, double elbowDeg, HV& S, HV& E) {
     HV dir = vmul(dd, 1 / dist);
     dist = std::min(dist, L1 + L2 - 1e-3);
     double a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist), hh = std::sqrt(std::max(0.0, L1 * L1 - a * a));
-    HV pole = vadd(vmul(F.u, -1), vadd(vmul(F.r, k == 0 ? 0.7 : -0.7), vmul(F.f, -0.3)));
+    double pw[3];
+    elbowPole(h, k == 0 ? 1 : -1, pw);   // (core hand.cpp: as Pose has it)
+    HV pole = vadd(vmul(F.f, pw[0]), vadd(vmul(F.u, pw[1]), vmul(F.r, pw[2])));
     HV p = vsub(pole, vmul(dir, vdot(pole, dir)));
     if (vlen(p) < 1e-6) p = {0, -1, 0};
     p = vnorm(p);
@@ -188,7 +192,7 @@ std::vector<Cap> bodyCaps(const Design& d, const AnimHands& H) {
     for (int k = 0; k < 2; k++) {
         const HandHold& h = k == 0 ? H.firing : H.support;
         HV w = wristOf(d, F, m, h, k), S, E;
-        armOf(F, k, w, h.elbow, S, E);
+        armOf(F, k, w, h, S, E);
         out.push_back({toGun(m, S), toGun(m, E), 44, k});
         out.push_back({toGun(m, E), toGun(m, w), 36, 2 + k});
     }
@@ -357,7 +361,7 @@ Clash bodyClashes(const Design& d, const Animation& a, const std::vector<Moment>
             HandFrame f = handFrame(d, h, k == 0 ? 1 : -1);
             if (!f.on) continue;
             DigitPose dg[DIGIT_COUNT];
-            digitsOf(h, whichOf(k == 0 ? 1 : -1), dg);
+            digitsOf(h, whichOf(k == 0 ? 1 : -1), dg, &d);
             for (auto& b : handBones(dg)) {
                 double r = std::min(b.radius, 10.0) * 0.7;
                 for (double t : {0.3, 0.65, 1.0}) test(k, m.grip[k], handToGun(f, {b.a.x + (b.b.x - b.a.x) * t, b.a.y + (b.b.y - b.a.y) * t, b.a.z + (b.b.z - b.a.z) * t}), r);
@@ -468,7 +472,7 @@ Animation dressed(const Shape& S, const Design& d, const Animation& plain, doubl
     if (overhand) {
         for (auto& k : a.keys) {
             HandHold& h = handOf(k, hand);
-            h.angle = 0; h.under = true;
+            h.angle = 0; h.under = true; h.cradle = false;
         }
     }
     // the way the hand lies on the part where it takes hold: of eight turns of the grip line (and lifted off the side a
@@ -477,20 +481,24 @@ Animation dressed(const Shape& S, const Design& d, const Animation& plain, doubl
     for (auto& k0 : a.keys) {
         if (!gripOf(k0, hand)) continue;
         HandHold h0 = handOf(k0, hand);
-        double bestA = h0.angle, bestDz = h0.dz; bool bestUnder = h0.under; int bestC = 1 << 30; double bestTurn = 1e9;
+        double bestA = h0.angle, bestDz = h0.dz; bool bestUnder = h0.under, bestCradle = h0.cradle; int bestC = 1 << 30; double bestTurn = 1e9;
         for (int lift = 0; lift < 3 && bestC > 0; lift++)
             for (int q = 0; q < 8; q++) {
                 for (int u = 0; u < 2; u++) {
                     HandHold h = h0;
-                    h.angle = std::fmod(h0.angle + q * 45, 360.0); h.dz = h0.dz + lift * 6; h.under = u ? !h0.under : h0.under;
+                    h.angle = std::fmod(h0.angle + q * 45, 360.0); h.dz = h0.dz + lift * 6;
+                    // the other way of lying on it: a cradled hand (under the part) tried on its side instead, which
+                    // costs more (it's the way it was posed that's wanted); else knuckles at the top edge or not
+                    if (h0.cradle) { if (u) { h.cradle = false; h.under = true; } }
+                    else h.under = u ? !h0.under : h0.under;
                     h.digitsSet = false;
                     wrapFingers(S, d, h, side);
                     int c = clipsOf(S, d, h, side);
-                    double turn = std::fabs(std::remainder(h.angle - h0.angle, 360.0)) + lift * 20 + u * 10;
-                    if (c < bestC || (c == bestC && turn < bestTurn)) { bestC = c; bestA = h.angle; bestDz = h.dz; bestUnder = h.under; bestTurn = turn; }
+                    double turn = std::fabs(std::remainder(h.angle - h0.angle, 360.0)) + lift * 20 + u * (h0.cradle ? 30 : 10);
+                    if (c < bestC || (c == bestC && turn < bestTurn)) { bestC = c; bestA = h.angle; bestDz = h.dz; bestUnder = h.under; bestCradle = h.cradle; bestTurn = turn; }
                 }
             }
-        for (auto& k : a.keys) { HandHold& h = handOf(k, hand); h.angle = bestA; h.under = bestUnder; h.dz += bestDz - h0.dz; }
+        for (auto& k : a.keys) { HandHold& h = handOf(k, hand); h.angle = bestA; h.under = bestUnder; h.cradle = bestCradle; h.dz += bestDz - h0.dz; }
         break;
     }
     // fingers round the part where it takes hold (the same all the way through the pull: they ride with it)
@@ -524,7 +532,7 @@ Animation dressed(const Shape& S, const Design& d, const Animation& plain, doubl
         for (AnimKey* k : {&up, &down}) {
             HandHold& h = handOf(*k, hand);
             h = hold; h.dz += 22;
-            if (!h.digitsSet) { digitsOf(hold, whichOf(side), h.digits); h.digitsSet = true; }
+            if (!h.digitsSet) { digitsOf(hold, whichOf(side), h.digits, &d); h.digitsSet = true; }
             gripOf(*k, hand) = false; k->turn = -1;
         }
         a.keys.insert(a.keys.begin(), up);
@@ -630,7 +638,7 @@ bool insertClipTrip(const Design& d, const BodyDef& mag, Animation& a, std::stri
     for (auto& b : d.bodies) for (auto& p : b.pts) if (std::fabs(p.x - top.x) < 25) gunTop = std::min(gunTop, p.y);
     HandHold base = hand == 0 ? d.pose.firing : d.pose.support;
     HandHold over = base;
-    over.on = true; over.free = false; over.part = mag.id; over.angle = 0; over.under = false; over.dz = 0; over.twist = 0; over.elbow = 0;
+    over.on = true; over.free = false; over.part = mag.id; over.angle = 0; over.under = false; over.cradle = false; over.dz = 0; over.twist = 0; over.elbow = 0;
     over.at = {top.x, gunTop - 30};
     openFingers(d, over, side, 0.3);
     double tb = a.keys[kb].t, t = tb;
@@ -746,7 +754,7 @@ Animation handReload(const Design& d, AutoAnimReport& R, bool empty) {
     for (auto& b : d.bodies) if (!b.magazine) for (auto& p : b.pts) if (std::fabs(p.x - spot.x) < 25) gunTop = std::min(gunTop, p.y);
     HandHold base = hand == 0 ? d.pose.firing : d.pose.support;
     HandHold over = base;
-    over.on = true; over.free = false; over.part = onPart; over.angle = 0; over.under = false; over.dz = 0; over.twist = 0; over.elbow = 0;
+    over.on = true; over.free = false; over.part = onPart; over.angle = 0; over.under = false; over.cradle = false; over.dz = 0; over.twist = 0; over.elbow = 0;
     over.at = {spot.x, std::min(spot.y, gunTop) - 18};
     openFingers(d, over, side, 0.35);
     HandHold above = over; above.at.y -= 30; above.dz = 15;
@@ -821,7 +829,7 @@ Animation reload(const Design& d, AutoAnimReport& R, bool empty) {
     auto key = [&](double t) { AnimKey k; k.t = t; k.firing = d.pose.firing; k.support = d.pose.support; return k; };
     HandHold base = hand == 0 ? d.pose.firing : d.pose.support;
     HandHold at = base;
-    at.on = true; at.free = false; at.part = mag.id; at.angle = 0; at.under = false; at.dz = 0; at.twist = 0; at.elbow = 0;
+    at.on = true; at.free = false; at.part = mag.id; at.angle = 0; at.under = false; at.cradle = false; at.dz = 0; at.twist = 0; at.elbow = 0;
     at.at = {(x0 + x1) / 2, y1 - 14};
     // the hand round the magazine's base
     HandHold onMag = at; wrapFingers(S, d, onMag, side);

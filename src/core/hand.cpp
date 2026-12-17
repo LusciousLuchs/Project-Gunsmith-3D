@@ -3,6 +3,8 @@
 #include "solver.hpp"
 #include <cmath>
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 
 namespace {
 constexpr double PI_ = 3.14159265358979323846, D2R_ = PI_ / 180;
@@ -52,8 +54,9 @@ void applyHandPreset(HandHold& h, const std::string& which, const std::string& p
     (void)which;
     h.digitsSet = true;
 }
-void digitsOf(const HandHold& h, const std::string& which, DigitPose out[DIGIT_COUNT]) {
+void digitsOf(const HandHold& h, const std::string& which, DigitPose out[DIGIT_COUNT], const Design* dz) {
     if (h.digitsSet) { for (int d = 0; d < DIGIT_COUNT; d++) out[d] = h.digits[d]; return; }
+    if (dz && h.on && h.cradle) { cradleDigits(*dz, h, which == "firing" ? 1 : -1, out); return; }
     HandHold t = h;
     applyHandPreset(t, which, which == "firing" ? "trigger" : "grip");
     for (int d = 0; d < DIGIT_COUNT; d++) out[d] = t.digits[d];
@@ -205,6 +208,12 @@ void gunSpan(const Design& d, V2 at, const std::string& part, double& zc, double
     }
     zc = (z0 + z1) / 2; half = (z1 - z0) / 2;
 }
+void elbowPole(const HandHold& h, int side, double out[3]) {
+    bool cradled = h.on && h.cradle;
+    out[0] = cradled ? -0.25 : -0.3;
+    out[1] = -1;
+    out[2] = side * (cradled ? 0.25 : 0.7);
+}
 HandFrame handFrame(const Design& d, const HandHold& h, int side) {
     HandFrame f;
     if (!h.on) return f;
@@ -212,12 +221,48 @@ HandFrame handFrame(const Design& d, const HandHold& h, int side) {
     gunSpan(d, h.at, h.part, zc, half);
     double an = h.angle * 3.14159265358979 / 180;
     V2 g{std::cos(an), std::sin(an)}, n = wristOff(h.angle);
-    // the index finger's end of the grip line: the higher one (or the one toward the muzzle)
-    V2 toPinky = (-(-g.y) + 0.3 * (-g.x)) >= (-g.y + 0.3 * g.x) ? g : V2{-g.x, -g.y};
+    // the index finger's end of the grip line: the one that makes the firing hand a right hand and the support hand a
+    // left hand, whichever way the line runs (0.10.27: it was "the higher end, or the one toward the muzzle", which on
+    // a fore-end built the support hand as a mirror image, a right hand with its thumb toward the muzzle)
+    V2 toPinky{n.y, -n.x};
     f.on = true;
     f.o = {h.at.x + n.x * 12, h.at.y + n.y * 12, zc + side * (half + 12 + h.dz)};   // (dz: lifted off the gun's side)
     f.X = {-n.x, -n.y, 0}; f.Y = {0, 0, (double)-side}; f.Z = {toPinky.x, toPinky.y, 0};
-    if (h.under) {   // snug: the hand slid down the part's side until its knuckles are at the top edge, so the fingers
+    if (h.cradle) {   // (0.10.27, the owner's: "this is NOT how you hold a rifle") the part rests in the palm: the hand
+                      // under it, palm up, the fingers across its bottom and up the far side, the thumb along the near side
+        auto solid = [&](double x, double y) {
+            for (auto& b : d.bodies) if (!b.magazine && sim::inPoly(x, y, b.pts)) return true;
+            return false;
+        };
+        // the part's underside below the hand's point (n points down, away from the part's top)
+        double sx = h.at.x, sy = h.at.y;
+        if (!solid(sx, sy))   // (the point below the part: find it above)
+            for (int k = 0; k < 160 && !solid(sx, sy); k++) { sx -= n.x; sy -= n.y; }
+        if (solid(sx, sy))
+            for (int k = 0; k < 400 && solid(sx + n.x * 0.5, sy + n.y * 0.5); k++) { sx += n.x * 0.5; sy += n.y * 0.5; }
+        else { sx = h.at.x; sy = h.at.y; }
+        double cz, ch;
+        gunSpan(d, {sx - n.x, sy - n.y}, h.part, cz, ch);   // how wide it is just above its underside
+        // The part rests on the palm (as a fore-end does: across the palm toward the fingers, the fingers going on under
+        // it and up the far side, the thumb along the near side); the fingers point a little ahead. (`tip` would turn the
+        // palm up toward the far side; measured, any tip left the knuckles hanging below the part.)
+        const double D = 3.14159265358979 / 180, tip = 0 * D, lean = 12 * D;
+        double far = -side;   // the far side, across the gun (z)
+        // in the part's cross-section: across (z, toward the far side) and up (-n, in the side view)
+        auto sect = [&](double ac, double upv) { return HV{-n.x * upv, -n.y * upv, far * ac}; };
+        HV Y = sect(std::sin(tip), std::cos(tip));                    // out of the palm: up and in
+        HV X0 = sect(std::cos(tip), -std::sin(tip));                  // the fingers, flat: across and a little down
+        HV X{X0.x * std::cos(lean) + g.x * std::sin(lean), X0.y * std::cos(lean) + g.y * std::sin(lean), X0.z * std::cos(lean)};
+        HV Z{X.y * Y.z - X.z * Y.y, X.z * Y.x - X.x * Y.z, X.x * Y.y - X.y * Y.x};
+        Z = {Z.x * side, Z.y * side, Z.z * side};   // (the same left or right hand as on any other grip)
+        // the near lower edge rests on the palm's skin (12 mm out), so far along it that the knuckles come a finger's
+        // half-width past the far lower edge (so the fingers rise against that side): a slim part lies on the top of
+        // the palm by the fingers, a wide one across the whole palm
+        HV edge{sx, sy, cz - far * ch};
+        double along = std::clamp(40 - (2 * ch + 8) / (std::cos(tip) * std::cos(lean)), -25.0, 25.0), skin = 12 + h.dz;
+        f.o = {edge.x - X.x * along - Y.x * skin, edge.y - X.y * along - Y.y * skin, edge.z - X.z * along - Y.z * skin};
+        f.X = X; f.Y = Y; f.Z = Z;
+    } else if (h.under) {   // snug: the hand slid down the part's side until its knuckles are at the top edge, so the fingers
                      // wrap over the top instead of standing up past it (into the line of sight, over a slim fore-end)
         double yt = h.at.y;   // the part's top above the hand (design y runs down)
         for (int k = 0; k < 200; k++) {
@@ -236,6 +281,139 @@ HandFrame handFrame(const Design& d, const HandHold& h, int side) {
         f.Y = {-X.x * s + Y.x * c, -X.y * s + Y.y * c, -X.z * s + Y.z * c};
     }
     return f;
+}
+
+// ---------------------------------------------------------------- a hand cradling a part: its fingers
+void cradleDigits(const Design& d, const HandHold& h, int side, DigitPose out[DIGIT_COUNT]) {
+    // the key: the hold and every part's shape near it (the hand meets whatever is there, not only its own part)
+    uint64_t key = 1469598103934665603ull;
+    auto mix = [&](double v) { int64_t q = (int64_t)std::llround(v * 64); key = (key ^ (uint64_t)q) * 1099511628211ull; };
+    mix(h.at.x); mix(h.at.y); mix(h.angle); mix(h.twist); mix(h.dz); mix(side);
+    for (char c : h.part) mix(c);
+    for (auto& b : d.bodies) {
+        if (b.magazine) continue;
+        if (std::fabs(b.pts.empty() ? 0 : b.pts[0].x - h.at.x) > 400) { mix(b.pts.size()); continue; }
+        mix(b.z); mix(b.thick); mix(b.pts.size());
+        for (auto& p : b.pts) { mix(p.x); mix(p.y); }
+    }
+    struct Entry { uint64_t key; DigitPose dg[DIGIT_COUNT]; };
+    thread_local std::vector<Entry> cache;
+    for (auto& e : cache) if (e.key == key) { for (int k = 0; k < DIGIT_COUNT; k++) out[k] = e.dg[k]; return; }
+
+    HandFrame f = handFrame(d, h, side);
+    HandHold t = h;
+    applyHandPreset(t, side > 0 ? "firing" : "support", "grip");
+    for (int k = 0; k < DIGIT_COUNT; k++) out[k] = t.digits[k];
+    if (f.on) {
+        // the held part's top (above the palm, in the side view) and its middle across: a finger may come over the top
+        // edge but not on past the middle (it doesn't hook right over, onto the far side's top or a barrel there)
+        V2 n = wristOff(h.angle);   // (down, away from the part's top)
+        HV pc = handToGun(f, {0, 0, 0});
+        auto solid = [&](double px, double py) {
+            for (auto& b : d.bodies) if (!b.magazine && sim::inPoly(px, py, b.pts)) return true;
+            return false;
+        };
+        double x = pc.x, y = pc.y;
+        int k = 0;
+        for (; k < 120 && !solid(x, y); k++) { x -= n.x; y -= n.y; }
+        double bottom = (pc.x - x) * n.x + (pc.y - y) * n.y;   // (heights: up from the palm's middle)
+        for (; k < 400 && solid(x, y); k++) { x -= n.x; y -= n.y; }
+        double top = (pc.x - x) * n.x + (pc.y - y) * n.y, zc = 0, half = 0;
+        gunSpan(d, {pc.x - n.x * (bottom + top) / 2, pc.y - n.y * (bottom + top) / 2}, h.part, zc, half);
+        auto overTop = [&](HV p) {   // over the top and past the middle, toward the hand's own side
+            HV g = handToGun(f, p);
+            double hgt = (pc.x - g.x) * n.x + (pc.y - g.y) * n.y;
+            return hgt > top && (g.z - zc) * -side < 0;
+        };
+        // is a ball of radius r at this hand-space point into a part (its outline, through its thickness)?
+        auto into = [&](HV p, double r) {
+            HV g = handToGun(f, p);
+            for (auto& b : d.bodies) {
+                if (b.magazine || b.pts.size() < 3) continue;
+                double outZ = std::max(0.0, std::fabs(g.z - b.z) - b.thick / 2);   // (how far off its near or far face)
+                if (outZ >= r) continue;
+                double out = 0;   // how far outside its outline, in the side view
+                if (!sim::inPoly(g.x, g.y, b.pts)) {
+                    out = 1e9;
+                    for (size_t i = 0, m = b.pts.size(); i < m; i++) {
+                        V2 a = b.pts[i], c = b.pts[(i + 1) % m];
+                        double ex = c.x - a.x, ey = c.y - a.y, l2 = ex * ex + ey * ey;
+                        double u = l2 > 1e-12 ? std::clamp(((g.x - a.x) * ex + (g.y - a.y) * ey) / l2, 0.0, 1.0) : 0;
+                        out = std::min(out, std::hypot(g.x - a.x - ex * u, g.y - a.y - ey * u));
+                    }
+                }
+                if (out * out + outZ * outZ < r * r) return true;
+            }
+            return false;
+        };
+        // each digit closes as a hand does round a thing: the joint nearest the palm bends until its bone meets the part,
+        // then the next joint, then the last
+        static const double MAXF[3] = {90, 105, 75}, MAXT[3] = {5, 12, 12};
+        auto hits = [&](int dg, int seg) {   // (this joint's bone meeting a part: the ones past it are bent after)
+            for (auto& b : handBones(out)) {
+                if (b.digit != dg) continue;
+                // the middle joint stops once the fingertip (the last bone still straight) would come over the top
+                // past the middle: the last joint then bends it down onto whatever is there
+                if (seg == 1 && b.seg == 2 && overTop(b.b)) return true;
+                if (b.seg != seg) continue;
+                double r = std::min(b.radius, 10.0) * 0.75;
+                for (double s : {0.34, 0.67, 1.0}) {
+                    HV q{b.a.x + (b.b.x - b.a.x) * s, b.a.y + (b.b.y - b.a.y) * s, b.a.z + (b.b.z - b.a.z) * s};
+                    if (into(q, r)) return true;
+                }
+            }
+            return false;
+        };
+        // the thumb lies ahead along the near side, halfway up it: its swing out from the palm and round it picked so its
+        // last two bones come nearest that line without going into anything
+        {
+            DigitPose& p = out[DIGIT_THUMB];
+            for (int s = 0; s < 3; s++) p.bend[s] = 0;
+            double midH = (bottom + top) / 2;
+            double best = 1e18, bs = 45, bo = 0;
+            for (double sp = 5; sp <= 70; sp += 5)
+                for (double op = -20; op <= 45; op += 5) {
+                    p.spread = sp; p.oppose = op;
+                    double cost = 0;
+                    bool bad = false;
+                    for (auto& b : handBones(out)) {
+                        if (b.digit != DIGIT_THUMB || b.seg == 0) continue;
+                        double r = std::min(b.radius, 10.0) * 0.75;
+                        for (double s : {0.5, 1.0}) {
+                            HV q{b.a.x + (b.b.x - b.a.x) * s, b.a.y + (b.b.y - b.a.y) * s, b.a.z + (b.b.z - b.a.z) * s};
+                            if (into(q, r)) bad = true;
+                            HV g = handToGun(f, q);
+                            double hgt = (pc.x - g.x) * n.x + (pc.y - g.y) * n.y;
+                            double dz = (g.z - zc) * side - (half + b.radius * 0.8 + 1);   // (out from the near side's skin)
+                            double high = std::max(0.0, hgt - (top - 4));   // (not up over the top edge)
+                            cost += dz * dz + 0.5 * (hgt - midH) * (hgt - midH) + 4 * high * high;
+                        }
+                    }
+                    if (bad) cost += 1e6;
+                    if (cost < best) { best = cost; bs = sp; bo = op; }
+                }
+            p.spread = bs; p.oppose = bo;
+        }
+        for (int dg = 0; dg < DIGIT_COUNT; dg++) {
+            const double* M = dg == DIGIT_THUMB ? MAXT : MAXF;
+            DigitPose& p = out[dg];
+            for (int s = 0; s < 3; s++) p.bend[s] = 0;
+            for (int s = 0; s < 3; s++) {
+                double lo[5], hi[5];
+                digitLimits(dg, lo, hi);
+                double a = 0;
+                for (; a <= std::min(M[s], hi[s + 1]) + 1e-9; a += 3) {
+                    p.bend[s] = a;
+                    if (hits(dg, s)) break;
+                }
+                p.bend[s] = std::max(0.0, a - 3);
+            }
+        }
+    }
+    if (cache.size() >= 24) cache.erase(cache.begin());
+    Entry e; e.key = key;
+    for (int k = 0; k < DIGIT_COUNT; k++) e.dg[k] = out[k];
+    cache.push_back(e);
 }
 
 // ---------------------------------------------------------------- the skin

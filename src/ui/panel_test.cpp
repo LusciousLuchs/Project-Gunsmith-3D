@@ -184,7 +184,8 @@ static void handControls(const char* title, HandHold& h, const char* which, cons
             const auto& br = A.design.breech;
             V2 c = br.on && br.hasFace ? V2{br.face.x + (std::string(which) == "support" ? 120 : std::string(which) == "butt" ? -250 : -40), br.face.y + 25} : V2{0, 0};
             h.at = c; h.angle = defaultHandAngle(which);
-            h.under = std::string(which) == "support";   // (a fore-end: knuckles at its top edge)
+            h.cradle = std::string(which) == "support";   // (a fore-end: resting in the palm, the hand under it)
+            h.under = false;
             for (int i = (int)A.design.bodies.size() - 1; i >= 0; i--) if (sim::inPoly(c.x, c.y, A.design.bodies[i].pts)) { h.part = A.design.bodies[i].id; break; }
             if (h.part.empty() && !A.design.bodies.empty()) h.part = A.design.bodies[0].id;
         }
@@ -192,7 +193,8 @@ static void handControls(const char* title, HandHold& h, const char* which, cons
     }
     if (tip && tipHover()) ImGui::SetTooltip("%s", tip);
     if (std::string(which) == "support" && h.on) {
-        if (pCheck("Knuckles at the top edge", h.under, "The hand slid down the fore-end's side until its knuckles are level with the top,\nso the fingers wrap over it instead of standing up past it into your sight picture.")) commit();
+        if (pCheck("Rests in the palm", h.cradle, "The part lies in the palm with the hand under it: the fingers up its far side, the thumb along\nthe near side, the elbow down under the gun. How a rifle's fore-end is held.")) { h.digitsSet = false; commit(); }
+        if (!h.cradle && pCheck("Knuckles at the top edge", h.under, "The hand slid down the fore-end's side until its knuckles are level with the top,\nso the fingers wrap over it instead of standing up past it into your sight picture.")) commit();
     }
     if (std::string(which) != "butt" && ImGui::TreeNode(h.on ? "Arm and wrist" : "Where the hand is")) {
         if (armFreedom(h, which)) commit();
@@ -202,9 +204,22 @@ static void handControls(const char* title, HandHold& h, const char* which, cons
         if (std::string(which) != "butt") {
             bool firing = std::string(which) == "firing";
             double a0 = defaultHandAngle(which, ""), a1 = defaultHandAngle(which, firing ? "wrist" : "vertical");
-            int st = std::fabs(h.angle - a0) < 0.5 ? 0 : std::fabs(h.angle - a1) < 0.5 ? 1 : 2;
             prop("Style");
-            if (ImGui::Combo("##style", &st, firing ? "Pistol grip\0Rifle wrist\0Custom\0" : "Fore-end\0Vertical grip\0Custom\0") && st < 2) { h.angle = st == 0 ? a0 : a1; commit(); }
+            if (firing) {
+                int st = std::fabs(h.angle - a0) < 0.5 ? 0 : std::fabs(h.angle - a1) < 0.5 ? 1 : 2;
+                if (ImGui::Combo("##style", &st, "Pistol grip\0Rifle wrist\0Custom\0") && st < 2) { h.angle = st == 0 ? a0 : a1; commit(); }
+            } else {   // (0.10.27) under the fore-end, palm up; or on its side (the older way); or a vertical grip
+                bool flat = std::fabs(h.angle - a0) < 0.5;
+                int st = flat && h.cradle ? 0 : flat ? 1 : std::fabs(h.angle - a1) < 0.5 && !h.cradle ? 2 : 3;
+                if (ImGui::Combo("##style", &st, "Under the fore-end\0On the fore-end's side\0Vertical grip\0Custom\0") && st < 3) {
+                    h.angle = st == 2 ? a1 : a0;
+                    h.cradle = st == 0;
+                    h.under = st == 1;
+                    h.digitsSet = false;   // (the fingers wrap round it again)
+                    commit();
+                }
+                if (tipHover()) ImGui::SetTooltip("Under the fore-end: it rests in the palm, fingers up the far side, thumb along the near side.\nOn the fore-end's side: the palm against its side, the fingers over the top.");
+            }
         }
         pNum("Angle", h.angle, 1, "%.0f\xc2\xb0", "The line the fingers wrap round (the butt pad's line, for the butt). 0 points at the muzzle, 90 straight down.\nOr drag the dot at the end of its green line.");
         int bi = A.design.bodyIndex(h.part);
@@ -215,7 +230,7 @@ static void handControls(const char* title, HandHold& h, const char* which, cons
             int hand = std::string(which) == "firing" ? 0 : 1;
             A.poseHand = hand;  // (its fingertips show in the view)
             if (ImGui::Button("Zoom to this hand", {-1, 0})) poseFocusHand(hand);
-            if (!h.digitsSet) { digitsOf(h, which, h.digits); h.digitsSet = true; }
+            if (!h.digitsSet) { digitsOf(h, which, h.digits, &A.design); h.digitsSet = true; }
             prop("Preset", "A starting point for the whole hand. Then drag any fingertip in the view where you want it (the joints follow, within what a real hand can do; Shift-drag just curls it), or pick a digit here and set its joints.");
             if (ImGui::BeginCombo("##preset", "Choose...")) {
                 const char* n = handPresets();
@@ -971,7 +986,7 @@ void poseStrip() {
         const char* which = k == 0 ? "firing" : "support";
         const HandHold& view = k == 0 ? P.firing : P.support;
         DigitPose dv[DIGIT_COUNT];
-        if (view.digitsSet) for (int d = 0; d < DIGIT_COUNT; d++) dv[d] = view.digits[d]; else digitsOf(view, which, dv);
+        if (view.digitsSet) for (int d = 0; d < DIGIT_COUNT; d++) dv[d] = view.digits[d]; else digitsOf(view, which, dv, &A.design);
         ImGui::SetNextItemWidth(150 * S());
         if (ImGui::BeginCombo("##fpreset", "Whole hand...")) {
             const char* n = handPresets();
@@ -985,7 +1000,7 @@ void poseStrip() {
             ImGui::SetNextItemWidth(140 * S());
             if (ImGui::SliderFloat("##gripall", &grip, 0, 240, "Grip %.0f")) {
                 HandHold& h = *editHand(k);
-                if (!h.digitsSet) { digitsOf(h, which, h.digits); h.digitsSet = true; }
+                if (!h.digitsSet) { digitsOf(h, which, h.digits, &A.design); h.digitsSet = true; }
                 for (int d = 0; d < DIGIT_COUNT; d++) if (d != DIGIT_THUMB) {
                     DigitPose& p = h.digits[d];
                     double t = p.bend[0] + p.bend[1] + p.bend[2], add = grip - t;
@@ -1015,7 +1030,7 @@ void poseStrip() {
                 done |= ImGui::IsItemDeactivatedAfterEdit();
                 if (ch || ch2) {
                     HandHold& h = *editHand(k);
-                    if (!h.digitsSet) { digitsOf(h, which, h.digits); h.digitsSet = true; }
+                    if (!h.digitsSet) { digitsOf(h, which, h.digits, &A.design); h.digitsSet = true; }
                     DigitPose& p = h.digits[d];
                     if (ch) {
                         double t = p.bend[0] + p.bend[1] + p.bend[2], add = curl - t;
@@ -1046,7 +1061,7 @@ void poseStrip() {
                 done |= ImGui::IsItemDeactivatedAfterEdit();
                 if (ch) {
                     HandHold& h = *editHand(k);
-                    if (!h.digitsSet) { digitsOf(h, which, h.digits); h.digitsSet = true; }
+                    if (!h.digitsSet) { digitsOf(h, which, h.digits, &A.design); h.digitsSet = true; }
                     DigitPose& p = h.digits[d];
                     if (j < 3) p.bend[j] = v; else p.oppose = v;
                     clampDigit(d, p);
