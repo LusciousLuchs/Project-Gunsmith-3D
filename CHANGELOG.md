@@ -8,6 +8,12 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.26-alpha
+
+### Make it for me, the same every time
+
+- **Make it for me** in the animation editor could give a different animation each time for the same gun, and now and then one that didn't work, such as a stripper-clip reload that left the chamber empty. Fixed: the same gun now always gets the same animation.
+
 ## 0.10.25-alpha
 
 ### Animation keys stay put
