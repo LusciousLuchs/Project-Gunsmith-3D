@@ -2298,6 +2298,15 @@ static void poseAndGunMoves() {
     CHECK(std::fabs(h1.gun[1] - 80) < 1e-6 && hh.gun[1] > 5 && hh.gun[1] < 80, "it passes through the key, on its way between");
     Animation ins = defaultInspect(d);
     CHECK(!ins.keys.empty() && gunMoved(ins.keys[0].gun), "a gun with no inspect animation is still looked over");
+    // editing: past the last key the hands, their grip and the gun stay where it left them (played, they go back)
+    AnimKey k3 = k2; k3.t = 6.0; k3.firing.at.x += 30; k3.gripF = true; k3.turn = 45;
+    Animation e = a; e.keys.push_back(k3);
+    AnimHands pe = animAt(d, e, 6.3), ee = animEditAt(d, e, 6.3), ee2 = animEditAt(d, e, 9.0), em = animEditAt(d, e, 5.5), pm = animAt(d, e, 5.5);
+    CHECK(std::fabs(ee.firing.at.x - k3.firing.at.x) < 1e-6 && std::fabs(ee2.firing.at.x - k3.firing.at.x) < 1e-6 && std::fabs(ee2.gun[1] - 60) < 1e-6 &&
+          ee2.gripF && std::fabs(ee2.turn - 45) < 1e-6, "editing past the last key, the hands, their grip and the gun stay where it left them");
+    CHECK(std::fabs(pe.firing.at.x - k3.firing.at.x) > 1 && !pe.gripF, "played, the hands go back to the hold after the last key");
+    CHECK(std::fabs(em.firing.at.x - pm.firing.at.x) < 1e-9 && std::fabs(em.gun[1] - pm.gun[1]) < 1e-9, "between keys, editing shows what plays");
+    std::printf("  animation editing: past the last key x %.1f (key %.1f), played %.1f\n", ee.firing.at.x, k3.firing.at.x, pe.firing.at.x);
 }
 // a free piston beside a rifle bore, pushed by a gas port: what it gets from one shot
 static double gasShot(const char* cart, double barrel, double at, double port, double pdia, double stroke, double mass) {
@@ -5528,6 +5537,7 @@ int main() {
         else if (o == "garage") garageStreet();
         else if (o == "autoanim") autoAnimTest();
         else if (o == "animversions") animVersionsTest();
+        else if (o == "animedit") poseAndGunMoves();
         else if (o == "hand") handSkinTest();
         else if (o == "muzzle") muzzleLoaders();
         else if (o == "barrels") barrelRework();

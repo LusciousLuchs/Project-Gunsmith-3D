@@ -621,6 +621,7 @@ double animLength(const Animation& a);
 int clipAt(const struct Design& d, const Animation& a, double t);
 int clipSizeOf(const struct Design& d);   // rounds a stripper clip holds for this gun (its magazine's setting, else 5)
 AnimHands animAt(const struct Design& d, const Animation& a, double t);
+AnimHands animEditAt(const struct Design& d, const Animation& a, double t);   // editing: past the last key the hands stay put
 Animation defaultInspect(const struct Design& d);   // a plain look over the gun (it's brought up and turned), for a gun with no "inspect"
 // A gun made for NPCs to carry (like the simple guns enemies carry in some games): never reloaded, never runs out, not
 // animated or simulated part by part; it just fires this fast, this wide, with its cartridge's bullet. Players can't

@@ -8,6 +8,14 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.25-alpha
+
+### Animation keys stay put
+
+- While you make an animation, the hands no longer slide back to the aiming hold after your last key. They stay where that key left them, so the next key starts from there. When the animation plays, they still go back to the hold at the end.
+- **Key >** after the last key moves the timeline 0.3 s on, ready for the next key.
+- A new key also keeps how far a gripped bolt is turned.
+
 ## 0.10.24-alpha
 
 ### Aprons hang flat

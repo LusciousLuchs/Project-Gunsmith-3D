@@ -390,8 +390,8 @@ static void animSection() {
     Animation& an = D.anims[A.animSlot];
     static std::map<std::string, double> spans;   // how long each timeline is shown (it grows with its keys)
     double len = animLength(an), span = std::max({2.0, len + 0.5, spans[A.animSlot]});
-    if (an.keys.empty()) muted("Not animated yet: on the bench the plain action happens. Move the time slider, then drag a hand: a key is made there. The hands start and end in the aiming hold.");
-    else muted(TextFormat("%d %s, %.2f s long. Move the slider and drag a hand to add a key; drag one at a key to change it.", (int)an.keys.size(), an.keys.size() == 1 ? "key" : "keys", len));
+    if (an.keys.empty()) muted("Not animated yet: on the bench the plain action happens. Move the time slider, then drag a hand: a key is made there. The hands start in the aiming hold.");
+    else muted(TextFormat("%d %s, %.2f s long. Move the slider and drag a hand to add a key; drag one at a key to change it. After the last key the hands stay put while you edit, so the next key starts from there; played, they go back to the hold.", (int)an.keys.size(), an.keys.size() == 1 ? "key" : "keys", len));
     // the timeline, with the keys marked on it
     float t = (float)A.animT;
     ImGui::SetNextItemWidth(-1);
@@ -420,7 +420,14 @@ static void animSection() {
     if (ImGui::Button(A.animPreview ? "Stop" : "Preview", {w3, 0})) { A.animPreview = !A.animPreview; if (A.animPreview && A.animT >= len - 1e-3) A.animT = 0; }
     if (tipHover()) ImGui::SetTooltip("Plays the hands only, the gun standing still.");
     ImGui::SameLine();
-    if (ImGui::Button("Key >", {w3, 0})) { for (auto& k : an.keys) if (k.t > A.animT + 0.031) { A.animT = k.t; break; } A.animPreview = false; }
+    if (ImGui::Button("Key >", {w3, 0})) {
+        bool found = false;
+        for (auto& k : an.keys) if (k.t > A.animT + 0.031) { A.animT = k.t; found = true; break; }
+        // past the last key: a moment a little later, the hands still where they were; drag one to make the next key
+        if (!found && !an.keys.empty()) A.animT = std::max(A.animT, an.keys.back().t) + 0.3;
+        A.animPreview = false;
+    }
+    if (tipHover()) ImGui::SetTooltip("The next key. After the last one: 0.3 s on, ready for the next key\n(the hands stay where the last key left them; drag one to make it).");
     ImGui::BeginDisabled(an.keys.empty() || playing);
     bool playIt = ImGui::Button("Play on the gun", {-1, 0});
     tutAnchor("anim:play");

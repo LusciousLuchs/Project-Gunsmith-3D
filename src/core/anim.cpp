@@ -145,6 +145,14 @@ HandHold handAt(const HandHold& base, const std::vector<AnimKey>& keys, bool fir
 }
 }  // namespace
 
+// While an animation is being edited: as it plays (animAt), except that past the last key the hands, their grips and
+// the gun stay where that key left them, so the next key starts from there. (Played, they go back to the hold.)
+AnimHands animEditAt(const Design& d, const Animation& a, double t) {
+    if (a.keys.empty() || t <= a.keys.back().t) return animAt(d, a, t);
+    AnimHands o = animAt(d, a, a.keys.back().t);
+    o.uF = o.uS = -1;
+    return o;
+}
 Animation defaultInspect(const Design& d) {
     // brought in and up, turned to show its right side, then rolled over to show the left, then back to the hold
     static const double K[][7] = {{0.45, -70, 70, -70, 8, -30, 0}, {1.3, -90, 80, -70, 6, -45, -15},

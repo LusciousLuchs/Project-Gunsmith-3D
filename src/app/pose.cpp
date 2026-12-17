@@ -35,7 +35,7 @@ ViewHands viewHands() {
     if (A.S && sim::animPlaying(*A.S)) { h = sim::animHandsNow(*A.S); anim = true; }
     else if (A.posing && A.animEdit) {
         auto it = A.design.anims.find(A.animSlot);
-        if (it != A.design.anims.end()) { h = animAt(A.design, it->second, A.animT); anim = true; }
+        if (it != A.design.anims.end()) { h = A.animPreview ? animAt(A.design, it->second, A.animT) : animEditAt(A.design, it->second, A.animT); anim = true; }
     }
     if (anim) {
         V.P.firing = h.firing; V.P.support = h.support;
@@ -53,7 +53,7 @@ bool viewGun(double g[6]) {
     else if (A.posing && A.animEdit) {
         auto it = A.design.anims.find(A.animSlot);
         if (it == A.design.anims.end()) return false;
-        h = animAt(A.design, it->second, A.animT);
+        h = A.animPreview ? animAt(A.design, it->second, A.animT) : animEditAt(A.design, it->second, A.animT);
     } else return false;
     for (int q = 0; q < 6; q++) g[q] = h.gun[q];
     return gunMoved(g);
@@ -83,8 +83,8 @@ HandHold* editHand(int which) {
     Animation& a = A.design.anims[A.animSlot];
     int k = animKeyAt(a, A.animT);
     if (k < 0) {
-        AnimHands h = animAt(A.design, a, A.animT);
-        AnimKey nk; nk.t = A.animT; nk.firing = h.firing; nk.support = h.support; nk.gripF = h.gripF; nk.gripS = h.gripS;
+        AnimHands h = animEditAt(A.design, a, A.animT);   // (past the last key: where that key left them)
+        AnimKey nk; nk.t = A.animT; nk.firing = h.firing; nk.support = h.support; nk.gripF = h.gripF; nk.gripS = h.gripS; nk.turn = h.turn;
         for (int q = 0; q < 6; q++) nk.gun[q] = h.gun[q];
         auto pos = std::upper_bound(a.keys.begin(), a.keys.end(), nk, [](const AnimKey& x, const AnimKey& y) { return x.t < y.t; });
         k = (int)(pos - a.keys.begin());
@@ -503,7 +503,11 @@ static int clipShown() {
     if (A.S && sim::animPlaying(*A.S)) return sim::clipInHand(*A.S);
     if (A.posing && A.animEdit) {
         auto it = A.design.anims.find(A.animSlot);
-        if (it != A.design.anims.end()) return clipAt(A.design, it->second, A.animT);
+        if (it != A.design.anims.end()) {
+            const Animation& an = it->second;   // (editing past the last key: as it was there)
+            double t = !A.animPreview && !an.keys.empty() ? std::min(A.animT, an.keys.back().t + 0.35) : A.animT;
+            return clipAt(A.design, an, t);
+        }
     }
     return -1;
 }
