@@ -28,6 +28,8 @@
 #include "mounts.hpp"
 #include "fitting.hpp"
 #include "hand.hpp"
+#include "stance.hpp"
+#include <chrono>
 #include "kits.hpp"
 #include "actionlessons.hpp"
 #include "muzzle.hpp"
@@ -1843,7 +1845,7 @@ static void grips() {
     designFromJson(designToJson(r), back);
     CHECK(back.pose.hold[HOLD_HIGH].set && std::fabs(back.pose.hold[HOLD_HIGH].yaw - 20) < 1e-9 && !back.pose.hold[HOLD_AIM].set, "a posed hold saves; the others stay worked out from the gun");
     BodyHold aim = holdOf(r, HOLD_AIM), low = holdOf(r, HOLD_LOW);
-    CHECK(std::fabs(aim.eye.x - (r.pose.butt.at.x + 90)) < 1e-6 && low.tilt > 20, "unposed: the eye sits over the stock when aiming, and the muzzle drops when lowered");
+    CHECK(std::fabs(aim.eye.x - (r.pose.butt.at.x + 150)) < 1e-6 && low.tilt > 20, "unposed: the eye sits over the stock when aiming, and the muzzle drops when lowered");
     {
         BodyHold high = holdOf(p, HOLD_HIGH);
         double t = -high.tilt * 3.14159265358979 / 180, fx = p.pose.firing.at.x - high.eye.x, fy = p.pose.firing.at.y - high.eye.y;
@@ -5574,6 +5576,88 @@ static void ordnanceTests() {
     }
     CHECK(designToJson(o2).find("venturi") == std::string::npos && o2.breech.cart.fill.empty(), "older designs gain nothing");
 }
+
+// (0.10.28) a shooter takes up the gun: with a stock, the cheek comes down onto it and the butt sits in the shoulder
+// (standing bolt upright the stock floats in front of the jaw); a hand out of easy reach brings its shoulder forward;
+// a pistol stands easy; at the ready the head stays up
+static void stanceTest() {
+    std::printf("\n== taking up the gun (the stance)\n");
+    auto fmt1 = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return std::string(b); };
+    auto toBody = [](double qx, double qy, double qz, const BodyHold& h, double o[3]) {   // gun mm -> body frame from the eye
+        const double dx = qx - h.eye.x, dy = -(qy - h.eye.y), dz = qz - h.eyeZ, y = h.yaw * M_PI / 180;
+        o[0] = dx * std::cos(y) + dz * std::sin(y); o[1] = dy; o[2] = -dx * std::sin(y) + dz * std::cos(y);
+    };
+    auto aimFor = [&](const Design& d, bool cheek) {
+        const BodyHold h = holdOf(d, HOLD_AIM);
+        const Pose& P = d.pose;
+        StanceAim a;
+        a.butt = P.butt.on; a.yaw = h.yaw; a.cheek = cheek;
+        if (a.butt) {
+            const double an = P.butt.angle * M_PI / 180, dx = std::cos(an), dy = std::sin(an);
+            toBody(P.butt.at.x - dx * 30, P.butt.at.y - dy * 30, 0, h, a.buttA);
+            toBody(P.butt.at.x + dx * 30, P.butt.at.y + dy * 30, 0, h, a.buttB);
+        }
+        for (int k = 0; k < 2; k++) {
+            const HandHold& hh = k == 0 ? P.firing : P.support;
+            if (!hh.on || hh.free) continue;
+            HandFrame f = handFrame(d, hh, k == 0 ? 1 : -1);
+            HV w = handWrist();
+            toBody(f.o.x + f.X.x * w.x + f.Y.x * w.y + f.Z.x * w.z, f.o.y + f.X.y * w.x + f.Y.y * w.y + f.Z.y * w.z,
+                   f.o.z + f.X.z * w.x + f.Y.z * w.y + f.Z.z * w.z, h, a.wrist[k]);
+            a.hand[k] = true;
+        }
+        return a;
+    };
+    for (const char* body : {"female", "male"}) {
+        CharLook L; L.on = true; L.body = body;
+        const NpcDef n = characterFromLook(L);
+        for (const char* g : {"boltaction", "pumpshotgun"}) {
+            const Design d = loadPreset(g);
+            const StanceAim a = aimFor(d, true);
+            Stance up; up.turn = -a.yaw;   // standing bolt upright, the eye where it is
+            double p[3], q[3] = {0, 0, 0};
+            stancePocketFromEye(n, up, p);
+            {   // the nearest point on the plate
+                double dd[3] = {a.buttB[0] - a.buttA[0], a.buttB[1] - a.buttA[1], a.buttB[2] - a.buttA[2]};
+                double L2 = dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2];
+                double t = std::clamp(((p[0] - a.buttA[0]) * dd[0] + (p[1] - a.buttA[1]) * dd[1] + (p[2] - a.buttA[2]) * dd[2]) / L2, 0.0, 1.0);
+                for (int k = 0; k < 3; k++) q[k] = a.buttA[k] + dd[k] * t;
+            }
+            const double upright = std::sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]));
+            auto t0 = std::chrono::steady_clock::now();
+            const Stance s = solveStance(n, a);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            const std::string who = std::string(body) + " with the " + g + ": ";
+            std::printf("  %s upright %.0f mm off; lean %.1f neck %.1f head %.1f roll %.1f twist %.1f shrug %.1f fwd %.0f/%.0f miss %.1f short %.0f/%.0f (%.2f ms)\n",
+                        who.c_str(), upright, s.lean, s.neck, s.head, s.roll, s.twist, s.shrug, s.fwdR, s.fwdL, s.miss, s.shortBy[0], s.shortBy[1], ms);
+            CHECK(upright > 40, (who + "standing upright the butt is well off the shoulder (" + fmt1(upright) + " mm)").c_str());
+            CHECK(s.miss < 15, (who + "the butt sits in the shoulder (" + fmt1(s.miss) + " mm off)").c_str());
+            const double pitch = s.lean + s.neck + s.head;
+            CHECK(pitch > 15 && pitch < 40 && s.roll > 3, (who + "the head comes down and tips onto the stock (" + fmt1(pitch) + " degrees down, " + fmt1(s.roll) + " tipped)").c_str());
+            CHECK(s.shortBy[0] < 10 && s.shortBy[1] < 10, (who + "both hands in reach (" + fmt1(s.shortBy[0]) + ", " + fmt1(s.shortBy[1]) + " mm past a straight arm)").c_str());
+            CHECK(ms < 25, (who + "worked out quickly (" + fmt1(ms) + " ms)").c_str());
+            const Stance r = solveStance(n, aimFor(d, false));
+            CHECK(r.lean + r.neck + r.head < 8, (who + "at the ready the head stays up").c_str());
+        }
+        const Design pd = loadPreset("blowback");
+        const Stance ps = solveStance(n, aimFor(pd, true));
+        std::printf("  %s with a pistol: lean %.1f neck %.1f head %.1f fwd %.0f short %.0f\n", body, ps.lean, ps.neck, ps.head, ps.fwdR, ps.shortBy[0]);
+        CHECK(std::fabs(ps.lean + ps.neck + ps.head) < 6 && ps.lean > 4 && ps.lean < 12, (std::string(body) + " with a pistol stands easy, leaning in, the face about level").c_str());
+        CHECK(ps.shortBy[0] < 70, (std::string(body) + " reaches the pistol (with the shoulder pushed out: " + fmt1(ps.shortBy[0]) + " mm past a straight arm)").c_str());
+        // nothing on the gun asks for a reach: the shoulders stay where they are
+        StanceAim none = aimFor(pd, true);
+        none.hand[0] = none.hand[1] = false;
+        const Stance ns = solveStance(n, none);
+        CHECK(ns.fwdR == 0 && ns.fwdL == 0, (std::string(body) + ": no hand out of reach, no shoulder brought forward").c_str());
+    }
+    // an unset hold puts the eye 150 mm ahead of the butt (on the comb); a set one keeps its own
+    {
+        Design d = loadPreset("boltaction");
+        CHECK(std::fabs(holdOf(d, HOLD_AIM).eye.x - (d.pose.butt.at.x + 150)) < 0.01, "an unset aiming hold's eye sits on the comb");
+        d.pose.hold[HOLD_AIM].set = true; d.pose.hold[HOLD_AIM].eye = {-240, -6};
+        CHECK(std::fabs(holdOf(d, HOLD_AIM).eye.x + 240) < 0.01, "a hold the player set keeps its eye");
+    }
+}
 int main() {
     if (const char* only = std::getenv("GUNSMITH_TESTONLY")) {   // (one quick group while working on it)
         std::string o = only;
@@ -5624,6 +5708,7 @@ int main() {
         else if (o == "animversions") animVersionsTest();
         else if (o == "animedit") poseAndGunMoves();
         else if (o == "hand") { handSkinTest(); cradleHoldTest(); }
+        else if (o == "stance") stanceTest();
         else if (o == "muzzle") muzzleLoaders();
         else if (o == "barrels") barrelRework();
         else if (o == "ordnance") ordnanceTests();
@@ -5637,6 +5722,7 @@ int main() {
     barrelRework();
     handSkinTest();
     cradleHoldTest();
+    stanceTest();
     fittingAttachments();
     attachmentsData();
     railsAndMounts();

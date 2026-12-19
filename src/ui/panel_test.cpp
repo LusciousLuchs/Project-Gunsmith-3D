@@ -2,6 +2,7 @@
 #include "hand.hpp"
 #include "autoanim.hpp"
 #include "app/pose.hpp"
+#include "stance.hpp"
 #include "app/app.hpp"
 #include "app/energy.hpp"
 #include "heat.hpp"
@@ -581,16 +582,25 @@ static void posePanel() {
         pNumU("Eye Z", b.eyeZ, 2, Q::Length, -1, "Across the gun: + is the gun's right side.", SIGNED);
         pNum("Body turned", b.yaw, 1, "%.0f\xc2\xb0", "The body turned against the gun (+ to the right). Rifle shooters stand bladed.");
         pNum("Muzzle down", b.tilt, 1, "%.0f\xc2\xb0", "The gun tipped against the body: about 35 for a lowered gun, 0 when aiming.");
-        if (P.butt.on) {
-            pNumU("Shoulder forward", b.pocket[0], 2, Q::Length, -1, "Where the butt beds into the shoulder, from the eye: + forward. Or drag the orange Shoulder dot.", SIGNED);
-            double down = -b.pocket[1];
-            if (pNumU("Shoulder down", down, 2, Q::Length, -1, "How far below the eye the shoulder pocket is.", SIGNED)) b.pocket[1] = -down;
-            pNumU("Shoulder across", b.pocket[2], 2, Q::Length, -1, "Across the body from the eye: + toward the right.", SIGNED);
-        }
         if (std::memcmp(&was, &b, sizeof b) != 0 || !was.set) { b.set = true; }
         if (ImGui::IsItemDeactivatedAfterEdit()) commit();
-        if (P.butt.on && ImGui::Button("Put the shoulder on the butt", {-1, 0})) { poseBedShoulder(); commit(); }
-        if (P.butt.on && tipHover()) ImGui::SetTooltip("Moves the shoulder pocket to wherever the butt is now. The eye stays where it is,\nso line the eye up with the sights first.");
+        {   // (0.10.28) how the body takes up the gun: worked out from the stock and the eye, not set by hand
+            const Stance& st = poseStance();
+            char t[240], r[160] = "";
+            if (P.butt.on && A.poseHold != HOLD_HIGH)
+                std::snprintf(t, sizeof t, "Cheek down on the stock: the head bent %.0f\xc2\xb0 and tipped %.0f\xc2\xb0 toward it, the shoulder up %s, leaning in %.0f\xc2\xb0.",
+                              st.neck + st.head, st.roll, fmtQ(Q::Length, st.shrug, 0).c_str(), st.lean);
+            else std::snprintf(t, sizeof t, "Standing easy, leaning in %.0f\xc2\xb0%s.", st.lean, std::fabs(st.turn) > 1 ? ", the face turned down the gun" : "");
+            muted(t);
+            if (st.fwdL > 3 || st.fwdR > 3) {   // (a hand out of easy reach)
+                if (st.fwdL > 3 && st.fwdR > 3)
+                    std::snprintf(r, sizeof r, "Reaching: both shoulders forward (%s and %s)%s.", fmtQ(Q::Length, st.fwdR, 0).c_str(), fmtQ(Q::Length, st.fwdL, 0).c_str(),
+                                  st.twist > 3 ? ", the chest turned to help" : "");
+                else std::snprintf(r, sizeof r, "Reaching: the %s shoulder forward %s%s.", st.fwdL > 3 ? "support" : "firing", fmtQ(Q::Length, std::max(st.fwdL, st.fwdR), 0).c_str(),
+                                   st.twist > 3 ? ", the chest turned to help" : "");
+                muted(r);
+            }
+        }
         if (ImGui::Button("Reset this hold", {-1, 0})) { b = BodyHold(); b = holdOf(A.design, A.poseHold); b.set = false; commit(); poseView(); }
     }
     if (section("Hands and shoulder", !A.animEdit)) {
@@ -603,9 +613,12 @@ static void posePanel() {
     PoseReport R = poseReport();
     if (R.rightShort > 0.5) ImGui::TextColored(colBad(), "The firing arm can't reach: %s short.", fmtQ(Q::Length, R.rightShort, 0).c_str());
     if (R.leftShort > 0.5) ImGui::TextColored(colBad(), "The support arm can't reach: %s short.", fmtQ(Q::Length, R.leftShort, 0).c_str());
-    if (P.butt.on) {
+    if (P.butt.on && A.poseHold != HOLD_HIGH) {
         if (R.buttIn) ImGui::TextColored(colGood(), "The butt sits in the shoulder.");
-        else ImGui::TextColored(colWarn(), "The butt is %s from the shoulder pocket (the orange ball).", fmtQ(Q::Length, R.buttOff, 0).c_str());
+        else {
+            ImGui::TextColored(colWarn(), "The butt is %s from the shoulder (the orange ball).", fmtQ(Q::Length, R.buttOff, 0).c_str());
+            muted("A body can only bend so far. Drag the body (the dot over the head) back along the gun, or give the stock more drop at the butt.");
+        }
     }
     ImGui::Dummy({0, 6 * CFG.uiScale});
     if (ImGui::Button("Done posing", {-1, 0})) { leavePose(); A.running = true; }

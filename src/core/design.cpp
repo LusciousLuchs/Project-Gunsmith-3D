@@ -349,7 +349,9 @@ BodyHold holdOf(const Design& d, int h) {
         o.tilt = -40;
         if (P.butt.on) o.yaw = 25;
     } else {
-        o.eye = {P.butt.on ? P.butt.at.x + 90 : P.firing.on ? P.firing.at.x - 440 : x0 - 450, sight};
+        // (0.10.28) the eye 150 mm in front of the butt: where it is with the cheek down on the stock (90 put the face
+        // so close to the butt that no body could bring the shoulder up to it)
+        o.eye = {P.butt.on ? P.butt.at.x + 150 : P.firing.on ? P.firing.at.x - 440 : x0 - 450, sight};
         if (P.butt.on) o.yaw = 20;   // a shouldered gun: the body stands bladed, the support shoulder forward
         if (h == HOLD_LOW) o.tilt = 35;
         if (h == HOLD_AIM) eyeOnSights(d, o);

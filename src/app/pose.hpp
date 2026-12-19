@@ -9,7 +9,7 @@
 struct PoseReport {
     double rightShort = 0, leftShort = 0;   // mm the arm is short of the hand (0: it reaches)
     bool buttIn = false;                    // the butt is in the shoulder pocket
-    double buttOff = 0;                     // mm from the pocket
+    double buttOff = 0;                     // mm the shoulder pocket is from the butt plate
 };
 
 void poseAnimBody();              // (0.10.0) hands the animation maker your body: the character's shoulders and arms, or the mannequin's
@@ -24,7 +24,8 @@ void poseInput(bool overUI);
 bool poseWantsWheel();   // the mouse is over a finger joint: the wheel bends it, not the view
 PoseReport poseReport();
 void poseDefaultHands();
-void poseBedShoulder();          // move the current hold's shoulder pocket onto the butt
+struct Stance;
+const Stance& poseStance();      // (0.10.28) how the body takes up the gun in the current hold: lean, head, shoulder
 bool viewGun(double g[6]);       // the gun moved by an animation (playing, or on the timeline being edited)
 Matrix gunMoveMatrix(const double g[6], Vector3 pivot);
 struct Pose; struct Animation; struct HandHold; struct AnimKey;

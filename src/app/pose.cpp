@@ -13,6 +13,7 @@
 #include <functional>
 #include "raymath.h"
 #include "hand.hpp"
+#include "stance.hpp"
 #include "app/npcedit.hpp"
 #include "rlgl.h"
 
@@ -94,6 +95,7 @@ HandHold* editHand(int which) {
 }
 
 void poseApplyRig();   // (below) the shoulders and arm lengths: the mannequin's, or your character's
+void stancePocketNow(double out[3]);   // (below) the shoulder pocket as the body takes up the gun: body frame mm from the eye
 
 // ---------------------------------------------------------------- the body
 // Body frame, millimetres: forward, up, right, from the aiming (right) eye. A grown man, roughly.
@@ -121,7 +123,7 @@ Frame bodyFrame() {
 Vector3 bp(const Frame& F, double f, double u, double r) {
     return Vector3Add(F.o, Vector3Scale(Vector3Add(Vector3Add(Vector3Scale(F.f, (float)f), Vector3Scale(F.u, (float)u)), Vector3Scale(F.r, (float)r)), U));
 }
-Vector3 pocketPt(const Frame& F) { BodyHold h = cur(); return bp(F, h.pocket[0], h.pocket[1], h.pocket[2]); }
+Vector3 pocketPt(const Frame& F) { double p[3]; stancePocketNow(p); return bp(F, p[0], p[1], p[2]); }   // (the body's own, 0.10.28)
 Vector3 gunPt(V2 mm, double zmm) { return Vector3Transform(W3(mm, (float)zmm * U), poseGunMatrix()); }
 double partZ(const std::string& id) { int i = A.design.bodyIndex(id); return i >= 0 ? A.design.bodies[i].z : 0; }
 
@@ -290,28 +292,28 @@ void limb(const Mesh& m, Vector3 a, Vector3 b, Color c) {
 }
 }  // namespace
 
-Matrix poseGunMatrix() {  // the muzzle drops about the butt (in the shoulder), or the firing hand, or the eye
-    if (gFP) return MatrixIdentity();   // (first person: the range has already placed the gun, animation and all)
+// the gun as the hold has it, before any animation moves it: the muzzle dropped about the butt (in the shoulder), or the
+// firing hand, or the eye
+static Matrix holdGunMatrix() {
     BodyHold h = cur();
     const Pose& P = A.design.pose;
     Vector3 e = P.butt.on ? W3(P.butt.at, (float)partZ(P.butt.part) * U) : P.firing.on ? W3(P.firing.at, (float)partZ(P.firing.part) * U) : eyeWorld(h);
-    Matrix M = MatrixMultiply(MatrixMultiply(MatrixTranslate(-e.x, -e.y, -e.z), MatrixRotateZ((float)(-h.tilt * DEG2RAD))), MatrixTranslate(e.x, e.y, e.z));
+    return MatrixMultiply(MatrixMultiply(MatrixTranslate(-e.x, -e.y, -e.z), MatrixRotateZ((float)(-h.tilt * DEG2RAD))), MatrixTranslate(e.x, e.y, e.z));
+}
+Matrix poseGunMatrix() {  // the muzzle drops about the butt (in the shoulder), or the firing hand, or the eye
+    if (gFP) return MatrixIdentity();   // (first person: the range has already placed the gun, animation and all)
+    const Pose& P = A.design.pose;
+    Matrix M = holdGunMatrix();
     double g[6];
     if (viewGun(g)) {   // an animation moving the gun: about the firing hand where it's held in the hold
+        BodyHold h = cur();
+        Vector3 e = P.butt.on ? W3(P.butt.at, (float)partZ(P.butt.part) * U) : P.firing.on ? W3(P.firing.at, (float)partZ(P.firing.part) * U) : eyeWorld(h);
         Vector3 pv = P.firing.on ? W3(P.firing.at, (float)partZ(P.firing.part) * U) : e;
         M = MatrixMultiply(M, gunMoveMatrix(g, Vector3Transform(pv, M)));
     }
     return M;
 }
 
-void poseBedShoulder() {   // the shoulder pocket moved onto the butt, the eye staying where it is
-    const Pose& P = A.design.pose;
-    if (!P.butt.on) return;
-    BodyHold& h = editable();
-    Frame F = bodyFrame();
-    Vector3 d = Vector3Subtract(gunPt(P.butt.at, partZ(P.butt.part)), F.o);
-    h.pocket[0] = Vector3DotProduct(d, F.f) / U; h.pocket[1] = Vector3DotProduct(d, F.u) / U; h.pocket[2] = Vector3DotProduct(d, F.r) / U;
-}
 void poseDefaultHands() {
     auto& P = A.design.pose;
     if (P.firing.on) return;
@@ -345,6 +347,127 @@ void leavePose() { A.posing = false; A.poseDrag = -1; fitView(); }
 // The shoulders (body frame mm): the mannequin's, or the character's
 double gShoulder[2][3] = {{-140, -215, 153}, {-140, -215, -217}};
 
+// ---- (0.10.28, the owner's: "why does she put it to her face like that?") the body takes up the gun: it leans in,
+// the neck and head bend the cheek down onto the stock and turn the face down the bore, the firing shoulder comes up
+// into the butt (core stance.cpp). Worked out for the hold as posed: an animation moving the gun doesn't bend the body.
+namespace {
+Frame holdFrame() {   // the body's frame as the hold puts it (bodyFrame without first person or the rig)
+    BodyHold h = cur();
+    double y = h.yaw * DEG2RAD;
+    return {eyeWorld(h), {(float)std::cos(y), 0, (float)std::sin(y)}, {0, 1, 0}, {-(float)std::sin(y), 0, (float)std::cos(y)}};
+}
+// what the gun asks: the butt plate's line (the stock's back edge through the butt's spot, along its line, in from its
+// ends), in the body's frame from the eye
+// a point on the gun (mm, its drawing z) in the hold's body frame: mm forward, up and right of the eye
+void toHold(V2 mm, float z, double out[3]) {
+    Frame F = holdFrame();
+    Vector3 w = Vector3Subtract(Vector3Transform(W3(mm, z), holdGunMatrix()), F.o);
+    out[0] = Vector3DotProduct(w, F.f) / U; out[1] = Vector3DotProduct(w, F.u) / U; out[2] = Vector3DotProduct(w, F.r) / U;
+}
+StanceAim stanceAimNow() {
+    StanceAim a;
+    BodyHold h = cur();
+    a.yaw = h.yaw;
+    a.cheek = A.poseHold != HOLD_HIGH;   // (at high ready the head is up, the gun off the face)
+    const Pose& P = A.design.pose;
+    a.butt = P.butt.on;
+    for (int k = 0; k < 2; k++) {   // each hand on the gun: its wrist (an arm too short for it brings the shoulder forward)
+        const HandHold& hh = k == 0 ? P.firing : P.support;
+        if (!hh.on || hh.free) continue;
+        HandFrame f = handFrame(hh, k == 0 ? 1 : -1);
+        HV hw = handWrist();
+        const double gx = f.o.x + f.X.x * hw.x + f.Y.x * hw.y + f.Z.x * hw.z, gy = f.o.y + f.X.y * hw.x + f.Y.y * hw.y + f.Z.y * hw.z;
+        const double gz = f.o.z + f.X.z * hw.x + f.Y.z * hw.y + f.Z.z * hw.z;
+        a.hand[k] = true;
+        toHold({gx, gy}, (float)gz * U, a.wrist[k]);
+    }
+    if (!a.butt) return a;
+    const double ang = P.butt.angle * DEG2RAD, dx = std::cos(ang), dy = std::sin(ang);
+    double t0 = -25, t1 = 25;
+    int k = A.design.bodyIndex(P.butt.part);
+    if (k >= 0) {
+        double lo = 1e9, hi = -1e9;
+        for (const V2& q : outlineOf(A.design.bodies[k])) {
+            double rx = q.x - P.butt.at.x, ry = q.y - P.butt.at.y;
+            if (std::fabs(-rx * dy + ry * dx) < 12) { double al = rx * dx + ry * dy; lo = std::min(lo, al); hi = std::max(hi, al); }
+        }
+        if (hi - lo > 30) { t0 = std::min(0.0, lo + 12); t1 = std::max(0.0, hi - 12); }
+    }
+    const float z = (float)partZ(P.butt.part) * U;
+    toHold({P.butt.at.x + dx * t0, P.butt.at.y + dy * t0}, z, a.buttA);
+    toHold({P.butt.at.x + dx * t1, P.butt.at.y + dy * t1}, z, a.buttB);
+    return a;
+}
+// the plain mannequin bends as a grown man would: the character maker's man stands in for the sums
+const NpcDef& standIn() {
+    static NpcDef n = [] { CharLook L; L.on = true; L.body = "male"; return characterFromLook(L); }();
+    return n;
+}
+struct StanceNow {
+    std::string key;
+    Stance st;
+    std::vector<NpcBoneAt> P, P0;   // the body bent so, and standing (its own frame, mm)
+    double eye[3] = {0, 0, 0}, eye0[3] = {0, 0, 0}, rs = 1;
+    double pocket[3] = {0, 0, 0};   // body frame, mm from the eye
+};
+double fingerprint(const NpcDef& n) {
+    double f = (double)n.bones.size();
+    for (const NpcBone& b : n.bones) f += b.len * 1.3 + b.r0 * 1.7 + b.r1 * 1.9 + b.side * 2.3 + b.at * 3.7 + b.fwd * 4.1 + b.bend * 5.3 + b.turn * 7.1 + b.twist * 11.3 + b.depth * 13.7;
+    return f;
+}
+const StanceNow& stanceNow(const NpcDef& n) {
+    static StanceNow S[2];   // (your character, and the mannequin's stand-in)
+    StanceNow& c = S[&n == &standIn() ? 1 : 0];
+    StanceAim a = stanceAimNow();
+    if (&n == &standIn()) a.arm[0] = a.arm[1] = UPPER_ARM + FOREARM;   // (the mannequin's own arms)
+    char k[600];
+    std::snprintf(k, sizeof k, "%.6f|%d|%d|%d|%.2f|%.2f %.2f %.2f|%.2f %.2f %.2f|%d %.1f %.1f %.1f|%d %.1f %.1f %.1f", fingerprint(n), A.poseHold,
+                  (int)a.butt, (int)a.cheek, a.yaw, a.buttA[0], a.buttA[1], a.buttA[2], a.buttB[0], a.buttB[1], a.buttB[2],
+                  (int)a.hand[0], a.wrist[0][0], a.wrist[0][1], a.wrist[0][2], (int)a.hand[1], a.wrist[1][0], a.wrist[1][1], a.wrist[1][2]);
+    if (c.key == k) return c;
+    c.key = k;
+    c.st = solveStance(n, a);
+    NpcDef m = npcStanced(n, c.st);
+    c.P = npcPose(m);
+    c.P0 = npcPose(n);
+    stanceEye(m, c.P, c.eye);
+    stanceEye(n, c.P0, c.eye0);
+    c.rs = stanceSide(n);
+    stancePocketFromEye(n, c.st, c.pocket);
+    return c;
+}
+// (the mannequin) a stand-in bone's move from standing to bent, as a transform of body-frame mm about the eye
+Matrix standInMove(const char* bone) {
+    const NpcDef& n = standIn();
+    const StanceNow& S = stanceNow(n);
+    int i = -1;
+    for (int q = 0; q < (int)n.bones.size(); q++) if (n.bones[q].name == bone) { i = q; break; }
+    if (i < 0) return MatrixIdentity();
+    const NpcBoneAt &b0 = S.P0[i], &b1 = S.P[i];
+    const double rs = S.rs;
+    // body (f, u, r) <-> its frame (x, y, z): f = z, u = y, r = x rs
+    auto toB = [&](const double v[3], double o[3]) { o[0] = v[2]; o[1] = v[1]; o[2] = v[0] * rs; };
+    double R[3][3];   // b1's frame times b0's undone, in its own frame
+    for (int r = 0; r < 3; r++)
+        for (int c2 = 0; c2 < 3; c2++) R[r][c2] = b1.x[r] * b0.x[c2] + b1.y[r] * b0.y[c2] + b1.z[r] * b0.z[c2];
+    double M[3][3];   // in the body frame: B R B^-1 (B^-1 (f, u, r) = (r rs, u, f))
+    for (int c2 = 0; c2 < 3; c2++) {
+        double e[3] = {0, 0, 0}, v[3], w[3], o[3];
+        e[c2] = 1;
+        v[0] = e[2] * rs; v[1] = e[1]; v[2] = e[0];
+        for (int r = 0; r < 3; r++) w[r] = R[r][0] * v[0] + R[r][1] * v[1] + R[r][2] * v[2];
+        toB(w, o);
+        for (int r = 0; r < 3; r++) M[r][c2] = o[r];
+    }
+    double d[3], w[3], t[3];
+    for (int r = 0; r < 3; r++) d[r] = S.eye0[r] - b0.a[r];
+    for (int r = 0; r < 3; r++) w[r] = R[r][0] * d[0] + R[r][1] * d[1] + R[r][2] * d[2] + b1.a[r] - S.eye[r];
+    toB(w, t);
+    return Matrix{(float)M[0][0], (float)M[0][1], (float)M[0][2], (float)t[0], (float)M[1][0], (float)M[1][1], (float)M[1][2], (float)t[1],
+                  (float)M[2][0], (float)M[2][1], (float)M[2][2], (float)t[2], 0, 0, 0, 1};
+}
+}  // namespace
+
 // ---- your character in place of the mannequin: its body as it stands, placed so its aiming (right) eye is the
 // pose's eye; its arms reach for the hands with its own shoulders and lengths
 struct CharFit {
@@ -367,16 +490,19 @@ static CharFit charFit() {
     c.hand[0] = find("Hand (right)"); c.hand[1] = find("Hand (left)");
     if (head < 0 || c.upper[0] < 0 || c.upper[1] < 0 || c.fore[0] < 0 || c.fore[1] < 0) return c;
     c.n = n;
-    c.P = npcPose(*n);
+    const StanceNow& S = stanceNow(*n);   // (bent to take up the gun; its eye where the bent head has it)
+    c.P = S.P;
     c.rs = c.P[c.upper[0]].a[0] >= c.P[c.upper[1]].a[0] ? 1 : -1;
-    const NpcBone& hb = n->bones[head];
-    const NpcBoneAt& hp = c.P[head];
-    double R = (hb.r0 + hb.r1) / 2 * hb.depth;
-    for (int q = 0; q < 3; q++) c.eye[q] = (hp.a[q] + hp.b[q]) / 2;
-    c.eye[0] += c.rs * 32; c.eye[1] += 8; c.eye[2] += R * 0.82;   // the right eye, on the front of the head
+    for (int q = 0; q < 3; q++) c.eye[q] = S.eye[q];
     c.ok = true;
     return c;
 }
+void stancePocketNow(double out[3]) {
+    CharFit c = charFit();
+    const StanceNow& S = stanceNow(c.ok ? *c.n : standIn());
+    for (int q = 0; q < 3; q++) out[q] = S.pocket[q];
+}
+const Stance& poseStance() { CharFit c = charFit(); return stanceNow(c.ok ? *c.n : standIn()).st; }
 // a point / a direction of its own frame, in the pose's body frame (forward, up, right of the eye)
 static void toBody(const CharFit& c, const double q[3], double out[3]) { out[0] = q[2] - c.eye[2]; out[1] = q[1] - c.eye[1]; out[2] = (q[0] - c.eye[0]) * c.rs; }
 static Vector3 charPt(const Frame& F, const CharFit& c, const double q[3]) { double b[3]; toBody(c, q, b); return bp(F, b[0], b[1], b[2]); }
@@ -387,7 +513,10 @@ void poseApplyRig() {
     CharFit c = charFit();
     if (!c.ok) {
         const double s0[2][3] = {{-140, -215, 153}, {-140, -215, -217}};
-        std::memcpy(gShoulder, s0, sizeof gShoulder);
+        for (int k = 0; k < 2; k++) {   // (carried as the stand-in's shoulders are by the stance)
+            Vector3 v = Vector3Transform({(float)s0[k][0], (float)s0[k][1], (float)s0[k][2]}, standInMove(k == 0 ? "Upper arm (right)" : "Upper arm (left)"));
+            gShoulder[k][0] = v.x; gShoulder[k][1] = v.y; gShoulder[k][2] = v.z;
+        }
         gUpperArm[0] = gUpperArm[1] = UPPER_ARM; gForearm[0] = gForearm[1] = FOREARM;
         return;
     }
@@ -491,10 +620,9 @@ PoseReport poseReport() {
     ViewHands V = viewHands();
     R.rightShort = sideLimb(F, V, 0).arm.shortBy;
     R.leftShort = sideLimb(F, V, 1).arm.shortBy;
-    if (P.butt.on) {
-        Vector3 pocket = pocketPt(F), b = gunPt(P.butt.at, partZ(P.butt.part));
-        R.buttOff = Vector3Distance(pocket, b) / U;
-        R.buttIn = R.buttOff < 60;
+    if (P.butt.on) {   // (how far the body's own pocket is left from the butt plate: the stance comes as close as a body can)
+        R.buttOff = poseStance().miss;
+        R.buttIn = R.buttOff < 25;
     }
     return R;
 }
@@ -576,20 +704,24 @@ void drawPoseBody() {
             if (armOf[i] < 0 && !npcBodyBone(n, i)) drawNpcBone(n.bones[i], stand[i], hexColor(n.bones[i].color));
         if (handed < 0) rlEnableBackfaceCulling();
     } else {
-    // torso in a shirt, the neck, the head (eyes, nose), ear defenders on a band over the top
-    drawMesh(SH.torso, at(0, 0, -32), SHIRT);
-    limb(SH.neck, bp(F, -86, -45, -32), bp(F, -112, -165, -32), SKIN);
-    drawMesh(G.sphere, MatrixMultiply(MatrixScale(88, 110, 76), at(-90, 4, -32)), SKIN);
-    capsule(bp(F, -9, -24, -32), bp(F, 9, -44, -32), 10 * U, SKIN);                       // the nose
-    drawSphereLit(bp(F, -5, 0, -64), 6 * U, Color{60, 50, 46, 255});                       // the other eye
+    // torso in a shirt, the neck, the head (eyes, nose), ear defenders on a band over the top; bent as the stand-in man
+    // takes up the gun (the chest and the head carried by its bones)
+    const Matrix MC = standInMove("Chest"), MH = standInMove("Head");
+    auto atM = [&](const Matrix& Mv, float f, float u, float r) { return MatrixMultiply(MatrixMultiply(MatrixTranslate(f, u, r), Mv), BM); };
+    auto bpM = [&](const Matrix& Mv, float f, float u, float r) { Vector3 v = Vector3Transform({f, u, r}, Mv); return bp(F, v.x, v.y, v.z); };
+    drawMesh(SH.torso, atM(MC, 0, 0, -32), SHIRT);
+    limb(SH.neck, bpM(MH, -86, -45, -32), bpM(MC, -112, -165, -32), SKIN);
+    drawMesh(G.sphere, MatrixMultiply(MatrixScale(88, 110, 76), atM(MH, -90, 4, -32)), SKIN);
+    capsule(bpM(MH, -9, -24, -32), bpM(MH, 9, -44, -32), 10 * U, SKIN);                       // the nose
+    drawSphereLit(bpM(MH, -5, 0, -64), 6 * U, Color{60, 50, 46, 255});                         // the other eye
     for (int s = 0; s < 2; s++) {
         float r = s ? 46.f : -110.f, out = s ? 22.f : -22.f;
-        drawCyl(bp(F, -98, -8, r), bp(F, -98, -8, r + out), 44 * U, MUFF);
-        drawCyl(bp(F, -98, -8, r + out * 0.4f), bp(F, -98, -8, r + out * 1.05f), 38 * U, MUFF2);
+        drawCyl(bpM(MH, -98, -8, r), bpM(MH, -98, -8, r + out), 44 * U, MUFF);
+        drawCyl(bpM(MH, -98, -8, r + out * 0.4f), bpM(MH, -98, -8, r + out * 1.05f), 38 * U, MUFF2);
     }
     for (int k = 0; k < 8; k++) {   // the headband, over the top of the head
         float a0 = PI * k / 8, a1 = PI * (k + 1) / 8;
-        Vector3 p0 = bp(F, -98, 6 + 120 * std::sin(a0), -32 + 98 * std::cos(a0)), p1 = bp(F, -98, 6 + 120 * std::sin(a1), -32 + 98 * std::cos(a1));
+        Vector3 p0 = bpM(MH, -98, 6 + 120 * std::sin(a0), -32 + 98 * std::cos(a0)), p1 = bpM(MH, -98, 6 + 120 * std::sin(a1), -32 + 98 * std::cos(a1));
         capsule(p0, p1, 8 * U, MUFF);
     }
     }
@@ -879,7 +1011,6 @@ void drawPoseOverlay() {
         dot(toScreen(muzzleWorld()), 13, GC, A.posePicked == 13 || A.poseDrag == 13 ? "Aim: drag to point the gun (Shift: roll it)" : "Aim");
     }
     dot(toScreen(bp(F, -90, 140, -32)), 6, Color{232, 161, 58, 255}, "Drag to move the body");
-    if (P.butt.on) dot(toScreen(pocketPt(F)), 7, Color{232, 161, 58, 255}, "Shoulder");
     {   // name the line of sight, a little way out past the eye
         BodyHold h = cur();
         Vector3 e = eyeWorld(h), far = Vector3Transform(W3({h.eye.x + 450, h.eye.y}, (float)h.eyeZ * U), poseGunMatrix());
@@ -1360,19 +1491,6 @@ void poseInput(bool overUI) {
         return true;
     };
     Matrix inv = MatrixInvert(poseGunMatrix());
-    if (A.poseDrag == 7) {  // the shoulder pocket: across the body's side, the eye staying put
-        BodyHold& h = editable();
-        Frame F = bodyFrame();
-        Vector3 c = pocketPt(F);
-        float den = Vector3DotProduct(r.direction, F.r);
-        if (std::fabs(den) < 1e-6f) return;
-        float t = Vector3DotProduct(Vector3Subtract(c, r.position), F.r) / den;
-        if (t < 0) return;
-        Vector3 d = Vector3Subtract(Vector3Add(r.position, Vector3Scale(r.direction, t)), F.o);
-        h.pocket[0] = Vector3DotProduct(d, F.f) / U;
-        h.pocket[1] = Vector3DotProduct(d, F.u) / U;
-        return;
-    }
     if (A.poseDrag == 6) { bodyDragTo(r); return; }
     HandHold& h = *editHand(A.poseDrag < 2 ? 0 : A.poseDrag < 4 ? 1 : 2);
     Vector3 p;

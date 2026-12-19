@@ -8,6 +8,15 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.28-alpha
+
+### Shouldering the gun
+
+- In Pose, a character aiming a gun with a stock now takes it up like a shooter: they lean in, bring the head down until the cheek rests on the stock, and lift the shoulder so the butt sits in it. Before, they stood bolt upright with the stock floating in front of the jaw.
+- When a hand is out of easy reach, that shoulder comes forward (and the chest turns a little to help), so shorter characters reach the fore-end without straining.
+- The body places the shoulder itself now, so the old shoulder handle and its settings are gone. The Body section tells you how the head and shoulders are bent.
+- If you haven't set a gun's aiming hold, the eye now sits a little further forward on the stock, where the cheek rests. The same goes for aiming on the range.
+
 ## 0.10.27-alpha
 
 ### Rifles held like rifles
