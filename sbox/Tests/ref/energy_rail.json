@@ -1,0 +1,541 @@
+{
+  "bodies": [
+    {
+      "color": "#2c3138",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "receiver",
+      "layer": "none",
+      "material": "carbon",
+      "name": "Receiver",
+      "pts": [
+        [
+          0.0,
+          30.0
+        ],
+        [
+          300.0,
+          30.0
+        ],
+        [
+          300.0,
+          78.0
+        ],
+        [
+          0.0,
+          78.0
+        ]
+      ],
+      "thick": 44.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#1d2026",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "stock",
+      "layer": "none",
+      "material": "carbon",
+      "name": "Stock",
+      "pts": [
+        [
+          -260.0,
+          40.0
+        ],
+        [
+          0.0,
+          36.0
+        ],
+        [
+          0.0,
+          76.0
+        ],
+        [
+          -240.0,
+          110.0
+        ],
+        [
+          -260.0,
+          110.0
+        ]
+      ],
+      "thick": 36.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#1d2026",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "grip",
+      "layer": "none",
+      "material": "polymer",
+      "name": "Grip",
+      "pts": [
+        [
+          90.0,
+          78.0
+        ],
+        [
+          124.0,
+          78.0
+        ],
+        [
+          112.0,
+          150.0
+        ],
+        [
+          78.0,
+          150.0
+        ]
+      ],
+      "thick": 30.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#b0703a",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "railtop",
+      "layer": "none",
+      "material": "tungsten",
+      "name": "Top rail",
+      "pts": [
+        [
+          300.0,
+          42.0
+        ],
+        [
+          900.0,
+          42.0
+        ],
+        [
+          900.0,
+          50.0
+        ],
+        [
+          300.0,
+          50.0
+        ]
+      ],
+      "thick": 26.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#b0703a",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "railbottom",
+      "layer": "none",
+      "material": "tungsten",
+      "name": "Bottom rail",
+      "pts": [
+        [
+          300.0,
+          58.0
+        ],
+        [
+          900.0,
+          58.0
+        ],
+        [
+          900.0,
+          66.0
+        ],
+        [
+          300.0,
+          66.0
+        ]
+      ],
+      "thick": 26.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#2fb6d8",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "magnet1",
+      "layer": "none",
+      "magnet": true,
+      "material": "superconductor",
+      "name": "Magnet coil 1",
+      "pts": [
+        [
+          330.0,
+          32.0
+        ],
+        [
+          380.0,
+          32.0
+        ],
+        [
+          380.0,
+          76.0
+        ],
+        [
+          330.0,
+          76.0
+        ]
+      ],
+      "thick": 48.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#2fb6d8",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "magnet2",
+      "layer": "none",
+      "magnet": true,
+      "material": "superconductor",
+      "name": "Magnet coil 2",
+      "pts": [
+        [
+          425.0,
+          32.0
+        ],
+        [
+          475.0,
+          32.0
+        ],
+        [
+          475.0,
+          76.0
+        ],
+        [
+          425.0,
+          76.0
+        ]
+      ],
+      "thick": 48.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#2fb6d8",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "magnet3",
+      "layer": "none",
+      "magnet": true,
+      "material": "superconductor",
+      "name": "Magnet coil 3",
+      "pts": [
+        [
+          520.0,
+          32.0
+        ],
+        [
+          570.0,
+          32.0
+        ],
+        [
+          570.0,
+          76.0
+        ],
+        [
+          520.0,
+          76.0
+        ]
+      ],
+      "thick": 48.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#2fb6d8",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "magnet4",
+      "layer": "none",
+      "magnet": true,
+      "material": "superconductor",
+      "name": "Magnet coil 4",
+      "pts": [
+        [
+          615.0,
+          32.0
+        ],
+        [
+          665.0,
+          32.0
+        ],
+        [
+          665.0,
+          76.0
+        ],
+        [
+          615.0,
+          76.0
+        ]
+      ],
+      "thick": 48.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#2fb6d8",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "magnet5",
+      "layer": "none",
+      "magnet": true,
+      "material": "superconductor",
+      "name": "Magnet coil 5",
+      "pts": [
+        [
+          710.0,
+          32.0
+        ],
+        [
+          760.0,
+          32.0
+        ],
+        [
+          760.0,
+          76.0
+        ],
+        [
+          710.0,
+          76.0
+        ]
+      ],
+      "thick": 48.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#2fb6d8",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "magnet6",
+      "layer": "none",
+      "magnet": true,
+      "material": "superconductor",
+      "name": "Magnet coil 6",
+      "pts": [
+        [
+          805.0,
+          32.0
+        ],
+        [
+          855.0,
+          32.0
+        ],
+        [
+          855.0,
+          76.0
+        ],
+        [
+          805.0,
+          76.0
+        ]
+      ],
+      "thick": 48.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#8c949e",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "heatSink": true,
+      "id": "fins",
+      "layer": "none",
+      "material": "aluminum",
+      "name": "Cooling fins",
+      "pts": [
+        [
+          300.0,
+          20.0
+        ],
+        [
+          620.0,
+          20.0
+        ],
+        [
+          620.0,
+          30.0
+        ],
+        [
+          300.0,
+          30.0
+        ]
+      ],
+      "thick": 36.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#d0a030",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "battery",
+      "layer": "none",
+      "material": "alloy",
+      "name": "Capacitor bank",
+      "pts": [
+        [
+          150.0,
+          78.0
+        ],
+        [
+          280.0,
+          78.0
+        ],
+        [
+          280.0,
+          130.0
+        ],
+        [
+          150.0,
+          130.0
+        ]
+      ],
+      "thick": 40.0,
+      "z": 0.0
+    },
+    {
+      "color": "#101418",
+      "counter": true,
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "counter",
+      "layer": "none",
+      "material": "polymer",
+      "name": "Ammo counter",
+      "pts": [
+        [
+          180.0,
+          18.0
+        ],
+        [
+          260.0,
+          18.0
+        ],
+        [
+          260.0,
+          30.0
+        ],
+        [
+          180.0,
+          30.0
+        ]
+      ],
+      "thick": 24.0,
+      "weld": "body",
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": false,
+    "breech": "receiver",
+    "burst": 3,
+    "cartImpulse": true,
+    "cartridge": {
+      "baseDia": 9.93,
+      "bulletDia": 9.01,
+      "bulletMass": 7.45,
+      "caseLen": 19.15,
+      "custom": [],
+      "headLen": 8.0,
+      "hullColor": 2955946751,
+      "kind": "centerfire",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": "9x19mm",
+      "neckDia": 9.65,
+      "nose": "auto",
+      "noseLen": 7.5,
+      "oal": 29.69,
+      "projectiles": 1,
+      "rimDia": 9.96,
+      "rimThick": 1.27,
+      "rimmed": false,
+      "seat": 0.0,
+      "shotDia": 0.0,
+      "shoulderAt": 19.15,
+      "shoulderDia": 9.65,
+      "tailDia": 0.8,
+      "tailLen": 0.0,
+      "velocity": 360.0
+    },
+    "chamber": "railtop",
+    "cockAt": 8.0,
+    "doubleAction": false,
+    "dur": 1.0,
+    "extractor": "auto",
+    "face": [
+      300.0,
+      54.0
+    ],
+    "feed": 20.0,
+    "feedMode": "magazine",
+    "fireMode": "semi",
+    "hammer": "striker",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 3.0,
+    "loaded": true,
+    "lockTime": 0.0,
+    "muzzle": [
+      900.0,
+      54.0
+    ],
+    "physicalFeed": false,
+    "round": [
+      20.0,
+      9.0
+    ],
+    "rounds": 10,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "energy": {
+    "auto": false,
+    "battery": "battery",
+    "batteryKJ": 600.0,
+    "color": 2681798655,
+    "damage": 0.0,
+    "kind": "rail",
+    "pellets": 6,
+    "power": "battery",
+    "rate": 1.0,
+    "recharge": 4.0,
+    "shotKJ": 40.0,
+    "shots": 12,
+    "slugGrams": 10.0,
+    "socketDeg": 270.0,
+    "speed": 1500.0,
+    "spread": 0.05,
+    "swapTime": 1.2
+  },
+  "format": 1,
+  "friction": 0.12,
+  "joints": [],
+  "name": "New railgun",
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 0.02
+}

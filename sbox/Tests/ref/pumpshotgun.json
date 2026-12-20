@@ -1,0 +1,907 @@
+{
+  "bodies": [
+    {
+      "color": "#4b5260",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "rcv",
+      "layer": "none",
+      "name": "Receiver",
+      "pts": [
+        [
+          -10.0,
+          -16.0
+        ],
+        [
+          154.0,
+          -16.0
+        ],
+        [
+          154.0,
+          56.3
+        ],
+        [
+          -10.0,
+          56.3
+        ]
+      ],
+      "rad": [
+        3.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "thick": 26.0,
+      "z": 0.0
+    },
+    {
+      "color": "#7a5236",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "stock",
+      "layer": "none",
+      "name": "Stock",
+      "pts": [
+        [
+          -10.0,
+          12.0
+        ],
+        [
+          -250.0,
+          26.0
+        ],
+        [
+          -250.0,
+          112.0
+        ],
+        [
+          -222.0,
+          112.0
+        ],
+        [
+          -80.0,
+          62.0
+        ],
+        [
+          -10.0,
+          60.0
+        ]
+      ],
+      "rad": [
+        0.0,
+        6.0,
+        6.0,
+        20.0,
+        10.0,
+        0.0
+      ],
+      "thick": 34.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "barrel",
+      "layer": "ABC",
+      "name": "Barrel",
+      "pts": [
+        [
+          150.0,
+          9.15
+        ],
+        [
+          550.0,
+          9.15
+        ],
+        [
+          550.0,
+          30.85
+        ],
+        [
+          150.0,
+          30.85
+        ]
+      ],
+      "round": true,
+      "thick": 21.7,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "tube",
+      "layer": "none",
+      "magazine": {
+        "builtIn": true,
+        "cap": 6,
+        "roundPath": [
+          [
+            136.0,
+            44.3
+          ],
+          [
+            530.0,
+            44.3
+          ]
+        ],
+        "style": "line",
+        "tubeFeed": "physical"
+      },
+      "name": "Tube magazine",
+      "pts": [
+        [
+          136.0,
+          32.0
+        ],
+        [
+          530.0,
+          32.0
+        ],
+        [
+          530.0,
+          56.6
+        ],
+        [
+          136.0,
+          56.6
+        ]
+      ],
+      "round": true,
+      "thick": 24.6,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "headstop",
+      "layer": "ABC",
+      "name": "Head stop",
+      "pts": [
+        [
+          62.9,
+          31.8
+        ],
+        [
+          68.9,
+          31.8
+        ],
+        [
+          68.9,
+          62.3
+        ],
+        [
+          62.9,
+          62.3
+        ]
+      ],
+      "thick": 4.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "guide_r",
+      "layer": "ABC",
+      "name": "Round guide (right)",
+      "pts": [
+        [
+          115.0,
+          4.1
+        ],
+        [
+          133.0,
+          4.1
+        ],
+        [
+          133.0,
+          8.3
+        ],
+        [
+          115.0,
+          8.3
+        ]
+      ],
+      "thick": 3.0,
+      "z": 5.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "guide_l",
+      "layer": "ABC",
+      "name": "Round guide (left)",
+      "pts": [
+        [
+          115.0,
+          4.1
+        ],
+        [
+          133.0,
+          4.1
+        ],
+        [
+          133.0,
+          8.3
+        ],
+        [
+          115.0,
+          8.3
+        ]
+      ],
+      "thick": 3.0,
+      "z": -5.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "ejector",
+      "layer": "ABC",
+      "name": "Ejector",
+      "pts": [
+        [
+          38.9,
+          24.0
+        ],
+        [
+          44.9,
+          24.0
+        ],
+        [
+          44.9,
+          28.0
+        ],
+        [
+          38.9,
+          28.0
+        ]
+      ],
+      "thick": 2.0,
+      "z": 0.0
+    },
+    {
+      "color": "#c9ccd2",
+      "damp": 4.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "bolt",
+      "layer": "ABC",
+      "mass": 120.0,
+      "name": "Bolt",
+      "pts": [
+        [
+          110.0,
+          12.0
+        ],
+        [
+          150.0,
+          12.0
+        ],
+        [
+          150.0,
+          23.0
+        ],
+        [
+          110.0,
+          23.0
+        ]
+      ],
+      "rad": [
+        2.0,
+        0.5,
+        0.5,
+        2.0
+      ],
+      "thick": 6.0,
+      "z": 0.0
+    },
+    {
+      "color": "#e0b54a",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "lock",
+      "layer": "none",
+      "mass": 6.0,
+      "name": "Action lock",
+      "pts": [
+        [
+          102.0,
+          8.0
+        ],
+        [
+          109.5,
+          8.0
+        ],
+        [
+          109.5,
+          26.0
+        ],
+        [
+          102.0,
+          26.0
+        ]
+      ],
+      "rad": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "thick": 6.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "barlug",
+      "layer": "ABC",
+      "mass": 4.0,
+      "name": "Action bar lug",
+      "pts": [
+        [
+          104.5,
+          18.0
+        ],
+        [
+          109.5,
+          18.0
+        ],
+        [
+          109.5,
+          23.0
+        ],
+        [
+          104.5,
+          23.0
+        ]
+      ],
+      "thick": 6.0,
+      "weld": "w-bar",
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": true,
+      "id": "bar",
+      "layer": "none",
+      "mass": 30.0,
+      "name": "Action bar",
+      "pts": [
+        [
+          102.0,
+          14.0
+        ],
+        [
+          128.0,
+          14.0
+        ],
+        [
+          128.0,
+          58.6
+        ],
+        [
+          300.0,
+          58.6
+        ],
+        [
+          300.0,
+          62.6
+        ],
+        [
+          102.0,
+          62.6
+        ]
+      ],
+      "rad": [
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "thick": 2.0,
+      "weld": "w-bar",
+      "z": 8.5
+    },
+    {
+      "color": "#7a5236",
+      "control": {
+        "at": [
+          270.0,
+          44.3
+        ],
+        "dir": 180.0,
+        "force": 25.0,
+        "key": "none",
+        "kind": "handle"
+      },
+      "damp": 6.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "forend",
+      "layer": "none",
+      "mass": 80.0,
+      "name": "Fore-end",
+      "pts": [
+        [
+          220.0,
+          22.0
+        ],
+        [
+          320.0,
+          22.0
+        ],
+        [
+          320.0,
+          62.6
+        ],
+        [
+          220.0,
+          62.6
+        ]
+      ],
+      "rad": [
+        6.0,
+        6.0,
+        6.0,
+        6.0
+      ],
+      "thick": 34.0,
+      "weld": "w-bar",
+      "z": 0.0
+    },
+    {
+      "color": "#e0b54a",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "lifter_r",
+      "layer": "ABC",
+      "mass": 10.0,
+      "name": "Lifter (right)",
+      "pts": [
+        [
+          69.4,
+          31.6
+        ],
+        [
+          125.0,
+          31.6
+        ],
+        [
+          133.0,
+          35.6
+        ],
+        [
+          133.0,
+          58.4
+        ],
+        [
+          69.4,
+          58.4
+        ]
+      ],
+      "rad": [
+        0.5,
+        0.0,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "thick": 3.0,
+      "weld": "w-lifter_l",
+      "z": 5.0
+    },
+    {
+      "color": "#e0b54a",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "lifter_l",
+      "layer": "ABC",
+      "mass": 10.0,
+      "name": "Lifter (left)",
+      "pts": [
+        [
+          69.4,
+          31.6
+        ],
+        [
+          125.0,
+          31.6
+        ],
+        [
+          133.0,
+          35.6
+        ],
+        [
+          133.0,
+          58.4
+        ],
+        [
+          69.4,
+          58.4
+        ]
+      ],
+      "rad": [
+        0.5,
+        0.0,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "thick": 3.0,
+      "weld": "w-lifter_l",
+      "z": -5.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fcg": true,
+      "fixed": true,
+      "ghost": true,
+      "id": "trigger",
+      "layer": "none",
+      "name": "Trigger",
+      "pts": [
+        [
+          60.0,
+          56.3
+        ],
+        [
+          64.0,
+          56.3
+        ],
+        [
+          65.0,
+          68.3
+        ],
+        [
+          62.0,
+          74.3
+        ],
+        [
+          60.0,
+          74.3
+        ],
+        [
+          61.0,
+          66.3
+        ]
+      ],
+      "thick": 5.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "guard",
+      "layer": "none",
+      "name": "Trigger guard",
+      "pts": [
+        [
+          48.0,
+          56.3
+        ],
+        [
+          52.0,
+          56.3
+        ],
+        [
+          52.0,
+          74.3
+        ],
+        [
+          76.0,
+          74.3
+        ],
+        [
+          76.0,
+          56.3
+        ],
+        [
+          80.0,
+          56.3
+        ],
+        [
+          80.0,
+          78.3
+        ],
+        [
+          48.0,
+          78.3
+        ]
+      ],
+      "thick": 8.0,
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": false,
+    "breech": "bolt",
+    "burst": 3,
+    "cartImpulse": true,
+    "cartridge": {
+      "baseDia": 20.6,
+      "bulletDia": 18.5,
+      "bulletMass": 0.0,
+      "caseLen": 63.5,
+      "custom": [],
+      "headLen": 15.0,
+      "hullColor": 2955946751,
+      "kind": "shotshell",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": "12 gauge 00 buck",
+      "neckDia": 20.6,
+      "nose": "auto",
+      "noseLen": 0.0,
+      "oal": 63.5,
+      "projectiles": 9,
+      "rimDia": 22.8,
+      "rimThick": 1.5,
+      "rimmed": true,
+      "seat": 0.0,
+      "shotDia": 8.38,
+      "shoulderAt": 63.5,
+      "shoulderDia": 20.6,
+      "tailDia": 0.8,
+      "tailLen": 0.0,
+      "velocity": 400.0
+    },
+    "chamber": "barrel",
+    "cockAt": 40.0,
+    "doubleAction": false,
+    "dur": 1.0,
+    "extractor": "auto",
+    "face": [
+      150.0,
+      20.0
+    ],
+    "feed": 40.0,
+    "feedMode": "magazine",
+    "fireMode": "semi",
+    "hammer": "hammer",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 16.98,
+    "loaded": true,
+    "lockTime": 0.0,
+    "muzzle": [
+      550.0,
+      20.0
+    ],
+    "physicalFeed": true,
+    "round": [
+      63.5,
+      22.8
+    ],
+    "rounds": 6,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "fcgRequired": true,
+  "format": 1,
+  "friction": 0.12,
+  "joints": [
+    {
+      "a": "bolt",
+      "b": "rcv",
+      "lockRot": true,
+      "p": [
+        130.0,
+        20.0
+      ],
+      "path": [
+        [
+          12.900000000000006,
+          20.0
+        ],
+        [
+          130.0,
+          20.0
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "forend",
+      "b": "rcv",
+      "lockRot": true,
+      "p": [
+        270.0,
+        44.3
+      ],
+      "path": [
+        [
+          146.9,
+          44.3
+        ],
+        [
+          270.0,
+          44.3
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "bolt",
+      "b": "bar",
+      "lockRot": true,
+      "p": [
+        125.0,
+        17.0
+      ],
+      "path": [
+        [
+          123.5,
+          17.0
+        ],
+        [
+          131.0,
+          17.0
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "lock",
+      "b": "rcv",
+      "lockRot": true,
+      "p": [
+        105.5,
+        17.0
+      ],
+      "path": [
+        [
+          105.5,
+          17.0
+        ],
+        [
+          105.5,
+          -3.0
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "lock",
+      "b": "bar",
+      "lockRot": true,
+      "p": [
+        105.5,
+        17.0
+      ],
+      "path": [
+        [
+          104.0,
+          17.0
+        ],
+        [
+          107.0,
+          17.0
+        ],
+        [
+          111.0,
+          -3.0
+        ],
+        [
+          228.6,
+          -3.0
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "bolt",
+      "b": "rcv",
+      "catchAt": -0.05,
+      "holdShut": true,
+      "rel": "forend",
+      "releaseAt": 4.5,
+      "type": "latch"
+    },
+    {
+      "a": "lifter_r",
+      "b": "rcv",
+      "lockRot": true,
+      "p": [
+        101.0,
+        39.599999999999994
+      ],
+      "path": [
+        [
+          101.0,
+          39.599999999999994
+        ],
+        [
+          101.0,
+          63.89999999999999
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "lifter_r",
+      "b": "bar",
+      "lockRot": true,
+      "p": [
+        101.0,
+        39.599999999999994
+      ],
+      "path": [
+        [
+          99.5,
+          39.599999999999994
+        ],
+        [
+          214.1,
+          39.599999999999994
+        ],
+        [
+          220.1,
+          63.89999999999999
+        ],
+        [
+          224.1,
+          63.89999999999999
+        ]
+      ],
+      "type": "track"
+    }
+  ],
+  "name": "Pump-action shotgun",
+  "pose": {
+    "butt": {
+      "angle": 90.0,
+      "at": [
+        -248.0,
+        70.0
+      ],
+      "part": "stock"
+    },
+    "firing": {
+      "angle": 145.0,
+      "at": [
+        -45.0,
+        46.0
+      ],
+      "part": "stock"
+    },
+    "support": {
+      "angle": 0.0,
+      "at": [
+        270.0,
+        44.3
+      ],
+      "cradle": true,
+      "part": "forend"
+    }
+  },
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 0.05
+}

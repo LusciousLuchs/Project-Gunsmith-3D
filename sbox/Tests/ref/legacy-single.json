@@ -1,0 +1,202 @@
+{
+  "bodies": [
+    {
+      "color": "#6b5a48",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "frame",
+      "layer": "none",
+      "name": "Receiver + barrel",
+      "pts": [
+        [
+          0.0,
+          30.0
+        ],
+        [
+          140.0,
+          30.0
+        ],
+        [
+          140.0,
+          40.0
+        ],
+        [
+          520.0,
+          41.0
+        ],
+        [
+          520.0,
+          51.0
+        ],
+        [
+          140.0,
+          52.0
+        ],
+        [
+          140.0,
+          62.0
+        ],
+        [
+          0.0,
+          62.0
+        ]
+      ],
+      "rad": [
+        3.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        3.0
+      ],
+      "thick": 26.0,
+      "z": 0.0
+    },
+    {
+      "color": "#c9ccd2",
+      "damp": 7.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "bolt",
+      "layer": "none",
+      "mass": 380.0,
+      "name": "Bolt",
+      "pts": [
+        [
+          20.0,
+          37.0
+        ],
+        [
+          138.0,
+          37.0
+        ],
+        [
+          138.0,
+          55.0
+        ],
+        [
+          20.0,
+          55.0
+        ]
+      ],
+      "rad": [
+        3.0,
+        1.0,
+        1.0,
+        3.0
+      ],
+      "roll": {
+        "handle": 36.0,
+        "max": 90.0,
+        "min": 0.0,
+        "on": true
+      },
+      "thick": 18.0,
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": false,
+    "breech": "bolt",
+    "burst": 3,
+    "cartImpulse": true,
+    "cartridge": {
+      "baseDia": 9.58,
+      "bulletDia": 5.7,
+      "bulletMass": 4.0,
+      "caseLen": 44.7,
+      "custom": [],
+      "headLen": 8.0,
+      "hullColor": 2955946751,
+      "kind": "centerfire",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": "5.56x45mm",
+      "neckDia": 6.43,
+      "nose": "spitzer",
+      "noseLen": 14.0,
+      "oal": 57.4,
+      "projectiles": 1,
+      "rimDia": 9.6,
+      "rimThick": 1.14,
+      "rimmed": false,
+      "seat": 0.0,
+      "shotDia": 0.0,
+      "shoulderAt": 36.5,
+      "shoulderDia": 9.0,
+      "tailDia": 0.8,
+      "tailLen": 0.0,
+      "velocity": 940.0
+    },
+    "chamber": "frame",
+    "cockAt": 0.0,
+    "doubleAction": false,
+    "dur": 1.2,
+    "extractor": "auto",
+    "face": [
+      138.0,
+      46.0
+    ],
+    "feed": 60.0,
+    "feedMode": "single",
+    "fireMode": "semi",
+    "hammer": "striker",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 5.08,
+    "loaded": false,
+    "lockTime": 0.0,
+    "muzzle": [
+      520.0,
+      46.0
+    ],
+    "physicalFeed": false,
+    "round": [
+      57.4,
+      9.6
+    ],
+    "rounds": 0,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "format": 1,
+  "friction": 0.12,
+  "joints": [
+    {
+      "a": "bolt",
+      "b": "frame",
+      "lockRot": true,
+      "p": [
+        80.0,
+        46.0
+      ],
+      "path": [
+        [
+          -10.0,
+          46.0
+        ],
+        [
+          80.0,
+          46.0
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "bolt",
+      "b": "frame",
+      "blockOpen": true,
+      "type": "lug",
+      "unlock": 70.0
+    }
+  ],
+  "name": "Single-shot rifle",
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 1.0
+}

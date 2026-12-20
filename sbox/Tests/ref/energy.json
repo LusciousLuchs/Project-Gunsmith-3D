@@ -1,0 +1,315 @@
+{
+  "bodies": [
+    {
+      "color": "#3a4250",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "receiver",
+      "layer": "none",
+      "material": "polymer",
+      "name": "Receiver",
+      "pts": [
+        [
+          0.0,
+          30.0
+        ],
+        [
+          250.0,
+          30.0
+        ],
+        [
+          262.0,
+          42.0
+        ],
+        [
+          262.0,
+          68.0
+        ],
+        [
+          0.0,
+          68.0
+        ]
+      ],
+      "thick": 34.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#9aa4b4",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "emitter",
+      "layer": "none",
+      "material": "alloy",
+      "name": "Emitter",
+      "pts": [
+        [
+          262.0,
+          42.0
+        ],
+        [
+          350.0,
+          44.0
+        ],
+        [
+          350.0,
+          56.0
+        ],
+        [
+          262.0,
+          58.0
+        ]
+      ],
+      "thick": 22.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#30c0ff",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "coil",
+      "layer": "none",
+      "material": "alloy",
+      "name": "Coil",
+      "pts": [
+        [
+          280.0,
+          40.0
+        ],
+        [
+          300.0,
+          40.0
+        ],
+        [
+          300.0,
+          60.0
+        ],
+        [
+          280.0,
+          60.0
+        ]
+      ],
+      "thick": 28.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#8c949e",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "heatSink": true,
+      "id": "fins",
+      "layer": "none",
+      "material": "aluminum",
+      "name": "Cooling fins",
+      "pts": [
+        [
+          200.0,
+          22.0
+        ],
+        [
+          258.0,
+          22.0
+        ],
+        [
+          258.0,
+          30.0
+        ],
+        [
+          200.0,
+          30.0
+        ]
+      ],
+      "thick": 30.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#22262e",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "grip",
+      "layer": "none",
+      "material": "polymer",
+      "name": "Grip",
+      "pts": [
+        [
+          40.0,
+          68.0
+        ],
+        [
+          72.0,
+          68.0
+        ],
+        [
+          60.0,
+          140.0
+        ],
+        [
+          26.0,
+          140.0
+        ]
+      ],
+      "thick": 30.0,
+      "weld": "body",
+      "z": 0.0
+    },
+    {
+      "color": "#d0a030",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "battery",
+      "layer": "none",
+      "material": "polymer",
+      "name": "Battery",
+      "pts": [
+        [
+          100.0,
+          68.0
+        ],
+        [
+          150.0,
+          68.0
+        ],
+        [
+          150.0,
+          118.0
+        ],
+        [
+          100.0,
+          118.0
+        ]
+      ],
+      "thick": 26.0,
+      "z": 0.0
+    },
+    {
+      "color": "#101418",
+      "counter": true,
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "counter",
+      "layer": "none",
+      "material": "polymer",
+      "name": "Ammo counter",
+      "pts": [
+        [
+          150.0,
+          20.0
+        ],
+        [
+          205.0,
+          20.0
+        ],
+        [
+          205.0,
+          30.0
+        ],
+        [
+          150.0,
+          30.0
+        ]
+      ],
+      "thick": 20.0,
+      "weld": "body",
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": false,
+    "breech": "receiver",
+    "burst": 3,
+    "cartImpulse": true,
+    "cartridge": {
+      "baseDia": 9.93,
+      "bulletDia": 9.01,
+      "bulletMass": 7.45,
+      "caseLen": 19.15,
+      "custom": [],
+      "headLen": 8.0,
+      "hullColor": 2955946751,
+      "kind": "centerfire",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": "9x19mm",
+      "neckDia": 9.65,
+      "nose": "auto",
+      "noseLen": 7.5,
+      "oal": 29.69,
+      "projectiles": 1,
+      "rimDia": 9.96,
+      "rimThick": 1.27,
+      "rimmed": false,
+      "seat": 0.0,
+      "shotDia": 0.0,
+      "shoulderAt": 19.15,
+      "shoulderDia": 9.65,
+      "tailDia": 0.8,
+      "tailLen": 0.0,
+      "velocity": 360.0
+    },
+    "chamber": "emitter",
+    "cockAt": 8.0,
+    "doubleAction": false,
+    "dur": 1.0,
+    "extractor": "auto",
+    "face": [
+      60.0,
+      50.0
+    ],
+    "feed": 20.0,
+    "feedMode": "magazine",
+    "fireMode": "semi",
+    "hammer": "striker",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 3.0,
+    "loaded": true,
+    "lockTime": 0.0,
+    "muzzle": [
+      350.0,
+      50.0
+    ],
+    "physicalFeed": false,
+    "round": [
+      20.0,
+      9.0
+    ],
+    "rounds": 10,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "energy": {
+    "auto": true,
+    "battery": "battery",
+    "color": 817954815,
+    "damage": 22.0,
+    "kind": "bolt",
+    "pellets": 6,
+    "power": "battery",
+    "rate": 7.0,
+    "recharge": 4.0,
+    "shots": 30,
+    "socketDeg": 270.0,
+    "speed": 160.0,
+    "spread": 0.4,
+    "swapTime": 1.2
+  },
+  "format": 1,
+  "friction": 0.12,
+  "joints": [],
+  "name": "New energy weapon",
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 0.02
+}

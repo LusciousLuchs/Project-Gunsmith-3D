@@ -1,0 +1,587 @@
+{
+  "bodies": [
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "shield",
+      "layer": "ABC",
+      "name": "Recoil shield",
+      "pts": [
+        [
+          50.0,
+          7.0
+        ],
+        [
+          60.0,
+          7.0
+        ],
+        [
+          60.0,
+          51.75
+        ],
+        [
+          50.0,
+          51.75
+        ]
+      ],
+      "rad": [
+        2.0,
+        0.5,
+        0.5,
+        2.0
+      ],
+      "thick": 34.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "strap",
+      "layer": "ABC",
+      "name": "Top strap",
+      "pts": [
+        [
+          56.0,
+          7.0
+        ],
+        [
+          105.0,
+          7.0
+        ],
+        [
+          105.0,
+          13.15
+        ],
+        [
+          56.0,
+          13.15
+        ]
+      ],
+      "rad": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "thick": 14.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "lowerframe",
+      "layer": "ABC",
+      "name": "Frame under the cylinder",
+      "pts": [
+        [
+          56.0,
+          51.35
+        ],
+        [
+          105.0,
+          51.35
+        ],
+        [
+          105.0,
+          58.75
+        ],
+        [
+          56.0,
+          58.75
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        2.0,
+        2.0
+      ],
+      "thick": 20.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "forestrap",
+      "layer": "ABC",
+      "name": "Frame front",
+      "pts": [
+        [
+          101.3,
+          7.0
+        ],
+        [
+          107.0,
+          7.0
+        ],
+        [
+          107.0,
+          58.75
+        ],
+        [
+          101.3,
+          58.75
+        ]
+      ],
+      "rad": [
+        0.5,
+        1.0,
+        1.0,
+        0.5
+      ],
+      "thick": 18.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3a6fc4",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "cylinder",
+      "layer": "ABC",
+      "name": "Cylinder (6 chambers)",
+      "pts": [
+        [
+          60.0,
+          13.75
+        ],
+        [
+          101.0,
+          13.75
+        ],
+        [
+          101.0,
+          50.75
+        ],
+        [
+          60.0,
+          50.75
+        ]
+      ],
+      "rad": [
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ],
+      "round": true,
+      "thick": 37.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "barrel",
+      "layer": "ABC",
+      "name": "Barrel",
+      "pts": [
+        [
+          101.3,
+          13.0
+        ],
+        [
+          203.3,
+          13.0
+        ],
+        [
+          203.3,
+          27.0
+        ],
+        [
+          101.3,
+          27.0
+        ]
+      ],
+      "round": true,
+      "thick": 14.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "lug",
+      "layer": "ABC",
+      "name": "Ejector rod housing",
+      "pts": [
+        [
+          107.0,
+          27.0
+        ],
+        [
+          171.0,
+          27.0
+        ],
+        [
+          171.0,
+          35.0
+        ],
+        [
+          107.0,
+          35.0
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        3.0,
+        3.0
+      ],
+      "thick": 10.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "sight",
+      "layer": "ABC",
+      "name": "Front sight",
+      "pts": [
+        [
+          189.3,
+          13.0
+        ],
+        [
+          199.3,
+          13.0
+        ],
+        [
+          197.3,
+          7.0
+        ],
+        [
+          191.3,
+          7.0
+        ]
+      ],
+      "thick": 3.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "gripframe",
+      "layer": "ABC",
+      "name": "Grip frame",
+      "pts": [
+        [
+          50.0,
+          51.75
+        ],
+        [
+          58.0,
+          58.75
+        ],
+        [
+          54.0,
+          80.75
+        ],
+        [
+          40.0,
+          126.75
+        ],
+        [
+          14.0,
+          126.75
+        ],
+        [
+          16.0,
+          106.75
+        ],
+        [
+          30.0,
+          62.75
+        ],
+        [
+          38.0,
+          16.0
+        ]
+      ],
+      "rad": [
+        1.0,
+        2.0,
+        4.0,
+        6.0,
+        6.0,
+        6.0,
+        6.0,
+        3.0
+      ],
+      "thick": 14.0,
+      "z": 0.0
+    },
+    {
+      "color": "#7a5236",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "grips",
+      "layer": "none",
+      "name": "Grips",
+      "pts": [
+        [
+          51.0,
+          60.75
+        ],
+        [
+          38.0,
+          124.75
+        ],
+        [
+          16.0,
+          124.75
+        ],
+        [
+          19.0,
+          100.75
+        ],
+        [
+          33.0,
+          62.75
+        ]
+      ],
+      "rad": [
+        3.0,
+        6.0,
+        6.0,
+        6.0,
+        3.0
+      ],
+      "thick": 26.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "guard",
+      "layer": "none",
+      "name": "Trigger guard",
+      "pts": [
+        [
+          58.0,
+          58.75
+        ],
+        [
+          63.0,
+          58.75
+        ],
+        [
+          63.0,
+          78.75
+        ],
+        [
+          46.0,
+          84.75
+        ],
+        [
+          42.0,
+          80.75
+        ],
+        [
+          54.0,
+          76.75
+        ],
+        [
+          58.0,
+          64.75
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        4.0,
+        4.0,
+        2.0,
+        2.0,
+        0.0
+      ],
+      "thick": 8.0,
+      "z": 0.0
+    },
+    {
+      "color": "#e0b54a",
+      "damp": 0.0,
+      "fcg": true,
+      "fixed": true,
+      "ghost": true,
+      "id": "trigger",
+      "layer": "none",
+      "name": "Trigger",
+      "pts": [
+        [
+          52.0,
+          58.75
+        ],
+        [
+          57.0,
+          58.75
+        ],
+        [
+          55.0,
+          74.75
+        ],
+        [
+          51.0,
+          75.75
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        2.0,
+        1.0
+      ],
+      "thick": 6.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "hammer",
+      "layer": "none",
+      "name": "Hammer",
+      "pts": [
+        [
+          50.0,
+          14.0
+        ],
+        [
+          56.0,
+          10.0
+        ],
+        [
+          46.0,
+          -2.0
+        ],
+        [
+          36.0,
+          -2.0
+        ],
+        [
+          40.0,
+          6.0
+        ],
+        [
+          44.0,
+          24.0
+        ]
+      ],
+      "rad": [
+        0.5,
+        0.5,
+        2.0,
+        3.0,
+        2.0,
+        1.0
+      ],
+      "thick": 7.0,
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": false,
+    "breech": "shield",
+    "burst": 3,
+    "cartImpulse": true,
+    "cartridge": {
+      "baseDia": 9.6,
+      "bulletDia": 9.07,
+      "bulletMass": 10.2,
+      "caseLen": 29.3,
+      "custom": [],
+      "headLen": 8.0,
+      "hullColor": 2955946751,
+      "kind": "centerfire",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": ".38 Special",
+      "neckDia": 9.6,
+      "nose": "round",
+      "noseLen": 7.0,
+      "oal": 39.4,
+      "projectiles": 1,
+      "rimDia": 11.2,
+      "rimThick": 1.4,
+      "rimmed": true,
+      "seat": 0.0,
+      "shotDia": 0.0,
+      "shoulderAt": 29.3,
+      "shoulderDia": 9.6,
+      "tailDia": 0.8,
+      "tailLen": 0.0,
+      "velocity": 270.0
+    },
+    "chamber": "cylinder",
+    "cockAt": 0.0,
+    "cylinder": {
+      "chambers": 6
+    },
+    "doubleAction": true,
+    "dur": 0.8,
+    "extractor": "auto",
+    "face": [
+      60.0,
+      20.0
+    ],
+    "feed": 40.0,
+    "feedMode": "single",
+    "fireMode": "semi",
+    "hammer": "hammer",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 3.72,
+    "loaded": true,
+    "lockTime": 0.0,
+    "muzzle": [
+      203.3,
+      20.0
+    ],
+    "physicalFeed": true,
+    "round": [
+      39.4,
+      11.2
+    ],
+    "rounds": 6,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "fcgRequired": true,
+  "format": 1,
+  "friction": 0.12,
+  "joints": [],
+  "name": "Double-action revolver",
+  "pose": {
+    "firing": {
+      "angle": 112.0,
+      "at": [
+        36.0,
+        90.75
+      ],
+      "part": "gripframe"
+    }
+  },
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 0.05
+}

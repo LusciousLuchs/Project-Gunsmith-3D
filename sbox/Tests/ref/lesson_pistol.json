@@ -1,0 +1,452 @@
+{
+  "bodies": [
+    {
+      "carves": [
+        {
+          "at": [
+            93.155,
+            50.0,
+            0.0
+          ],
+          "depth": 0.0,
+          "dir": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "h": 24.0,
+          "name": "Magazine well",
+          "shape": "rect",
+          "spin": 0.0,
+          "w": 38.09
+        }
+      ],
+      "color": "#5d6575",
+      "damp": 0.0,
+      "fcg": true,
+      "fixed": true,
+      "ghost": true,
+      "id": "frame",
+      "layer": "ABC",
+      "name": "Frame",
+      "pts": [
+        [
+          0.0,
+          40.0
+        ],
+        [
+          220.0,
+          40.0
+        ],
+        [
+          220.0,
+          60.0
+        ],
+        [
+          0.0,
+          60.0
+        ]
+      ],
+      "thick": 20.0,
+      "z": 0.0
+    },
+    {
+      "barrel": {
+        "cartridge": {
+          "baseDia": 9.93,
+          "bulletDia": 9.01,
+          "bulletMass": 7.45,
+          "caseLen": 19.15,
+          "custom": [],
+          "headLen": 8.0,
+          "hullColor": 2955946751,
+          "kind": "centerfire",
+          "massFromShape": false,
+          "meplat": 0.0,
+          "name": "9x19mm",
+          "neckDia": 9.65,
+          "nose": "round",
+          "noseLen": 7.5,
+          "oal": 29.69,
+          "projectiles": 1,
+          "rimDia": 9.96,
+          "rimThick": 1.27,
+          "rimmed": false,
+          "seat": 0.0,
+          "shotDia": 0.0,
+          "shoulderAt": 19.15,
+          "shoulderDia": 9.65,
+          "tailDia": 0.8,
+          "tailLen": 0.0,
+          "velocity": 360.0
+        },
+        "grooves": 6,
+        "muzzleEnd": 1,
+        "rifled": true,
+        "twist": 254.0,
+        "weighed": true
+      },
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "barrel",
+      "layer": "ABC",
+      "name": "Barrel",
+      "nameAuto": true,
+      "pts": [
+        [
+          110.0,
+          40.0
+        ],
+        [
+          137.15,
+          40.0
+        ],
+        [
+          152.15,
+          39.025
+        ],
+        [
+          220.0,
+          39.025
+        ],
+        [
+          220.0,
+          23.015
+        ],
+        [
+          152.15,
+          23.015
+        ],
+        [
+          137.15,
+          22.04
+        ],
+        [
+          110.0,
+          22.04
+        ]
+      ],
+      "round": true,
+      "thick": 17.96,
+      "z": 0.0
+    },
+    {
+      "bolt": true,
+      "color": "#3f7fe0",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "bolt",
+      "layer": "ABC",
+      "mass": 560.0,
+      "name": "Slide",
+      "pts": [
+        [
+          48.0,
+          20.02
+        ],
+        [
+          110.0,
+          20.02
+        ],
+        [
+          110.0,
+          32.019999999999996
+        ],
+        [
+          48.0,
+          32.019999999999996
+        ]
+      ],
+      "thick": 18.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3d434f",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": true,
+      "id": "mag",
+      "layer": "none",
+      "magazine": {
+        "cap": 10,
+        "gen": {
+          "H": 81.97112000000001,
+          "W": 35.09,
+          "angle": 0.0,
+          "curve": 0.0,
+          "side": 0,
+          "stack": 2,
+          "top": [
+            93.155,
+            25.940399999999997
+          ],
+          "wall": 1.2
+        }
+      },
+      "mass": 74.0,
+      "name": "Magazine",
+      "pts": [
+        [
+          75.61,
+          25.94
+        ],
+        [
+          75.61,
+          46.43
+        ],
+        [
+          75.61,
+          66.93
+        ],
+        [
+          75.61,
+          87.42
+        ],
+        [
+          75.61,
+          107.91
+        ],
+        [
+          110.7,
+          107.91
+        ],
+        [
+          110.7,
+          87.42
+        ],
+        [
+          110.7,
+          66.93
+        ],
+        [
+          110.7,
+          46.43
+        ],
+        [
+          110.7,
+          25.94
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.5,
+        2.5,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "thick": 19.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "ejector",
+      "layer": "ABC",
+      "name": "Ejector",
+      "pts": [
+        [
+          72.81,
+          32.31999999999999
+        ],
+        [
+          76.81,
+          32.31999999999999
+        ],
+        [
+          76.81,
+          38.019999999999996
+        ],
+        [
+          72.81,
+          38.019999999999996
+        ]
+      ],
+      "thick": 3.0,
+      "z": -3.0
+    },
+    {
+      "color": "#2b2f36",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "grip",
+      "layer": "ABC",
+      "material": "polymer",
+      "name": "Grip",
+      "pts": [
+        [
+          37.61,
+          60.0
+        ],
+        [
+          71.61,
+          60.0
+        ],
+        [
+          59.61,
+          140.0
+        ],
+        [
+          29.61,
+          140.0
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        6.0,
+        6.0
+      ],
+      "thick": 28.0,
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": false,
+    "breech": "bolt",
+    "burst": 3,
+    "cartImpulse": true,
+    "cartridge": {
+      "baseDia": 9.93,
+      "bulletDia": 9.01,
+      "bulletMass": 7.45,
+      "caseLen": 19.15,
+      "custom": [],
+      "headLen": 8.0,
+      "hullColor": 2955946751,
+      "kind": "centerfire",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": "9x19mm",
+      "neckDia": 9.65,
+      "nose": "round",
+      "noseLen": 7.5,
+      "oal": 29.69,
+      "projectiles": 1,
+      "rimDia": 9.96,
+      "rimThick": 1.27,
+      "rimmed": false,
+      "seat": 0.0,
+      "shotDia": 0.0,
+      "shoulderAt": 19.15,
+      "shoulderDia": 9.65,
+      "tailDia": 0.8,
+      "tailLen": 0.0,
+      "velocity": 360.0
+    },
+    "chamber": "barrel",
+    "cockAt": 8.0,
+    "doubleAction": false,
+    "dur": 1.0,
+    "extractor": "auto",
+    "face": [
+      110.0,
+      31.02
+    ],
+    "feed": 20.0,
+    "feedMode": "magazine",
+    "fireMode": "semi",
+    "hammer": "striker",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 3.62,
+    "loaded": true,
+    "lockTime": 0.0,
+    "muzzle": [
+      220.0,
+      31.02
+    ],
+    "physicalFeed": true,
+    "round": [
+      29.69,
+      9.96
+    ],
+    "rounds": 10,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "fcgRequired": true,
+  "format": 1,
+  "friction": 0.12,
+  "joints": [
+    {
+      "a": "bolt",
+      "b": "frame",
+      "lockRot": true,
+      "p": [
+        79.0,
+        31.02
+      ],
+      "path": [
+        [
+          41.31,
+          31.02
+        ],
+        [
+          79.0,
+          31.02
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "bolt",
+      "b": "frame",
+      "coilDia": 8.0,
+      "damp": 0.0,
+      "flip": false,
+      "guide": "",
+      "k": 0.8,
+      "kind": "coil",
+      "pa": [
+        48.0,
+        27.02
+      ],
+      "pb": [
+        -19.689999999999998,
+        27.02
+      ],
+      "preload": 1.0,
+      "rest": 97.69,
+      "turns": 14.0,
+      "type": "spring",
+      "wire": 1.0
+    },
+    {
+      "a": "mag",
+      "b": "frame",
+      "lockRot": false,
+      "p": [
+        93.155,
+        35.9404
+      ],
+      "path": [
+        [
+          93.155,
+          35.9404
+        ],
+        [
+          93.155,
+          123.91152000000001
+        ]
+      ],
+      "type": "magwell"
+    }
+  ],
+  "name": "Untitled action",
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 0.05
+}

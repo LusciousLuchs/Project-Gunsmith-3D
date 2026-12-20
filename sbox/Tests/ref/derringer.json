@@ -1,0 +1,467 @@
+{
+  "bodies": [
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "frame",
+      "layer": "ABC",
+      "name": "Frame",
+      "pts": [
+        [
+          44.0,
+          11.0
+        ],
+        [
+          60.0,
+          11.0
+        ],
+        [
+          60.0,
+          45.0
+        ],
+        [
+          54.0,
+          51.0
+        ],
+        [
+          40.0,
+          94.0
+        ],
+        [
+          24.0,
+          98.0
+        ],
+        [
+          16.0,
+          91.0
+        ],
+        [
+          30.0,
+          47.0
+        ],
+        [
+          36.0,
+          16.0
+        ]
+      ],
+      "rad": [
+        3.0,
+        0.5,
+        0.5,
+        4.0,
+        6.0,
+        8.0,
+        8.0,
+        6.0,
+        4.0
+      ],
+      "thick": 16.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "shield",
+      "layer": "ABC",
+      "name": "Standing breech",
+      "pts": [
+        [
+          52.0,
+          14.0
+        ],
+        [
+          60.0,
+          14.0
+        ],
+        [
+          60.0,
+          44.0
+        ],
+        [
+          52.0,
+          44.0
+        ]
+      ],
+      "rad": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "thick": 16.0,
+      "z": 0.0
+    },
+    {
+      "color": "#7a5236",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "grips",
+      "layer": "none",
+      "name": "Grips",
+      "pts": [
+        [
+          50.0,
+          53.0
+        ],
+        [
+          39.0,
+          91.0
+        ],
+        [
+          25.0,
+          94.0
+        ],
+        [
+          19.0,
+          89.0
+        ],
+        [
+          32.0,
+          50.0
+        ]
+      ],
+      "rad": [
+        3.0,
+        6.0,
+        6.0,
+        6.0,
+        3.0
+      ],
+      "thick": 20.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "control": {
+        "at": [
+          130.0,
+          20.0
+        ],
+        "dir": 270.0,
+        "force": 20.0,
+        "key": "none",
+        "kind": "handle"
+      },
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "block",
+      "layer": "ABC",
+      "mass": 60.0,
+      "name": "Barrel block",
+      "pts": [
+        [
+          60.0,
+          11.0
+        ],
+        [
+          76.0,
+          11.0
+        ],
+        [
+          76.0,
+          44.0
+        ],
+        [
+          60.0,
+          44.0
+        ]
+      ],
+      "rad": [
+        0.5,
+        1.0,
+        1.0,
+        0.5
+      ],
+      "thick": 17.0,
+      "weld": "w-upper",
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "upper",
+      "layer": "ABC",
+      "mass": 40.0,
+      "name": "Upper barrel",
+      "pts": [
+        [
+          76.0,
+          12.8
+        ],
+        [
+          136.0,
+          12.8
+        ],
+        [
+          136.0,
+          27.2
+        ],
+        [
+          76.0,
+          27.2
+        ]
+      ],
+      "round": true,
+      "thick": 14.4,
+      "weld": "w-upper",
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "lower",
+      "layer": "ABC",
+      "mass": 40.0,
+      "name": "Lower barrel",
+      "pts": [
+        [
+          76.0,
+          27.8
+        ],
+        [
+          136.0,
+          27.8
+        ],
+        [
+          136.0,
+          42.2
+        ],
+        [
+          76.0,
+          42.2
+        ]
+      ],
+      "round": true,
+      "thick": 14.4,
+      "weld": "w-upper",
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "rib",
+      "layer": "ABC",
+      "mass": 6.0,
+      "name": "Rib",
+      "pts": [
+        [
+          76.0,
+          11.6
+        ],
+        [
+          134.0,
+          11.6
+        ],
+        [
+          134.0,
+          14.3
+        ],
+        [
+          76.0,
+          14.3
+        ]
+      ],
+      "thick": 4.0,
+      "weld": "w-upper",
+      "z": 0.0
+    },
+    {
+      "color": "#e0b54a",
+      "damp": 0.0,
+      "fcg": true,
+      "fixed": true,
+      "ghost": true,
+      "id": "trigger",
+      "layer": "none",
+      "name": "Trigger",
+      "pts": [
+        [
+          48.0,
+          49.0
+        ],
+        [
+          52.0,
+          49.0
+        ],
+        [
+          51.0,
+          59.0
+        ],
+        [
+          48.0,
+          61.0
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        1.5,
+        1.0
+      ],
+      "thick": 5.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "hammer",
+      "layer": "none",
+      "name": "Hammer",
+      "pts": [
+        [
+          38.0,
+          17.0
+        ],
+        [
+          44.0,
+          13.0
+        ],
+        [
+          36.0,
+          3.0
+        ],
+        [
+          30.0,
+          4.0
+        ],
+        [
+          33.0,
+          17.0
+        ]
+      ],
+      "rad": [
+        0.5,
+        0.5,
+        2.0,
+        2.0,
+        0.5
+      ],
+      "thick": 5.0,
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": false,
+    "breech": "shield",
+    "burst": 3,
+    "cartImpulse": true,
+    "cartridge": {
+      "baseDia": 10.4,
+      "bulletDia": 10.4,
+      "bulletMass": 8.4,
+      "caseLen": 11.7,
+      "custom": [],
+      "headLen": 8.0,
+      "hullColor": 2955946751,
+      "kind": "rimfire",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": ".41 Short",
+      "neckDia": 10.4,
+      "nose": "round",
+      "noseLen": 6.0,
+      "oal": 23.4,
+      "projectiles": 1,
+      "rimDia": 11.2,
+      "rimThick": 1.0,
+      "rimmed": true,
+      "seat": 0.0,
+      "shotDia": 0.0,
+      "shoulderAt": 11.7,
+      "shoulderDia": 10.4,
+      "tailDia": 0.8,
+      "tailLen": 0.0,
+      "velocity": 130.0
+    },
+    "chamber": "block",
+    "cockAt": 0.0,
+    "doubleAction": false,
+    "dur": 1.0,
+    "extractor": "auto",
+    "face": [
+      60.0,
+      20.0
+    ],
+    "feed": 40.0,
+    "feedMode": "single",
+    "fireMode": "semi",
+    "fireOrder": "turn",
+    "hammer": "hammer",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 1.47,
+    "loaded": true,
+    "lockTime": 0.0,
+    "more": [
+      {
+        "breech": "shield",
+        "chamber": "block",
+        "face": [
+          60.0,
+          35.0
+        ],
+        "loaded": true,
+        "muzzle": [
+          136.0,
+          35.0
+        ]
+      }
+    ],
+    "muzzle": [
+      136.0,
+      20.0
+    ],
+    "physicalFeed": true,
+    "round": [
+      23.4,
+      11.2
+    ],
+    "rounds": 2,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "fcgRequired": true,
+  "format": 1,
+  "friction": 0.12,
+  "joints": [
+    {
+      "a": "block",
+      "b": "frame",
+      "p": [
+        60.0,
+        11.0
+      ],
+      "type": "pin"
+    }
+  ],
+  "name": "Over-under derringer",
+  "pose": {
+    "firing": {
+      "angle": 108.0,
+      "at": [
+        35.0,
+        72.0
+      ],
+      "part": "frame"
+    }
+  },
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 0.05
+}

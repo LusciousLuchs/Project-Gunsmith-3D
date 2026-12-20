@@ -1,0 +1,466 @@
+{
+  "bodies": [
+    {
+      "carves": [
+        {
+          "at": [
+            103.3,
+            50.0,
+            0.0
+          ],
+          "depth": 0.0,
+          "dir": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "h": 24.0,
+          "name": "Magazine well",
+          "shape": "rect",
+          "spin": 0.0,
+          "w": 65.79999999999998
+        }
+      ],
+      "color": "#5d6575",
+      "damp": 0.0,
+      "fcg": true,
+      "fixed": true,
+      "ghost": true,
+      "id": "frame",
+      "layer": "ABC",
+      "name": "Frame",
+      "pts": [
+        [
+          0.0,
+          40.0
+        ],
+        [
+          220.0,
+          40.0
+        ],
+        [
+          220.0,
+          60.0
+        ],
+        [
+          0.0,
+          60.0
+        ]
+      ],
+      "thick": 20.0,
+      "z": 0.0
+    },
+    {
+      "barrel": {
+        "cartridge": {
+          "baseDia": 9.58,
+          "bulletDia": 5.7,
+          "bulletMass": 4.0,
+          "caseLen": 44.7,
+          "custom": [],
+          "headLen": 8.0,
+          "hullColor": 2955946751,
+          "kind": "centerfire",
+          "massFromShape": false,
+          "meplat": 0.0,
+          "name": "5.56x45mm",
+          "neckDia": 6.43,
+          "nose": "spitzer",
+          "noseLen": 14.0,
+          "oal": 57.4,
+          "projectiles": 1,
+          "rimDia": 9.6,
+          "rimThick": 1.14,
+          "rimmed": false,
+          "seat": 0.0,
+          "shotDia": 0.0,
+          "shoulderAt": 36.5,
+          "shoulderDia": 9.0,
+          "tailDia": 0.8,
+          "tailLen": 0.0,
+          "velocity": 940.0
+        },
+        "grooves": 6,
+        "muzzleEnd": 1,
+        "rifled": true,
+        "twist": 254.0,
+        "weighed": true
+      },
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "barrel",
+      "layer": "ABC",
+      "name": "Barrel",
+      "nameAuto": true,
+      "pts": [
+        [
+          150.0,
+          39.82
+        ],
+        [
+          202.7,
+          39.82
+        ],
+        [
+          217.7,
+          37.37
+        ],
+        [
+          450.0,
+          37.37
+        ],
+        [
+          450.0,
+          24.67
+        ],
+        [
+          217.7,
+          24.67
+        ],
+        [
+          202.7,
+          22.22
+        ],
+        [
+          150.0,
+          22.22
+        ]
+      ],
+      "round": true,
+      "thick": 17.6,
+      "z": 0.0
+    },
+    {
+      "bolt": true,
+      "color": "#3f7fe0",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "bolt",
+      "layer": "ABC",
+      "mass": 180.0,
+      "name": "Bolt",
+      "pts": [
+        [
+          40.0,
+          25.52
+        ],
+        [
+          150.0,
+          25.52
+        ],
+        [
+          150.0,
+          33.519999999999996
+        ],
+        [
+          40.0,
+          33.519999999999996
+        ]
+      ],
+      "rad": [
+        2.0,
+        0.5,
+        0.5,
+        2.0
+      ],
+      "roll": {
+        "handle": 30.0,
+        "max": 90.0,
+        "min": 0.0,
+        "on": true
+      },
+      "thick": 11.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3d434f",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "mag",
+      "layer": "none",
+      "magazine": {
+        "builtIn": true,
+        "cap": 5,
+        "clip": {
+          "kind": "stripper",
+          "size": 5
+        },
+        "gen": {
+          "H": 52.3136,
+          "W": 62.8,
+          "angle": 0.0,
+          "curve": 0.0,
+          "side": 0,
+          "stack": 2,
+          "top": [
+            103.3,
+            28.519999999999996
+          ],
+          "wall": 1.2
+        },
+        "lipRelease": 0.15
+      },
+      "mass": 63.0,
+      "name": "Magazine",
+      "pts": [
+        [
+          71.9,
+          28.52
+        ],
+        [
+          71.9,
+          41.6
+        ],
+        [
+          71.9,
+          54.68
+        ],
+        [
+          71.9,
+          67.76
+        ],
+        [
+          71.9,
+          80.83
+        ],
+        [
+          134.7,
+          80.83
+        ],
+        [
+          134.7,
+          67.76
+        ],
+        [
+          134.7,
+          54.68
+        ],
+        [
+          134.7,
+          41.6
+        ],
+        [
+          134.7,
+          28.52
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.5,
+        2.5,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "thick": 19.0,
+      "z": 0.0
+    },
+    {
+      "color": "#c9ccd2",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "ramp",
+      "layer": "ABC",
+      "name": "Feed ramp",
+      "pts": [
+        [
+          136.0,
+          40.019999999999996
+        ],
+        [
+          150.0,
+          36.215999999999994
+        ],
+        [
+          150.0,
+          45.019999999999996
+        ],
+        [
+          136.0,
+          45.019999999999996
+        ]
+      ],
+      "thick": 6.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f4654",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "ejector",
+      "layer": "ABC",
+      "name": "Ejector",
+      "pts": [
+        [
+          69.1,
+          33.81999999999999
+        ],
+        [
+          73.1,
+          33.81999999999999
+        ],
+        [
+          73.1,
+          39.519999999999996
+        ],
+        [
+          69.1,
+          39.519999999999996
+        ]
+      ],
+      "thick": 3.0,
+      "z": -3.0
+    },
+    {
+      "color": "#7a5232",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "stock",
+      "layer": "none",
+      "material": "wood",
+      "name": "Stock",
+      "pts": [
+        [
+          0.0,
+          42.0
+        ],
+        [
+          -260.0,
+          54.0
+        ],
+        [
+          -260.0,
+          130.0
+        ],
+        [
+          -230.0,
+          130.0
+        ],
+        [
+          -90.0,
+          70.0
+        ],
+        [
+          0.0,
+          60.0
+        ]
+      ],
+      "rad": [
+        0.0,
+        4.0,
+        6.0,
+        6.0,
+        20.0,
+        0.0
+      ],
+      "thick": 34.0,
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": false,
+    "breech": "bolt",
+    "burst": 3,
+    "cartImpulse": true,
+    "cartridge": {
+      "baseDia": 9.58,
+      "bulletDia": 5.7,
+      "bulletMass": 4.0,
+      "caseLen": 44.7,
+      "custom": [],
+      "headLen": 8.0,
+      "hullColor": 2955946751,
+      "kind": "centerfire",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": "5.56x45mm",
+      "neckDia": 6.43,
+      "nose": "spitzer",
+      "noseLen": 14.0,
+      "oal": 57.4,
+      "projectiles": 1,
+      "rimDia": 9.6,
+      "rimThick": 1.14,
+      "rimmed": false,
+      "seat": 0.0,
+      "shotDia": 0.0,
+      "shoulderAt": 36.5,
+      "shoulderDia": 9.0,
+      "tailDia": 0.8,
+      "tailLen": 0.0,
+      "velocity": 940.0
+    },
+    "chamber": "barrel",
+    "cockAt": 8.0,
+    "doubleAction": false,
+    "dur": 1.0,
+    "extractor": "auto",
+    "face": [
+      150.0,
+      31.02
+    ],
+    "feed": 20.0,
+    "feedMode": "magazine",
+    "fireMode": "semi",
+    "hammer": "striker",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 5.08,
+    "loaded": true,
+    "lockTime": 0.0,
+    "muzzle": [
+      450.0,
+      31.02
+    ],
+    "physicalFeed": true,
+    "round": [
+      57.4,
+      9.6
+    ],
+    "rounds": 5,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "fcgRequired": true,
+  "format": 1,
+  "friction": 0.12,
+  "joints": [
+    {
+      "a": "bolt",
+      "b": "frame",
+      "lockRot": true,
+      "p": [
+        95.0,
+        31.02
+      ],
+      "path": [
+        [
+          13.599999999999994,
+          31.02
+        ],
+        [
+          95.0,
+          31.02
+        ]
+      ],
+      "type": "track"
+    }
+  ],
+  "name": "Untitled action",
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 0.05
+}

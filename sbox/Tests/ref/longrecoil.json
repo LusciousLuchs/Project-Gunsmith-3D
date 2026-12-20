@@ -1,0 +1,362 @@
+{
+  "bodies": [
+    {
+      "color": "#5d6575",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "frame",
+      "layer": "none",
+      "name": "Receiver",
+      "pts": [
+        [
+          -90.0,
+          18.0
+        ],
+        [
+          440.0,
+          18.0
+        ],
+        [
+          440.0,
+          72.0
+        ],
+        [
+          -90.0,
+          72.0
+        ]
+      ],
+      "thick": 30.0,
+      "z": 0.0
+    },
+    {
+      "color": "#c9ccd2",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "barrel",
+      "layer": "none",
+      "mass": 2600.0,
+      "name": "Barrel + extension",
+      "pts": [
+        [
+          150.0,
+          30.0
+        ],
+        [
+          200.0,
+          30.0
+        ],
+        [
+          200.0,
+          38.0
+        ],
+        [
+          560.0,
+          38.0
+        ],
+        [
+          560.0,
+          52.0
+        ],
+        [
+          200.0,
+          52.0
+        ],
+        [
+          200.0,
+          60.0
+        ],
+        [
+          150.0,
+          60.0
+        ]
+      ],
+      "thick": 18.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3d434f",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": true,
+      "id": "mag",
+      "layer": "none",
+      "magazine": {
+        "cap": 20
+      },
+      "mass": 160.0,
+      "name": "Magazine",
+      "pts": [
+        [
+          90.0,
+          72.0
+        ],
+        [
+          166.0,
+          72.0
+        ],
+        [
+          166.0,
+          150.0
+        ],
+        [
+          90.0,
+          150.0
+        ]
+      ],
+      "thick": 16.0,
+      "z": 0.0
+    },
+    {
+      "color": "#f0a43a",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "bolt",
+      "layer": "none",
+      "mass": 640.0,
+      "name": "Rotating bolt",
+      "pts": [
+        [
+          60.0,
+          36.0
+        ],
+        [
+          150.0,
+          36.0
+        ],
+        [
+          150.0,
+          54.0
+        ],
+        [
+          60.0,
+          54.0
+        ]
+      ],
+      "roll": {
+        "handle": 0.0,
+        "max": 60.0,
+        "min": 0.0,
+        "on": true
+      },
+      "thick": 18.0,
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": true,
+    "breech": "bolt",
+    "burst": 3,
+    "cartImpulse": false,
+    "cartridge": {
+      "baseDia": 12.37,
+      "bulletDia": 7.92,
+      "bulletMass": 9.6,
+      "caseLen": 53.72,
+      "custom": [],
+      "headLen": 8.0,
+      "hullColor": 2955946751,
+      "kind": "centerfire",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": "7.62x54mmR",
+      "neckDia": 8.53,
+      "nose": "spitzer",
+      "noseLen": 18.0,
+      "oal": 77.16,
+      "projectiles": 1,
+      "rimDia": 14.48,
+      "rimThick": 1.6,
+      "rimmed": true,
+      "seat": 0.0,
+      "shotDia": 0.0,
+      "shoulderAt": 45.0,
+      "shoulderDia": 11.61,
+      "tailDia": 0.8,
+      "tailLen": 3.0,
+      "velocity": 830.0
+    },
+    "chamber": "barrel",
+    "cockAt": 0.0,
+    "doubleAction": false,
+    "dur": 1.5,
+    "extractor": "auto",
+    "face": [
+      150.0,
+      45.0
+    ],
+    "feed": 30.0,
+    "feedMode": "magazine",
+    "fireMode": "auto",
+    "hammer": "striker",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 12.0,
+    "loaded": true,
+    "lockTime": 0.0,
+    "muzzle": [
+      560.0,
+      45.0
+    ],
+    "physicalFeed": false,
+    "round": [
+      20.0,
+      9.0
+    ],
+    "rounds": 20,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "format": 1,
+  "friction": 0.12,
+  "joints": [
+    {
+      "a": "barrel",
+      "b": "frame",
+      "lockRot": true,
+      "p": [
+        175.0,
+        45.0
+      ],
+      "path": [
+        [
+          105.0,
+          45.0
+        ],
+        [
+          175.0,
+          45.0
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "bolt",
+      "b": "frame",
+      "lockRot": true,
+      "p": [
+        100.0,
+        45.0
+      ],
+      "path": [
+        [
+          28.0,
+          45.0
+        ],
+        [
+          100.0,
+          45.0
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "barrel",
+      "b": "frame",
+      "coilDia": 12.0,
+      "damp": 0.0,
+      "flip": false,
+      "guide": "",
+      "k": 3.0,
+      "kind": "coil",
+      "pa": [
+        200.0,
+        64.0
+      ],
+      "pb": [
+        420.0,
+        64.0
+      ],
+      "preload": 1.0,
+      "rest": 200.0,
+      "turns": 14.0,
+      "type": "spring",
+      "wire": 1.8
+    },
+    {
+      "a": "bolt",
+      "b": "frame",
+      "coilDia": 10.0,
+      "damp": 0.0,
+      "flip": false,
+      "guide": "",
+      "k": 1.2,
+      "kind": "coil",
+      "pa": [
+        60.0,
+        45.0
+      ],
+      "pb": [
+        -80.0,
+        45.0
+      ],
+      "preload": 1.0,
+      "rest": 160.0,
+      "turns": 16.0,
+      "type": "spring",
+      "wire": 1.4
+    },
+    {
+      "a": "bolt",
+      "b": "barrel",
+      "blockOpen": false,
+      "type": "lug",
+      "unlock": 40.0
+    },
+    {
+      "a": "bolt",
+      "b": "frame",
+      "table": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          -55.0,
+          0.0
+        ],
+        [
+          -68.0,
+          60.0
+        ]
+      ],
+      "type": "cam"
+    },
+    {
+      "a": "bolt",
+      "b": "frame",
+      "catchAt": -66.0,
+      "rel": "barrel",
+      "releaseAt": -2.0,
+      "type": "latch"
+    },
+    {
+      "a": "mag",
+      "b": "frame",
+      "lockRot": false,
+      "p": [
+        128.0,
+        111.0
+      ],
+      "path": [
+        [
+          128.0,
+          111.0
+        ],
+        [
+          128.0,
+          195.0
+        ]
+      ],
+      "type": "magwell"
+    }
+  ],
+  "name": "Long recoil",
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 0.03
+}

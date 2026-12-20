@@ -1,0 +1,755 @@
+{
+  "bodies": [
+    {
+      "bulge": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        3.0,
+        0.0,
+        0.0
+      ],
+      "color": "#4d5463",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": true,
+      "id": "frame",
+      "layer": "B",
+      "name": "Frame",
+      "pts": [
+        [
+          -30.0,
+          20.0
+        ],
+        [
+          -24.0,
+          20.0
+        ],
+        [
+          -24.0,
+          47.5
+        ],
+        [
+          70.0,
+          47.5
+        ],
+        [
+          70.0,
+          43.5
+        ],
+        [
+          14.0,
+          43.5
+        ],
+        [
+          14.0,
+          38.5
+        ],
+        [
+          195.0,
+          38.5
+        ],
+        [
+          195.0,
+          58.0
+        ],
+        [
+          74.0,
+          58.0
+        ],
+        [
+          66.0,
+          140.0
+        ],
+        [
+          20.0,
+          140.0
+        ],
+        [
+          8.0,
+          58.0
+        ],
+        [
+          -30.0,
+          58.0
+        ]
+      ],
+      "rad": [
+        2.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        2.0,
+        2.0,
+        4.0,
+        6.0,
+        0.0,
+        3.0
+      ],
+      "thick": 22.0,
+      "z": 0.0
+    },
+    {
+      "color": "#4d5463",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "guard",
+      "layer": "C",
+      "name": "Trigger guard",
+      "pts": [
+        [
+          74.0,
+          58.0
+        ],
+        [
+          85.0,
+          58.0
+        ],
+        [
+          85.0,
+          73.0
+        ],
+        [
+          95.7,
+          73.0
+        ],
+        [
+          95.7,
+          58.0
+        ],
+        [
+          99.0,
+          58.0
+        ],
+        [
+          99.0,
+          76.0
+        ],
+        [
+          74.0,
+          76.0
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        3.0,
+        3.0
+      ],
+      "thick": 10.0,
+      "z": 0.0
+    },
+    {
+      "color": "#b9bec8",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "rod",
+      "layer": "none",
+      "name": "Guide rod",
+      "pts": [
+        [
+          112.0,
+          43.0
+        ],
+        [
+          186.0,
+          43.0
+        ],
+        [
+          186.0,
+          45.0
+        ],
+        [
+          112.0,
+          45.0
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.8,
+        0.8,
+        0.0
+      ],
+      "thick": 4.0,
+      "z": 0.0
+    },
+    {
+      "color": "#c9ccd2",
+      "damp": 0.0,
+      "fixed": true,
+      "ghost": false,
+      "id": "barrel",
+      "layer": "A",
+      "name": "Barrel",
+      "pts": [
+        [
+          40.0,
+          24.0
+        ],
+        [
+          190.0,
+          24.0
+        ],
+        [
+          190.0,
+          36.0
+        ],
+        [
+          40.0,
+          36.0
+        ]
+      ],
+      "rad": [
+        0.5,
+        0.8,
+        0.8,
+        0.5
+      ],
+      "thick": 12.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3d434f",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": true,
+      "id": "mag",
+      "layer": "none",
+      "magazine": {
+        "cap": 13,
+        "gen": {
+          "H": 95.3882,
+          "W": 30.4,
+          "angle": -3.1975577738508476,
+          "curve": 0.0,
+          "side": 0,
+          "stack": 2,
+          "top": [
+            35.0,
+            48.5
+          ],
+          "wall": 1.2
+        }
+      },
+      "mass": 78.0,
+      "name": "Magazine",
+      "pts": [
+        [
+          19.82,
+          47.65
+        ],
+        [
+          18.49,
+          71.46
+        ],
+        [
+          17.16,
+          95.27
+        ],
+        [
+          15.83,
+          119.08
+        ],
+        [
+          14.5,
+          142.89
+        ],
+        [
+          44.86,
+          144.59
+        ],
+        [
+          46.19,
+          120.78
+        ],
+        [
+          47.52,
+          96.97
+        ],
+        [
+          48.85,
+          73.16
+        ],
+        [
+          50.18,
+          49.35
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.5,
+        2.5,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "thick": 19.0,
+      "z": 0.0
+    },
+    {
+      "color": "#e0b54a",
+      "control": {
+        "at": [
+          76.5,
+          64.0
+        ],
+        "dir": 180.0,
+        "force": 14.0,
+        "key": "magrelease",
+        "kind": "button"
+      },
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "magbtn",
+      "layer": "none",
+      "mass": 6.0,
+      "name": "Mag release button",
+      "pts": [
+        [
+          70.0,
+          61.0
+        ],
+        [
+          76.5,
+          61.0
+        ],
+        [
+          76.5,
+          67.0
+        ],
+        [
+          70.0,
+          67.0
+        ]
+      ],
+      "rad": [
+        0.0,
+        1.5,
+        1.5,
+        0.0
+      ],
+      "thick": 8.0,
+      "z": 0.0
+    },
+    {
+      "bulge": [
+        0.0,
+        0.0,
+        -0.5,
+        -0.7,
+        0.0,
+        0.0,
+        0.4,
+        0.0
+      ],
+      "color": "#e0b54a",
+      "control": {
+        "at": [
+          95.4,
+          68.0
+        ],
+        "dir": 180.0,
+        "force": 25.0,
+        "key": "fire",
+        "kind": "trigger"
+      },
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": false,
+      "id": "trigger",
+      "layer": "C",
+      "mass": 8.0,
+      "name": "Trigger",
+      "pts": [
+        [
+          90.0,
+          57.5
+        ],
+        [
+          95.6,
+          57.5
+        ],
+        [
+          95.6,
+          62.0
+        ],
+        [
+          95.2,
+          68.0
+        ],
+        [
+          93.5,
+          72.0
+        ],
+        [
+          91.0,
+          72.0
+        ],
+        [
+          90.0,
+          67.0
+        ],
+        [
+          89.8,
+          62.0
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.5,
+        1.5,
+        0.0,
+        0.0
+      ],
+      "thick": 8.0,
+      "z": 0.0
+    },
+    {
+      "color": "#3f7fe0",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": true,
+      "id": "slide",
+      "layer": "AB",
+      "mass": 400.0,
+      "name": "Slide",
+      "pts": [
+        [
+          8.0,
+          8.0
+        ],
+        [
+          194.0,
+          8.0
+        ],
+        [
+          194.0,
+          23.0
+        ],
+        [
+          40.0,
+          23.0
+        ],
+        [
+          40.0,
+          38.4
+        ],
+        [
+          8.0,
+          38.4
+        ]
+      ],
+      "rad": [
+        3.0,
+        4.0,
+        1.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "thick": 15.0,
+      "weld": "w-rails",
+      "z": 0.0
+    },
+    {
+      "color": "#3f7fe0",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": true,
+      "id": "shoe",
+      "layer": "B",
+      "mass": 25.0,
+      "name": "Slide front shoe",
+      "pts": [
+        [
+          150.0,
+          37.2
+        ],
+        [
+          194.0,
+          37.2
+        ],
+        [
+          194.0,
+          38.4
+        ],
+        [
+          150.0,
+          38.4
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        0.6,
+        0.0
+      ],
+      "thick": 15.0,
+      "weld": "w-rails",
+      "z": 0.0
+    },
+    {
+      "color": "#3f7fe0",
+      "damp": 0.0,
+      "fixed": false,
+      "ghost": true,
+      "id": "rails",
+      "layer": "B",
+      "mass": 40.0,
+      "name": "Slide rail lips",
+      "pts": [
+        [
+          8.0,
+          38.4
+        ],
+        [
+          11.0,
+          38.4
+        ],
+        [
+          11.0,
+          43.6
+        ],
+        [
+          62.0,
+          43.6
+        ],
+        [
+          62.0,
+          47.2
+        ],
+        [
+          8.0,
+          47.2
+        ]
+      ],
+      "rad": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.5
+      ],
+      "thick": 15.0,
+      "weld": "w-rails",
+      "z": 0.0
+    }
+  ],
+  "breech": {
+    "auto": false,
+    "breech": "slide",
+    "burst": 3,
+    "cartImpulse": true,
+    "cartridge": {
+      "baseDia": 9.5,
+      "bulletDia": 9.02,
+      "bulletMass": 6.15,
+      "caseLen": 17.3,
+      "custom": [],
+      "headLen": 8.0,
+      "hullColor": 2955946751,
+      "kind": "centerfire",
+      "massFromShape": false,
+      "meplat": 0.0,
+      "name": ".380 ACP",
+      "neckDia": 9.5,
+      "nose": "round",
+      "noseLen": 6.0,
+      "oal": 25.0,
+      "projectiles": 1,
+      "rimDia": 9.5,
+      "rimThick": 1.1,
+      "rimmed": false,
+      "seat": 0.0,
+      "shotDia": 0.0,
+      "shoulderAt": 17.3,
+      "shoulderDia": 9.5,
+      "tailDia": 0.8,
+      "tailLen": 0.0,
+      "velocity": 290.0
+    },
+    "chamber": "barrel",
+    "cockAt": 0.0,
+    "doubleAction": false,
+    "dur": 0.6,
+    "extractor": "auto",
+    "face": [
+      40.0,
+      30.0
+    ],
+    "feed": 16.0,
+    "feedMode": "magazine",
+    "fireMode": "semi",
+    "hammer": "striker",
+    "igniteSpeed": 1.5,
+    "ignition": "button",
+    "impulse": 2.41,
+    "loaded": true,
+    "lockTime": 0.0,
+    "muzzle": [
+      190.0,
+      30.0
+    ],
+    "physicalFeed": false,
+    "round": [
+      25.0,
+      9.5
+    ],
+    "rounds": 13,
+    "striker": "",
+    "strikerTip": [
+      0.0,
+      0.0
+    ]
+  },
+  "format": 1,
+  "friction": 0.12,
+  "joints": [
+    {
+      "a": "slide",
+      "b": "frame",
+      "coilDia": 7.0,
+      "damp": 0.0,
+      "flip": false,
+      "guide": "rod",
+      "k": 1.4,
+      "kind": "coil",
+      "pa": [
+        188.0,
+        44.0
+      ],
+      "pb": [
+        110.0,
+        44.0
+      ],
+      "preload": 1.0,
+      "rest": 118.0,
+      "turns": 14.0,
+      "type": "spring",
+      "wire": 1.0
+    },
+    {
+      "a": "magbtn",
+      "b": "frame",
+      "lockRot": true,
+      "p": [
+        73.0,
+        64.0
+      ],
+      "path": [
+        [
+          69.5,
+          64.0
+        ],
+        [
+          73.0,
+          64.0
+        ]
+      ],
+      "type": "track"
+    },
+    {
+      "a": "magbtn",
+      "b": "frame",
+      "coilDia": 4.0,
+      "damp": 2.0,
+      "flip": false,
+      "guide": "",
+      "k": 0.5,
+      "kind": "coil",
+      "pa": [
+        71.0,
+        64.0
+      ],
+      "pb": [
+        58.0,
+        64.0
+      ],
+      "preload": 1.0,
+      "rest": 16.0,
+      "turns": 6.0,
+      "type": "spring",
+      "wire": 0.6
+    },
+    {
+      "a": "trigger",
+      "b": "frame",
+      "p": [
+        93.0,
+        59.5
+      ],
+      "type": "pin"
+    },
+    {
+      "a": "frame",
+      "b": "trigger",
+      "damp": 0.0,
+      "flip": true,
+      "k": 1.5,
+      "kind": "leaf",
+      "pa": [
+        86.5,
+        58.6
+      ],
+      "pb": [
+        89.8,
+        64.0
+      ],
+      "preload": 1.5,
+      "rest": 0.0,
+      "type": "spring"
+    },
+    {
+      "a": "mag",
+      "b": "frame",
+      "lockRot": false,
+      "p": [
+        34.442210534826636,
+        58.4844314266032
+      ],
+      "path": [
+        [
+          34.442210534826636,
+          58.4844314266032
+        ],
+        [
+          28.786883549537638,
+          159.71478446327626
+        ]
+      ],
+      "rel": "magbtn",
+      "releaseAt": 1.5,
+      "type": "magwell"
+    }
+  ],
+  "name": "Blowback pistol",
+  "savedWith": "PolyGun 0.10.30-alpha",
+  "speed": 0.02
+}

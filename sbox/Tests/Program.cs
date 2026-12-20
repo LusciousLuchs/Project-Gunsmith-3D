@@ -24,6 +24,7 @@ static partial class Checks {
 	}
 	static int Main(string[] args) {
 		G.files = new DiskFiles();
+		if (args.Length > 0 && args[0] == "ref") return RefMain(args);
 		string only = args.Length > 0 ? args[0] : "";
 		if (only == "" || only == "base") BaseChecks();
 		Console.WriteLine(failures > 0 ? $"\n{failures} check(s) failed" : "\nAll checks passed");
