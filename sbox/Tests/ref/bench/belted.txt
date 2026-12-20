@@ -1,8 +1,8 @@
    built: t=0.00 shots=0 chambered=1 spent=0 mag=50 inBattery=1
-   after R: t=2.01 shots=0 chambered=1 spent=0 mag=50 inBattery=1
-   pulled: t=2.61 shots=1 chambered=1 spent=0 mag=49 inBattery=1
-   pulled: t=3.21 shots=2 chambered=1 spent=0 mag=48 inBattery=1
-   pulled: t=3.81 shots=3 chambered=1 spent=0 mag=47 inBattery=1
-   pulled: t=4.41 shots=4 chambered=1 spent=0 mag=46 inBattery=1
-   pulled: t=5.00 shots=5 chambered=1 spent=0 mag=45 inBattery=1
-   pulled: t=5.60 shots=6 chambered=1 spent=0 mag=44 inBattery=1
+   after R: t=2.02 shots=0 chambered=1 spent=0 mag=50 inBattery=1
+   pulled: t=2.62 shots=1 chambered=1 spent=0 mag=49 inBattery=1
+   pulled: t=3.22 shots=2 chambered=1 spent=0 mag=48 inBattery=1
+   pulled: t=3.82 shots=3 chambered=1 spent=0 mag=47 inBattery=1
+   pulled: t=4.42 shots=4 chambered=1 spent=0 mag=46 inBattery=1
+   pulled: t=5.02 shots=5 chambered=1 spent=0 mag=45 inBattery=1
+   pulled: t=5.62 shots=6 chambered=1 spent=0 mag=44 inBattery=1

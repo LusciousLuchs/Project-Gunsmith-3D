@@ -14,6 +14,7 @@ public sealed class Bench {
 	public double budgetMs = sim.PHYSICS_BUDGET_MS;   // real time the physics may take a frame (0: no limit, for checks)
 	readonly Action<string> toast;
 	bool handWaiting, clipWaiting;
+	double carry;   // physics time not yet run (less than one step)
 
 	public Bench(Action<string> toast) { this.toast = toast; }
 
@@ -23,6 +24,7 @@ public sealed class Bench {
 		S.handStrength = handN;
 		running = true;
 		handWaiting = clipWaiting = false;
+		carry = 0;
 		if (S.hasFace && S.magTmpl == null && S.feedMode != "internal")   // hand-loaded designs start with ammunition on the bench
 			for (int k = 0; k < 5; k++) SpawnRound(design, true);
 	}
@@ -32,7 +34,13 @@ public sealed class Bench {
 		if (S == null || !running) return;
 		bool slow = slowOnShot && S.shots > 0 && (S.t - S.fireT) * 1000 < slowWindowMs;
 		double speed = slow ? slowSpeed : benchSpeed;
-		sim.run(S, Math.Min(dt, 0.05f) * speed, 1200, budgetMs);
+		// The physics runs in whole steps of sim.H: the part of a step left over carries to the next frame (the editor
+		// can draw 1000+ frames a second; at 2% speed after a shot a frame is a fraction of one step, which the
+		// original's rounding made none at all: the gun froze mid-cycle)
+		double want = carry + Math.Min(dt, 0.05f) * speed;
+		int steps = (int)Math.Floor(want / sim.H + 1e-9);
+		carry = want - steps * sim.H;
+		if (steps > 0) sim.run(S, steps * sim.H, 1200, budgetMs);
 		foreach (var n in S.notices) toast(n);   // (the physics failsafe: what it took away or stopped)
 		S.notices.Clear();
 		HandLoad(false);

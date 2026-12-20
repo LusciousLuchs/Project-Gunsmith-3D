@@ -95,6 +95,19 @@ static class Run {
 			int at = Enumerable.Range(0, Math.Max(want.Count, lines.Count)).FirstOrDefault(k => k >= want.Count || k >= lines.Count || want[k] != lines[k], -1);
 			CHECK(at < 0, $"{key} on the bench: {bench.S.shots} shots, frame for frame as the original" + (at < 0 ? "" : $"\n      here: {(at < lines.Count ? lines[at] : "-")}\n      orig: {(at < want.Count ? want[at] : "-")}"));
 		}
+		// at the editor's frame rate (1700 a second) with the slow motion after each shot on: it keeps cycling
+		{
+			var g = loadPreset("blowback");
+			var bench = new Bench(t => { }) { budgetMs = 0 };
+			bench.Build(g);
+			double fps = 1700;
+			for (int shot = 0; shot < 3; shot++) {
+				bench.FirePressed();
+				for (int f = 0; f < fps * 0.1; f++) { bench.Keys(g, true, false, false, false, false, false); bench.Step((float)(1 / fps)); }
+				for (int f = 0; f < fps * 9; f++) { bench.Keys(g, false, false, false, false, false, false); bench.Step((float)(1 / fps)); }
+			}
+			CHECK(bench.S.shots == 3 && bench.S.chambered, $"1700 frames a second, slow motion on: {bench.S.shots} of 3 shots, next round chambered: {bench.S.chambered}");
+		}
 		var blank = new Bench(t => toasts.Add(t));
 		blank.Build(loadPreset("blank"));
 		blank.Reload(loadPreset("blank")); blank.WorkAction(loadPreset("blank")); blank.FirePressed(); Step(blank, loadPreset("blank"), 0.5, true);

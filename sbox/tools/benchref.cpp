@@ -8,13 +8,18 @@
 #include "reliability.hpp"
 #include "ammo.hpp"
 #include <cstdio>
+#include <cmath>
 using namespace sim;
+static double carry = 0;   // as the s&box bench: whole steps of H, the rest carried to the next frame
 static void frames(Sim& S, double secs, bool fire) {
     for (double t = 0; t < secs; t += 1.0 / 60) {
         S.trigger = fire; setKey(S, "fire", fire); S.magRelease = false;
         setKey(S, "k1", false); setKey(S, "k2", false); setKey(S, "k3", false); setKey(S, "k4", false);
         S.handStrength = 250;
-        run(S, 1.0 / 60, 1200, 0);
+        double want = carry + (double)(1.0f / 60);
+        int n = (int)std::floor(want / H + 1e-9);
+        carry = want - n * H;
+        if (n > 0) run(S, n * H, 1200, 0);
         S.notices.clear();
     }
 }
@@ -25,6 +30,7 @@ static void say(Sim& S, const char* w) {
 int main(int argc, char** argv) {
     Design d = loadPreset(argv[1]);
     auto P = build(d); Sim& S = *P;
+    carry = 0;
     S.handStrength = 250;
     say(S, "built");
     if (magwell(S)) quickReload(S);
