@@ -37,7 +37,8 @@ checked against the C++ (the same blueprints, the same shots).
   or `resize(list, n, () => new X())`. Elements of a `List<struct>` can't be changed in place (`list[i].w = 1` won't
   compile): copy, change and put it back (`var c = list[i]; c.w = 1; list[i] = c;`), or keep it in an array.
 - A C++ struct **with containers or fixed arrays** becomes a **`public record class X : ICloneable<X>`** with
-  `public X Clone()`: `var c = this with { };` (copies every field, shallowly) then deep-copies each container and each
+  an explicit `X ICloneable<X>.Clone()` (C# forbids a record member named `Clone`, error CS8859; `G.Clone` is an
+  extension, so `x.Clone()` still reads as in C++ and returns null for null): `var c = this with { };` (copies every field, shallowly) then deep-copies each container and each
   record-class member (`c.pts = copyList(pts); c.carves = copyList(carves); c.barrel = barrel.Clone();` and so on). Every new
   field holding a container must be added to `Clone()`. (s&box forbids `MemberwiseClone`; records copy themselves without it.)
 - **Copies.** C++ copies these by value; C# shares them. Whenever the C++ makes a copy of a record class (a local

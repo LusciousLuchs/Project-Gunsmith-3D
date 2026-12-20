@@ -70,6 +70,9 @@ public static partial class G {
 		foreach (var x in l) r.Add(x == null ? x : x.Clone());
 		return r;
 	}
+	// x.Clone() on a record: C# forbids a record member named Clone, so records implement ICloneable<T>.Clone()
+	// explicitly and this makes x.Clone() read as it would on any class (null stays null, as cart?.Clone()).
+	public static T Clone<T>(this T x) where T : class, ICloneable<T> => x == null ? null : ((ICloneable<T>)x).Clone();
 	public static List<T> copyList<T>(List<T> l) where T : struct => l == null ? null : new List<T>(l);   // values: a plain copy
 	public static List<List<T>> copyLists<T>(List<List<T>> l) where T : struct {
 		if (l == null) return null;
