@@ -96,6 +96,7 @@ void buildPanel();
 // cartridge_designer.cpp
 void cartridgeDesigner();
 void cartridgeFields(Cartridge& c);     // (0.10.17) shared by the flat designer and the 3D one
+void ammoFields(Cartridge& c);          // (0.10.31) powder, case material, charge, walls
 void heavyRoundFields(Cartridge& c);    // fill, fuze, rocket motor, fins, tracer, paint
 void cartridgeButtons(Cartridge& c);    // use it, save it, share it
 void round3dRender();                   // (before the panels) the round designer's 3D view

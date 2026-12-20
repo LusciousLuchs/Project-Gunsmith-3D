@@ -56,6 +56,12 @@ struct Cartridge {
     double finSpan = 0, finChord = 0;   // fins: tip to tip across, mm (0: the body's width x 1.6), and their length along it
     bool tracer = false;                // a burning base you can watch fly
     unsigned bodyColor = 0;             // the projectile's paint (0: bare metal)
+    // (0.10.31) What it's loaded with and made of (ammo.hpp). The defaults are older cartridges exactly: velocity as typed
+    // whatever the barrel, brass, the usual charge and walls, nothing that fouls, splits or bursts.
+    std::string powder;                 // "" standard (as before), black, fast, medium, slow, cordite
+    std::string caseMat;                // "" brass, steel, copper, aluminum
+    double load = 1;                    // the charge against the usual one (0.3..2): velocity by its square root, pressure faster
+    double wall = 1;                    // the case's walls against usual ones (0.5..2): thin ones split
     bool rocket() const { return kind == "rocket"; }
     bool explosive() const { return !fill.empty() && fillGrams > 0; }
     double finSpanMM() const { return finSpan > 0 ? finSpan : std::max(bulletDia, baseDia) * 1.6; }

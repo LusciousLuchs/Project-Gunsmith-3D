@@ -4,6 +4,7 @@
 // only if it arrives straight, the extractor pulls the case back on the breech face, an ejector you draw kicks it
 // round, and it has to get out through the port before the breech comes back. Anything that goes wrong is a jam.
 #include "solver_internal.hpp"
+#include "ammo.hpp"
 #include <cstdlib>
 #include <algorithm>
 #include <cmath>
@@ -26,6 +27,12 @@ const char* malfName(Malf m) {
     case Malf::FailureToCock: return "Failure to cock";
     case Malf::LugsSheared: return "Locking lugs sheared";
     case Malf::Overheated: return "Overheated";
+    case Malf::SplitCase: return "Split case";
+    case Malf::CaseRupture: return "Case ruptured";
+    case Malf::PiercedPrimer: return "Pierced primer";
+    case Malf::Squib: return "Squib (bullet stuck in the bore)";
+    case Malf::Burst: return "The gun burst";
+    case Malf::Cracked: return "Cracked breech";
     default: return "";
     }
 }
@@ -40,6 +47,12 @@ const char* malfAdvice(Malf m) {
     case Malf::FailureToCock: return "The trigger was pulled but the hammer or striker was already down. The breech didn't open far enough to cock it: lower Firing > Cocks after, or let the breech travel further. (An open bolt: it didn't come back far enough for the sear to catch it. Lower Sear catches at, or let it travel further.)";
     case Malf::Overheated: return "The barrel got so hot the round misfired. Fire slower, give it a heavier barrel, or weld heat sinks (cooling fins) to it. Past 750 C the barrel is ruined.";
     case Malf::LugsSheared: return "The shot pushed harder than the bolt's locking lugs could hold, and they sheared off: the bolt blew back. Make the lugs longer, wider or taller, add more of them, or make the bolt from a stronger material (Operation tab, Bolt section).";
+    case Malf::SplitCase: return "The case split and stuck in the chamber. Its walls are too thin for the pressure, the load is too hot, or (in a gun that opens early) the breech pulled it while it was still swollen. Thicker case walls, a lighter load, brass cases, or a breech that stays shut longer.";
+    case Malf::CaseRupture: return "The breech opened while the pressure was still high and the unsupported case head blew out. The round is too powerful for this action: a heavier breech or a stronger spring for a blowback, a locked breech for rifle rounds, or a weaker round.";
+    case Malf::PiercedPrimer: return "The pressure blew through the primer: the load is too hot. Each one marks the firing pin, and a damaged pin starts to strike lightly. Use a lighter load.";
+    case Malf::Squib: return "Too little powder: the bullet stopped in the bore. Firing another round behind it bursts the barrel. Clear the bore first (Clear the bore on the test bench, or start again), and load more powder.";
+    case Malf::Burst: return "The chamber or barrel burst. The pressure was more than its material holds (an overload, a round fired into a blocked bore, or a weak material such as aluminium or plastic for a chamber). Make the chamber part from steel, or use a weaker round.";
+    case Malf::Cracked: return "The breech slammed into its stop faster than its material can take, and cracked. Slow it down: a heavier breech, a stronger spring, a locked action for this round, or a stronger material.";
     default: return "";
     }
 }
@@ -682,6 +695,14 @@ static void chamberStep(Sim& S, bool main) {
     double gap = breechGap(S) / 1000;
 
     // extraction: a breech that closed on a round or case pulls it back out with it
+    if (S.gripped && S.spent && L.faceS > 0.0008) {   // (0.10.31) a fired case may grip the chamber harder than the claw
+        // holds the rim (steel or copper cases, fouling, a split or ruptured case, pulled while the pressure's still up)
+        const BreechDef& bd = S.design.breech;
+        double t0 = S.chambers.empty() ? S.fireT : S.chambers[S.cur].shotT;
+        double dur = std::max(0.05, bd.dur) / 1000 * ammo::powderOf(c.powder).durK;
+        double pl = S.t < t0 + dur ? 1.0 : std::exp(-(S.t - t0 - dur) / 0.0004);
+        if (ammo::slips(S, pl)) S.gripped = false;   // the claw tore off the rim: the case stays in the chamber
+    }
     if (S.gripped && (S.chambered || S.spent) && L.faceS > 0.0008) {  // the breech face has drawn back along the bore
         bool cs = S.spent;
         S.chambered = S.spent = false; S.gripped = false;
@@ -939,9 +960,12 @@ static void chamberStep(Sim& S, bool main) {
         for (auto& b : S.bodies)  // an empty case still in the action, on the extractor or lying loose in it: it never got out
             if (b.isCase && !b.gone && (b.rs == RS::Clawed || b.rs == RS::Free)) caseBack = true;
         Malf m = caseBack ? Malf::FailureToEject : (!S.chambered && !S.inTransit && Mg && Mg->rounds > 0) ? Malf::FailureToFeed : Malf::None;
+        // (0.10.31) a case that split or ruptured and stuck: that's what it is (already counted when it happened)
+        bool told = false;
+        if (m == Malf::FailureToEject && S.spent && (S.stuckWhy == (int)Malf::SplitCase || S.stuckWhy == (int)Malf::CaseRupture)) { m = (Malf)S.stuckWhy; told = true; }
         if (m != Malf::None && S.malf == Malf::None && (S.breechSprung || m == Malf::FailureToFeed)) {  // (worked by hand too: an
             // action closed on an empty chamber with rounds still in the magazine failed to feed, whoever closed it)
-            S.malf = m; S.malfCount[(int)m]++;
+            S.malf = m; if (!told) S.malfCount[(int)m]++;
             S.events.push_back({Ev::Malfunction, S.t});
         }
     }

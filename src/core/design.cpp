@@ -2,6 +2,7 @@
 #include "design.hpp"
 #include "actionlessons.hpp"
 #include "muzzle.hpp"
+#include "ammo.hpp"
 #include "version.hpp"
 #include "json.hpp"
 #include <algorithm>
@@ -50,6 +51,10 @@ static void cartHeavyToJson(const Cartridge& c, json& j) {   // (0.10.17) only w
     if (c.fins > 0) j["fins"] = {{"count", c.fins}, {"span", c.finSpan}, {"chord", c.finChord}};
     if (c.tracer) j["tracer"] = true;
     if (c.bodyColor) j["bodyColor"] = c.bodyColor;
+    if (!c.powder.empty()) j["powder"] = c.powder;     // (0.10.31) only what's set
+    if (!c.caseMat.empty()) j["caseMat"] = c.caseMat;
+    if (c.load != 1) j["load"] = c.load;
+    if (c.wall != 1) j["wall"] = c.wall;
 }
 static void cartHeavyFromJson(const json& j, Cartridge& c) {
     c.fill = opt<std::string>(j, "fill", "");
@@ -69,6 +74,10 @@ static void cartHeavyFromJson(const json& j, Cartridge& c) {
     }
     c.tracer = opt<bool>(j, "tracer", false);
     c.bodyColor = opt<unsigned>(j, "bodyColor", 0u);
+    c.powder = ammo::powderOf(opt<std::string>(j, "powder", "")).id;
+    c.caseMat = ammo::caseMatOf(opt<std::string>(j, "caseMat", "")).id;
+    c.load = std::clamp(opt<double>(j, "load", 1.0), 0.3, 2.0);
+    c.wall = std::clamp(opt<double>(j, "wall", 1.0), 0.5, 2.0);
 }
 static Cartridge cartFromJson(const json& j) {
     Cartridge c;

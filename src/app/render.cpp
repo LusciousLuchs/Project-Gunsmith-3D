@@ -3,6 +3,7 @@
 #include "app/gfx.hpp"
 #include "app/render.hpp"
 #include "app/pose.hpp"
+#include "ammo.hpp"
 #include "app/editor.hpp"
 #include "app/energy.hpp"
 #include "app/engrave.hpp"
@@ -2081,7 +2082,7 @@ static void drawSceneImpl(bool gunOnly) {
         for (size_t k = 0; k < br.more.size() && k + 1 < A.S->chambers.size(); k++)
             if (A.S->chambers[k + 1].shotT > last) { last = A.S->chambers[k + 1].shotT; fc = br.more[k].chamber; fm = br.more[k].muzzle; fh = br.more[k].hasMuzzle; }
     }
-    if (A.flash > 0 && br.on && fh && !gDepthPrepass) {
+    if (A.flash > 0 && br.on && fh && !gDepthPrepass && !(A.S && A.S->squibShot)) {   // (0.10.31: a squib only pops)
         Vector3 m = W3(curMM(fc, fm), 0);
         Vector3 ax = Vector3Normalize(Vector3Subtract(W3(curMM(fc, {fm.x + 1, fm.y}), 0), m));
         float k = A.flash / 0.12f;
@@ -2098,6 +2099,10 @@ static void drawSceneImpl(bool gunOnly) {
             // round it at a new angle each shot, and a wide soft halo; bigger for a stronger round
             k = std::min(1.f, A.flash / 0.08f);
             float e = (float)std::clamp(std::sqrt(std::max(1.0, br.cart.energy()) / 500.0), 0.7, 2.2);
+            {   // (0.10.31) the powder: black powder and slow powder still burning as it leaves flash more
+                V2 fcB = br.face; double L = std::hypot(fm.x - fcB.x, fm.y - fcB.y);
+                e *= (float)std::clamp(ammo::flashK(br.cart, L), 0.5, 3.0);
+            }
             unsigned seed = (unsigned)(A.S ? A.S->shots : 0) * 2654435761u;
             float spin = (float)((seed >> 8) % 1000) / 1000.f * 6.2832f;
             Vector3 p1 = Vector3Normalize(Vector3CrossProduct(ax, {0, 0, 1})), p2 = Vector3CrossProduct(ax, p1);

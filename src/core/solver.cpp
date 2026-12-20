@@ -2,6 +2,7 @@
 #include "carve.hpp"
 #include "heat.hpp"
 #include "muzzle.hpp"
+#include "ammo.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -275,6 +276,7 @@ static void fireChamber(Sim& S) {  // the chamber that's swapped in goes off
     if (!S.chambers.empty()) S.chambers[S.cur].shotT = S.t;
     S.chambered = false; S.spent = leavesCase(S); S.shots++; S.recoilPeak = 0; S.recoilImpulse = 0;
     if (muzzle::isMuzzle(S, S.cur)) muzzle::shot(S);   // what was down the bore: its own push and what it throws
+    ammo::onShot(S);   // (0.10.31) the powder, the case, the load: squibs, bursts, split cases, fouling
     S.events.push_back({Ev::Bang, S.t});
     // designed lugs too small for the push: they shear, and nothing holds the bolt any more
     for (auto& J : S.joints)
@@ -286,6 +288,7 @@ static void fireChamber(Sim& S) {  // the chamber that's swapped in goes off
 // The hammer or striker comes down on the chamber that's swapped in: a cartridge's primer, or a percussion cap on its
 // nipple (no cap: a click; a cap and nothing to light, or a cap that fails: just the cap's pop). True if it fired.
 static bool strike(Sim& S) {
+    if (!S.wrecked.empty()) return false;   // (0.10.31) broken: nothing happens until it's mended
     if (muzzle::needsCap(S, S.cur)) {
         int ci = muzzle::capIndex(S, S.cur);
         if (ci < 0 || ci >= (int)S.capped.size() || !S.capped[ci]) { S.events.push_back({Ev::Click, S.t}); return false; }
@@ -295,6 +298,10 @@ static bool strike(Sim& S) {
             S.events.push_back({Ev::Cap, S.t});
             return false;
         }
+    }
+    if (S.chambered && ammo::strikeFails(S)) {   // a pin marked by pierced primers: this strike is too light
+        S.malfCount[(int)Malf::LightStrike]++; S.events.push_back({Ev::Malfunction, S.t}); S.events.push_back({Ev::Click, S.t});
+        return false;
     }
     if (S.chambered) { fireChamber(S); return true; }
     S.events.push_back({Ev::Click, S.t});
@@ -1341,13 +1348,13 @@ static void gasForces(Sim& S) {
         useChamber(S, 0);
         if (!hasMuz || !CH) continue;
         double Lb = std::hypot(muz.x - face.x, muz.y - face.y) / 1000, x0 = c.caseLen / 1000, Lt = std::max(0.01, Lb - x0);
-        double v = std::max(30.0, c.velocity * std::sqrt(std::max(0.1, S.powerScale * S.shotPower)));
+        double v = std::max(30.0, c.velocity * std::sqrt(std::max(0.1, S.powerScale)) * (S.shotPower == 1 ? 1.0 : std::max(0.05, S.shotPower)));   // (0.10.31: shotPower is the shot's speed against usual)
         double m = c.bulletMass / 1000 * std::max(1, c.projectiles), dia = c.bulletDia / 1000, Ab = 3.14159265358979 * dia * dia / 4;
         if (c.shot()) { m = c.pelletMass() / 1000 * std::max(1, c.projectiles); dia = c.baseDia * 0.92 / 1000; Ab = 3.14159265358979 * dia * dia / 4; }
         if (Ab <= 0 || m <= 0) continue;
         double Pavg = m * v * v / (2 * Lt * Ab), tex = 2 * Lt / v;
         double xp = g.at / 1000 - x0;
-        const double b = 2.0, cN = b / (1 - std::exp(-b));
+        const double b = ammo::powderOf(c.powder).falloff, cN = b / (1 - std::exp(-b));   // (0.10.31: fast powders fall away sooner)
         double Pport = 0;
         if (g.at / 1000 <= Lb) {
             double tp = xp <= 0 ? 0 : 2 * std::sqrt(xp * Lt) / v;   // when the bullet's base passes the port
@@ -1604,12 +1611,20 @@ void substep(Sim& S) {
     }
     // chamber pressure on the breech face
     double dur = std::max(0.05, br.dur) / 1000;
+    if ((int)S.pressJudged.size() != chamberCount(S)) S.pressJudged.assign(chamberCount(S), -1e9);
     for (int k = 0; k < chamberCount(S); k++) {  // each chamber that has fired pushes on its own breech face
         double t0 = S.chambers.empty() ? S.fireT : S.chambers[k].shotT;
-        if (!(S.t >= t0 && S.t < t0 + dur)) continue;
+        if (t0 < -1e8 || S.t < t0) continue;
+        // (0.10.31) the powder sets how long it pushes; once it has, was the case still held by the chamber?
+        double pdur = dur * ammo::powderOf((k == S.cur ? br.cart : S.chambers[k].cart).powder).durK;
+        if (S.t >= t0 + pdur && S.pressJudged[k] == t0) continue;
         useChamber(S, k);
+        if (S.t >= t0 + pdur) {
+            if (S.pressJudged[k] != t0) { S.pressJudged[k] = t0; ammo::pressureEnd(S, k, breechGap(S)); }
+            continue;
+        }
         if (!S.BR || !S.hasFace) continue;
-        double F = br.impulse * S.powerScale * S.shotPower / dur, cx = std::cos(S.CH->a), cy = std::sin(S.CH->a);
+        double F = br.impulse * S.powerScale * S.shotPower / pdur, cx = std::cos(S.CH->a), cy = std::sin(S.CH->a);
         V2 p = wpt(*S.BR, S.faceB);
         Body& b = *S.BR;
         double rx = p.x - b.x, ry = p.y - b.y;
@@ -1790,6 +1805,7 @@ void substep(Sim& S) {
             if ((a.root ? a.root : &a)->swOut || (b.root ? b.root : &b)->swOut) continue;   // (0.10.17) swung out of the side view
             // friction between their materials: steel on steel is the design's own; rubber grips, polymer and brass slip
             double mu = it == 0 ? S.design.friction * std::sqrt((a.d ? materialOf(a.d->material).friction * wearFriction(*a.d) : 1.0) * (b.d ? materialOf(b.d->material).friction * wearFriction(*b.d) : 1.0)) : 0;
+            if (S.fouling > 0) mu *= 1 + 0.012 * std::min(S.fouling, 80.0);   // (0.10.31) black powder fouling: the action drags
             if (sample) {
                 auto t0 = std::chrono::steady_clock::now();
                 contacts(a, b, mu); contacts(b, a, mu);
@@ -1991,7 +2007,7 @@ void substep(Sim& S) {
             }
             if (home) {
                 if (S.chambered && S.t > S.fireT + dur * 2) {
-                    fireChamber(S);
+                    strike(S);   // (the bolt's own fixed pin; a broken gun or a marked pin may not fire it)
                     if (burst) S.burstLeft--;
                     bool more = S.trigger && (full || (burst && S.burstLeft > 0));
                     if (!more) { S.boltFree = false; S.searUp = true; }
@@ -2062,6 +2078,18 @@ void substep(Sim& S) {
                     }
                 }
             }
+        }
+    }
+    // (0.10.31) the breech's speed against the chamber along the bore after a shot: slammed into its stop far faster than
+    // its material takes, it cracks
+    if (S.BR && S.CH && S.t >= S.fireT && S.t < S.fireT + 0.3 && S.wrecked.empty()) {
+        const Body& Rb = S.BR->root ? *S.BR->root : *S.BR;
+        const Body& Rc = S.CH->root ? *S.CH->root : *S.CH;
+        if (&Rb != &Rc && !(Rb.fixed && Rc.fixed)) {
+            double ux = 1, uy = 0;
+            if (br.hasMuzzle && br.hasFace) { ux = br.muzzle.x - br.face.x; uy = br.muzzle.y - br.face.y; double l = std::hypot(ux, uy); if (l > 1e-9) { ux /= l; uy /= l; } }
+            double c = std::cos(S.CH->a), sn = std::sin(S.CH->a), wx = ux * c - uy * sn, wy = ux * sn + uy * c;
+            ammo::breechSpeed(S, -((Rb.vx - Rc.vx) * wx + (Rb.vy - Rc.vy) * wy));
         }
     }
     swingHold(S);   // (0.10.17) a part swung out of the side view stays put there

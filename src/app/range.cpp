@@ -9,6 +9,7 @@
 #include "app/energy.hpp"
 #include "heat.hpp"
 #include "muzzle.hpp"
+#include "ammo.hpp"
 #include "app/ao.hpp"
 #include "app/radio.hpp"
 #include "app/doors.hpp"
@@ -475,7 +476,9 @@ void fireBullets(int chamber) {
     VentShot vs = ventShot(cart, br.venturi);
     double k = 0.5 * 1.2 * cd * 3.14159 * dia * dia / 4 / std::max(1e-4, mass);
     float spread = n > 1 ? 0.025f : 0.0008f;   // pellets open into a pattern; a bullet goes nearly where it's pointed
-    double velK = vs.velK, v0 = cart.velocity;
+    // (0.10.31) the load and powder: velocity in this barrel (a standard powder at the usual charge: as typed)
+    const double barrelMM = std::hypot(mz.x - fc.x, mz.y - fc.y);
+    double velK = vs.velK, v0 = ammo::checked(cart) ? ammo::velocityIn(cart, barrelMM) : cart.velocity;
     bool ml = false;   // (0.10.2) a muzzle load: whatever was down the bore (no ball, two balls, a double charge)
     if (A.S) {
         double mv, mg; int nb;
@@ -489,7 +492,19 @@ void fireBullets(int chamber) {
     if (A.S) {   // heat (0.9.24): a hot barrel throws its shots wider; a ruined one wide and slow
         if (A.S->barrelC > heat::HOT) spread += (float)((A.S->barrelC - heat::HOT) / 400 * 0.017);
         if (A.S->barrelRuined) { spread += 0.05f; velK = 0.7; }
+        spread += (float)(std::min(A.S->boreWear, 4000.0) * 2e-6);   // (0.10.31) a worn bore (cordite): groups open up
     }
+    {   // (0.10.31) powder smoke at the muzzle: black powder a white cloud and sparks, the rest a wisp
+        const ammo::Powder& pw = ammo::powderOf(cart.powder);
+        int nSmoke = (int)(pw.smoke * 18) + (A.S && A.S->squibShot ? 2 : 0);
+        for (int i = 0; i < nSmoke; i++)
+            puff(m + dir * (0.05 + 0.08 * i) + V3{rnd(0.05f), rnd(0.05f), rnd(0.05f)}, dir * (2.5 + rnd(1.5f)) + V3{rnd(0.4f), 0.3 + rnd(0.2f), rnd(0.4f)} + R.pl.vel,
+                 3.5f + rnd(1.0f), 0.08f + 0.02f * i, Color{228, 228, 232, 255});
+        if (pw.smoke > 0.5)
+            for (int i = 0; i < 10; i++)   // sparks: burning grains thrown out ahead
+                puff(m + dir * 0.03, dir * (9 + rnd(4.f)) + V3{rnd(2.f), rnd(2.f), rnd(2.f)}, 0.25f + rnd(0.1f), 0.006f, Color{255, 190, 90, 255});
+    }
+    if (A.S && A.S->squibShot) return;   // (0.10.31) a squib: the bullet stopped in the bore
     // the barrel's rifling: a bullet spun too slowly (or not at all) tumbles, goes wide and slows; shot spreads more if spun
     if (finned) { if (cart.rocket()) spread += 0.003f; }   // (a rocket's motor never pushes quite straight)
     else if (cart.rocket() && !(ci >= 0 && A.design.bodies[ci].barrel.on && A.design.bodies[ci].barrel.rifled)) { spread += 0.06f; k *= 3; }   // nothing keeps it straight
@@ -1903,14 +1918,19 @@ void rangeUpdate(float dt, bool modal) {
         sim::tidy(S, dt, 1.2, 0.8, 2);
         const auto& br = A.design.breech;
         for (auto& e : S.events) {
+            if (e.kind == sim::Ev::Broke) {   // (0.10.31) it burst or cracked: it fires no more, and a burst hurts
+                if (S.wreckMalf == (int)sim::Malf::Burst) { R.health = std::max(0.0, R.health - 25); R.hurtT = 1; }
+                A.flash = 0.2f;
+                playShot(A.design, 0, 1.4f * (float)R.loudK);
+            }
             if (e.kind == sim::Ev::Bang) {
-                A.flash = 0.08f * (float)R.flashK;
+                A.flash = 0.08f * (float)R.flashK * (S.squibShot ? 0.f : 1.f);
                 R.shotAt = GetTime();
                 {
                     int heard = 0;
                     for (size_t k = 0; k <= br.more.size(); k++)
-                        if (k < S.chambers.size() ? std::fabs(S.chambers[k].shotT - e.t) < 1e-9 : k == 0) { playShot(A.design, (int)k, (heard ? 0.7f : 1.f) * (float)R.loudK); heard++; }
-                    if (!heard) playShot(A.design, 0, (float)R.loudK);
+                        if (k < S.chambers.size() ? std::fabs(S.chambers[k].shotT - e.t) < 1e-9 : k == 0) { playShot(A.design, (int)k, (heard ? 0.7f : 1.f) * (float)R.loudK * (S.squibShot ? 0.22f : 1.f)); heard++; }
+                    if (!heard) playShot(A.design, 0, (float)R.loudK * (S.squibShot ? 0.22f : 1.f));
                 }
                 npcai::hear(R.actors, R.pl.feet, R.hearM);   // a gunshot carries: NPCs within 50 m come to look (15 m suppressed)
                 bool any = false;
@@ -2807,7 +2827,17 @@ void rangeHud() {
     viewText(b, 24, H - 32, 13, Color{235, 238, 242, 220});
     if (R.baseLook.time >= 0 && R.baseLook.dayMinutes > 0) { std::string t = gmap::clockText(R.hour); viewText(t.c_str(), W - viewTextWidth(t.c_str(), 15) - 24, 20, 15, Color{235, 238, 242, 200}); }   // (the time of day)
     if (std::string ch = sim::cheatsOn(S); !ch.empty()) viewText(("Cheats: " + ch).c_str(), 24, H - 52, 12, Color{255, 150, 80, 230});
-    if (S.malf != sim::Malf::None) {
+    if (!S.wrecked.empty()) {   // (0.10.31) broken: it won't fire again
+        std::string t = "BROKEN: " + S.wrecked + "  Pick another gun, or Restart.";
+        float tw = std::min(viewTextWidth(t.c_str(), 16), W - 60.f);
+        DrawRectangleRounded({cx - tw / 2 - 14, H * 0.68f, tw + 28, 34}, 0.4f, 6, Color{140, 20, 16, 225});
+        viewText(t.c_str(), cx - tw / 2, H * 0.68f + 8, 16, Color{255, 236, 230, 255});
+    } else if (S.boreBlocked) {
+        const char* t = "A bullet is stuck in the bore (a squib). Don't fire: the next shot bursts the barrel.";
+        float tw = viewTextWidth(t, 16);
+        DrawRectangleRounded({cx - tw / 2 - 14, H * 0.68f, tw + 28, 34}, 0.4f, 6, Color{140, 80, 16, 225});
+        viewText(t, cx - tw / 2, H * 0.68f + 8, 16, Color{255, 244, 230, 255});
+    } else if (S.malf != sim::Malf::None) {
         std::string t = std::string("Jammed: ") + sim::malfName(S.malf) + ".  B works the action to clear it.";
         float tw = viewTextWidth(t.c_str(), 16);
         DrawRectangleRounded({cx - tw / 2 - 14, H * 0.68f, tw + 28, 34}, 0.4f, 6, Color{120, 30, 24, 210});

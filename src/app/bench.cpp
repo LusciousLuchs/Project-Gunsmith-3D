@@ -1,6 +1,7 @@
 // Gunsmith3D - Test mode: running the simulation, grabbing parts, shot effects.
 #include "app/app.hpp"
 #include "muzzle.hpp"
+#include "ammo.hpp"
 #include "app/reltest.hpp"
 #include "app/perf.hpp"
 #include "reliability.hpp"
@@ -116,6 +117,7 @@ void workAction() {
         else { muzzle::cock(*A.S); toast("Hammer cocked."); if (SFX.ok && A.sound) PlaySound(SFX.click); }
         return;
     }
+    if (ammo::knockOut(*A.S)) toast("The case was stuck in the chamber: you prised it out.");   // (0.10.31) the claw had torn off its rim
     A.S->design.anims = A.design.anims;
     if (sim::playAnim(*A.S, "work_action")) { A.running = true; toast("Working the action (your animation)."); return; }   // (running: a paused bench left it frozen, the slide never racked)
     Animation a = sim::autoWorkAction(*A.S);
@@ -145,11 +147,14 @@ void stepSim(float dt) {
         if (e.kind == sim::Ev::Bang) {
             A.flash = 0.12f;
             int heard = 0;
+            float vol = S.squibShot ? 0.22f : 1.f;   // (0.10.31) a squib only pops
             for (size_t k = 0; k <= br.more.size(); k++) {  // the shot from each chamber that fired just now
                 bool fired = k < S.chambers.size() ? std::fabs(S.chambers[k].shotT - e.t) < 1e-9 : k == 0;
-                if (fired) { playShot(A.design, (int)k, heard ? 0.7f : 1.f); heard++; }
+                if (fired) { playShot(A.design, (int)k, (heard ? 0.7f : 1.f) * vol); heard++; }
             }
-            if (!heard) playShot(A.design, 0);
+            if (!heard) playShot(A.design, 0, vol);
+            if (S.squibShot) toast("Pop: that one sounded weak. The bullet may have stopped in the bore: don't fire again until it's cleared.");
+            const float smoke = (float)ammo::powderOf(br.cart.powder).smoke;   // black powder: a cloud
             for (size_t k = 0; k <= br.more.size(); k++) {  // smoke from each muzzle that fired just now
                 bool fired = k < S.chambers.size() ? std::fabs(S.chambers[k].shotT - e.t) < 1e-9 : k == 0;
                 const std::string& chb = k == 0 ? br.chamber : br.more[k - 1].chamber;
@@ -157,6 +162,10 @@ void stepSim(float dt) {
                 if (!fired || !(k == 0 ? br.hasMuzzle : br.more[k - 1].hasMuzzle)) continue;
                 Vector3 m = W3(curMM(chb, mz), 0);
                 for (int i = 0; i < 6; i++) A.puffs.push_back({Vector3Add(m, {1.5f + i * 0.9f, 0, 0}), {2.5f + GetRandomValue(0, 30) / 10.f, 0.8f + GetRandomValue(0, 10) / 10.f, GetRandomValue(-10, 10) / 10.f}, 0.35f + i * 0.08f, 1.3f, 1.3f});
+                for (int i = 0; i < (int)(smoke * 22); i++)   // (0.10.31) black powder's white cloud, rolling out and hanging
+                    A.puffs.push_back({Vector3Add(m, {1.0f + i * 0.6f, GetRandomValue(-10, 10) / 10.f, GetRandomValue(-10, 10) / 10.f}),
+                                       {1.5f + GetRandomValue(0, 50) / 10.f, 0.3f + GetRandomValue(0, 12) / 10.f, GetRandomValue(-15, 15) / 10.f},
+                                       0.8f + i * 0.12f, 3.2f + GetRandomValue(0, 15) / 10.f, 3.2f});
             }
         }
         if (e.kind == sim::Ev::Eject && S.physicalFeed) actionEventSound(S, e.kind);  // the case is a real part
@@ -185,6 +194,11 @@ void stepSim(float dt) {
             s.axisSpin = Vector3Normalize({(float)GetRandomValue(-10, 10), (float)GetRandomValue(-10, 10), 10});
             A.shells.push_back(s);
             actionEventSound(S, e.kind);
+        }
+        if (e.kind == sim::Ev::Broke) {   // (0.10.31) it burst or cracked
+            toast("It broke! " + S.wrecked + " Restart the test (or fix the design) to fire again.");
+            A.flash = 0.2f;
+            playShot(A.design, 0, 1.4f);
         }
         handRecordEvent(S, e.kind);   // (the reliability test, recorded by hand)
         if (e.kind == sim::Ev::Malfunction && S.malf != sim::Malf::None) {

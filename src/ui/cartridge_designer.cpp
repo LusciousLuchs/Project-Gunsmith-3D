@@ -6,6 +6,7 @@
 #include "ui/ui.hpp"
 #include "app/settings.hpp"
 #include "imgui.h"
+#include "core/ammo.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -21,6 +22,66 @@ static void burnOut(const Cartridge& c, double& v, double& dist) {
     double t = 0, h = 0.002;
     while (t < c.motorDelay) { v -= kA / std::max(1e-4, m) * v * v * h; dist += v * h; t += h; }
     for (double b = 0; b < c.motorBurn; b += h) { v += (T / std::max(1e-4, m) - kA / std::max(1e-4, m) * v * v) * h; dist += v * h; m = std::max(m * 0.2, m - mdot * h); }
+}
+// (0.10.31) the powder, the case, how much is in it and how thick its walls are: velocity and pressure follow
+void ammoFields(Cartridge& c) {
+    if (!ammo::checked(c)) return;
+    ImGui::PushFont(gFontBold, 15.0f); ImGui::TextUnformatted("Powder and case"); ImGui::PopFont();
+    const auto& pw = ammo::powders();
+    int pi = ammo::powderIndex(c.powder);
+    prop("Powder", "Standard: the velocity is what you typed, whatever the barrel.\n"
+                   "The others change with the barrel: fast powders do best in short barrels, slow ones need a long barrel.\n"
+                   "Black powder: weaker, lots of smoke and sparks, and fouling that builds up shot by shot until the action sticks.\n"
+                   "Cordite: hot, flashy and hard on the bore.");
+    if (ImGui::BeginCombo("##powder", pw[pi].name)) {
+        for (int i = 0; i < (int)pw.size(); i++) {
+            if (ImGui::Selectable(pw[i].name, i == pi) && i != pi) {
+                double k = std::sqrt(pw[i].strength / std::max(0.05, pw[pi].strength));
+                if (std::fabs(k - 1) > 1e-6) {
+                    c.velocity *= k;
+                    toast(TextFormat("Velocity %s with the same charge of %s.", fmtQ(Q::Velocity, c.velocity).c_str(), pw[i].name));
+                }
+                c.powder = pw[i].id;
+            }
+            if (ImGui::IsItemHovered() && pw[i].blurb && *pw[i].blurb) ImGui::SetTooltip("%s", pw[i].blurb);
+        }
+        ImGui::EndCombo();
+    }
+    if (ammo::hasCase(c)) {
+        const auto& cm = ammo::caseMats();
+        int ci = ammo::caseMatIndex(c.caseMat);
+        prop("Case made of", "Brass springs back off the chamber walls once it's fired, so it comes out easily.\n"
+                             "Steel is cheap and strong but grips the chamber: more failures to extract.\n"
+                             "Copper is soft: it grips harder still and splits sooner.\n"
+                             "Aluminium is light and weak: keep the pressure low.");
+        if (ImGui::BeginCombo("##casemat", cm[ci].name)) {
+            for (int i = 0; i < (int)cm.size(); i++) {
+                if (ImGui::Selectable(cm[i].name, i == ci)) c.caseMat = cm[i].id;
+                if (ImGui::IsItemHovered() && cm[i].blurb && *cm[i].blurb) ImGui::SetTooltip("%s", cm[i].blurb);
+            }
+            ImGui::EndCombo();
+        }
+    }
+    float ld = (float)(c.load * 100);
+    prop("Powder charge", "How full the case is against the usual load.\nLess: slower, and too little leaves the bullet stuck in the bore.\n"
+                          "More: faster, but the pressure climbs steeply: pierced primers, split cases, and past what the chamber holds, a burst gun.");
+    if (ImGui::SliderFloat("##load", &ld, 30, 200, "%.0f%%")) c.load = std::clamp(ld / 100.0, 0.3, 2.0);
+    if (ammo::hasCase(c)) {
+        float wl = (float)(c.wall * 100);
+        prop("Case walls", "How thick the case's walls and head are against usual. Thin walls split and rupture; thick ones hold more.");
+        if (ImGui::SliderFloat("##wall", &wl, 50, 200, "%.0f%%")) c.wall = std::clamp(wl / 100.0, 0.5, 2.0);
+    }
+    double P = ammo::pressureMPa(c), P0 = ammo::usualPressureMPa(c), bl = ammo::usualBarrelMM(c);
+    ImGui::TextDisabled("Pressure %.0f MPa (usual %.0f)", P, P0);
+    ImGui::TextDisabled("%s from a %s barrel", fmtQ(Q::Velocity, ammo::velocityIn(c, 0)).c_str(), fmtQ(Q::Length, bl, 0).c_str());
+    if (tipHover()) ImGui::SetTooltip("The barrel this velocity is for. Standard powder gives it in any barrel; the others gain or lose with the length.");
+    if (!c.powder.empty()) {
+        double sh = ammo::velocityIn(c, bl * 0.5), lo = ammo::velocityIn(c, bl * 1.6);
+        ImGui::TextDisabled("Half as long: %s   longer (x1.6): %s", fmtQ(Q::Velocity, sh).c_str(), fmtQ(Q::Velocity, lo).c_str());
+    }
+    ImGui::PushTextWrapPos(0);
+    for (const auto& w : ammo::warnings(c)) ImGui::TextColored(colBad(), "%s", w.c_str());
+    ImGui::PopTextWrapPos();
 }
 void heavyRoundFields(Cartridge& c) {
     if (c.shot()) return;   // (shot: pellets, nothing in them)
@@ -359,6 +420,7 @@ void cartridgeDesigner() {
     dl->AddText({x0, p0.y + Hh - 18}, IM_COL32(200, 205, 215, 255), buf);
     if (c.nose == "custom") { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Drag the corners. Double-click an edge to add one, right-click a corner to remove it."); ImGui::PopTextWrapPos(); }
     cartridgeFields(c);
+    ammoFields(c);
     heavyRoundFields(c);
     cartridgeButtons(c);
     if (ImGui::Button("Open it in 3D", {-1, 0})) A.showRound3D = true;

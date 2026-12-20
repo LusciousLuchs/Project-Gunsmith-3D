@@ -1,6 +1,7 @@
 // Gunsmith3D - reliability test (see reliability.hpp).
 #include <chrono>
 #include "reliability.hpp"
+#include "ammo.hpp"
 #include "muzzle.hpp"
 
 #include <algorithm>
@@ -138,6 +139,7 @@ struct Runner {
             run(S, 0.05);
         }
         S.hand = {true, B, {0, 0}, {B->x, B->y}};
+        ammo::knockOut(S);   // (0.10.31) a case stuck in the chamber (the claw tore off its rim): pried out
     }
     // a round from the box, put into the open action in line with the bore: it drops into place
     void loadByHand(int chamber = 0) {
@@ -343,9 +345,22 @@ ReliabilityReport runReliability(const Design& design, const ReliabilityOptions&
         }
         return false;
     };
+    // (0.10.31) what the round itself did is counted as it happens (a split case in a bolt action doesn't stop the gun,
+    // a pierced primer never does); a stoppage it then causes isn't counted twice
+    int seen[(int)Malf::Count] = {0};
+    const Malf ROUND[] = {Malf::SplitCase, Malf::CaseRupture, Malf::PiercedPrimer};
+    for (Malf m : ROUND) seen[(int)m] = S.malfCount[(int)m];
     auto record = [&](Malf m) {
+        for (Malf q : ROUND) if (m == q) return;
         R.jams++; R.byType[(int)m]++;
         R.events.push_back({S.shots, m, S.powerScale, S.limp});
+    };
+    auto catchUp = [&]() {
+        for (Malf m : ROUND)
+            for (; seen[(int)m] < S.malfCount[(int)m]; seen[(int)m]++) {
+                R.jams++; R.byType[(int)m]++;
+                R.events.push_back({S.shots, m, S.powerScale, S.limp});
+            }
     };
 
     int limit = o.rounds * 3 + 10;
@@ -375,6 +390,16 @@ ReliabilityReport runReliability(const Design& design, const ReliabilityOptions&
             for (int w = 0; w < 40 && animPlaying(S); w++) run(S, 0.05);
         }
         R.attempts++;
+        catchUp();
+        if (!S.wrecked.empty()) {   // (0.10.31) it broke: a burst, a crack
+            record((Malf)S.wreckMalf); R.gaveUp = true; R.note = "Broke: " + S.wrecked;
+            break;
+        }
+        if (S.boreBlocked) {        // a squib: nobody fires another round behind a bullet stuck in the bore
+            record(Malf::Squib); R.gaveUp = true;
+            R.note = "A squib: the bullet stopped in the bore. The test stopped there (another shot would burst the barrel).";
+            break;
+        }
         if (S.shots == before) {
             if (wasChambered) {  // the trigger fell on a chambered round and nothing happened
                 record(S.deadPull || (S.design.breech.openBolt && !S.strikerIgnition && !S.searHeld) ? Malf::FailureToCock : Malf::LightStrike);
@@ -394,6 +419,7 @@ ReliabilityReport runReliability(const Design& design, const ReliabilityOptions&
         if (S.shots > before) run_.lastShot = std::chrono::steady_clock::now();
         if (done) done->store(S.shots);
     }
+    catchUp();
     if (run_.stalled) { R.gaveUp = true; R.note = "Gave up: it couldn't fire and reload in time."; }
     R.fired = S.shots;
     if (R.attempts >= limit && R.note.empty()) R.note = "Stopped: too many trigger pulls without a shot.";

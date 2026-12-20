@@ -148,10 +148,11 @@ struct Pusher {
     bool stuckTold = false;        // (the app has said this press isn't moving it)
 };
 
-enum class Ev { Bang, Eject, EjectLive, Click, Chambered, Malfunction, MagLoaded, ClipOut, Index, Cap };   // Cap: a percussion cap went off and nothing else did   // Index: a cylinder turned one chamber  // MagLoaded: a round pushed into a magazine  // EjectLive: an unfired round thrown out
+enum class Ev { Bang, Eject, EjectLive, Click, Chambered, Malfunction, MagLoaded, ClipOut, Index, Cap, Broke };   // Broke (0.10.31): the gun burst or cracked   // Cap: a percussion cap went off and nothing else did   // Index: a cylinder turned one chamber  // MagLoaded: a round pushed into a magazine  // EjectLive: an unfired round thrown out
 
 // What can go wrong when a gun cycles. Physical feeding lets these happen for real.
-enum class Malf { None, FailureToFeed, DoubleFeed, Stovepipe, FailureToEject, FailureToReturn, LightStrike, FailureToCock, LugsSheared, Overheated, Count };
+enum class Malf { None, FailureToFeed, DoubleFeed, Stovepipe, FailureToEject, FailureToReturn, LightStrike, FailureToCock, LugsSheared, Overheated,
+                  SplitCase, CaseRupture, PiercedPrimer, Squib, Burst, Cracked, Count };   // (0.10.31: the round or the gun gave way, ammo.hpp)
 const char* malfName(Malf m);
 const char* malfAdvice(Malf m);
 struct Event { Ev kind; double t; };
@@ -164,6 +165,21 @@ struct Sim {
     bool barrelRuined = false;
     int heatMisfires = 0;
     unsigned heatRng = 0x2545F491u;
+    // (0.10.31) ammunition (ammo.hpp): fouling builds with every shot of a dirty powder (friction in the action), the bore
+    // wears, a pierced primer marks the pin (light strikes), a squib leaves the bore blocked (the next shot bursts it), a
+    // case that split or ruptured sticks in the chamber for a pull or two, and a gun that broke (`wrecked`, in words)
+    // fires no more until it's mended (restarted)
+    double fouling = 0, boreWear = 0;
+    int pinDamage = 0;
+    bool boreBlocked = false, squibShot = false;   // (squibShot: the last shot stopped in the bore)
+    int caseStuck = 0, stuckWhy = 0;               // pulls the claw still tears off the rim, and why (a Malf)
+    std::string wrecked;
+    int wreckMalf = 0;
+    unsigned ammoRng = 0x6D2B79F5u;
+    std::vector<double> pressJudged;               // per chamber: the shot whose pressure end has been judged
+    double breechPeak = 0;                         // the breech's fastest against the chamber since the shot (m/s)
+    bool crackArmed = false;
+    double ruptureI = 0;                           // the last shot's rupture index (ammo::ruptureIndex)
     std::vector<Body> bodies;
     Body world;
     std::vector<Joint> joints;

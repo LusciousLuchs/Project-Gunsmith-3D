@@ -7,6 +7,7 @@
 #include "app/energy.hpp"
 #include "heat.hpp"
 #include "muzzle.hpp"
+#include "ammo.hpp"
 #include "app/range.hpp"
 #include "mounts.hpp"
 #include "app/fitbench.hpp"
@@ -865,6 +866,36 @@ void testPanel() {
         ImGui::TextColored(hc, "Barrel %.0f\xC2\xB0" "C%s", S.barrelC, S.barrelRuined ? ": ruined (shots go wide and slow)" : S.barrelC > heat::FAILS ? ": too hot, rounds misfire"
                                                              : S.barrelC > heat::HOT ? ": hot, shots wander" : "");
         if (S.barrelC > 60 && ImGui::SmallButton("Cool the barrel")) S.barrelC = heat::AMBIENT;
+    }
+    // (0.10.31) what the rounds have done to it: broken, a bullet in the bore, a case stuck, fouling, a marked pin
+    if (!S.wrecked.empty()) {
+        ImGui::Spacing();
+        ImGui::PushStyleColor(ImGuiCol_Border, colBad());
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6 * CFG.uiScale);
+        ImGui::BeginChild("broke", {0, 0}, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(colBad(), "It broke: %s", sim::malfName((sim::Malf)S.wreckMalf));
+        ImGui::TextUnformatted(S.wrecked.c_str());
+        ImGui::TextDisabled("%s", sim::malfAdvice((sim::Malf)S.wreckMalf));
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button("Start the test again with a new one", {-1, 0})) restartTest();
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+    } else {
+        if (S.boreBlocked) {
+            ImGui::TextColored(colBad(), "A bullet is stuck in the bore (a squib): the next shot bursts the barrel.");
+            if (ImGui::SmallButton("Drive it out with a rod")) { ammo::clearBore(S); toast("Bore clear."); }
+        }
+        if (S.spent && (S.stuckWhy != 0 || S.caseStuck > 0)) {
+            ImGui::TextColored(colWarn(), "A case is stuck in the chamber: the extractor tore off its rim.");
+            if (ImGui::SmallButton("Prise it out")) { ammo::knockOut(S); toast("Case out."); }
+        }
+        std::string st = ammo::state(S);
+        if (!st.empty()) {
+            ImGui::TextColored(S.fouling > 20 ? colWarn() : ImGui::GetStyle().Colors[ImGuiCol_TextDisabled], "%s", st.c_str());
+            if (S.fouling >= 1) { ImGui::SameLine(); if (ImGui::SmallButton("Clean it")) { ammo::clean(S); toast("Cleaned."); } }
+        }
     }
     if (muzzle::anyMuzzle(S)) {   // (0.10.2) a muzzle loader: what's down each bore, and loading it step by step
         ImGui::Spacing();

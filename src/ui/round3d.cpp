@@ -236,6 +236,7 @@ void round3dWindow() {
         ImGui::EndCombo();
     }
     cartridgeFields(c);
+    ammoFields(c);
     heavyRoundFields(c);
     cartridgeButtons(c);
     if (ImGui::Button("The flat designer", {-1, 0})) A.showCartDesigner = true;
