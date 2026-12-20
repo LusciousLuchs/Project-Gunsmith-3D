@@ -17,7 +17,7 @@ public static class Models {
 	public static Material Plain => plain ??= Material.Load("materials/default/white.vmat");
 
 	// A core mesh (drawing units, x along, y up, z near) as an s&box model and its triangles for picking
-	public static PartModel FromMesh(partmesh.MeshData m) {
+	public static PartModel FromMesh(partmesh.MeshData m, Material mat = null) {
 		var pm = new PartModel();
 		int n = m.vertexCount;
 		var verts = new List<Vertex>(n);
@@ -36,7 +36,7 @@ public static class Models {
 		if (n == 0) { lx = ly = lz = hx = hy = hz = 0; }
 		pm.lo = new Vector3(lx, ly, lz); pm.hi = new Vector3(hx, hy, hz);
 		if (n >= 3) {
-			var mesh = new Mesh(Plain);
+			var mesh = new Mesh(mat ?? Plain);
 			mesh.CreateVertexBuffer(n, verts);
 			mesh.CreateIndexBuffer(n, idx);
 			mesh.Bounds = new BBox(pm.lo, pm.hi);

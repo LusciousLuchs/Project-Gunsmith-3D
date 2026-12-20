@@ -108,6 +108,29 @@ static class Run {
 			}
 			CHECK(bench.S.shots == 3 && bench.S.chambered, $"1700 frames a second, slow motion on: {bench.S.shots} of 3 shots, next round chambered: {bench.S.chambered}");
 		}
+		// the shot's effects and sounds run alongside (no s&box here: the models and sounds are stand-ins), the events
+		// are used up each frame, and spent cases left on the bench are cleared away after 10 s
+		{
+			var g = loadPreset("blowback");
+			var bench = new Bench(t => { }) { budgetMs = 0, slowOnShot = false };
+			var fx = new BenchFx(new Sandbox.GameObject(null));
+			bench.fx = fx;
+			bench.Build(g);
+			int flashes = 0;
+			for (int shot = 0; shot < 4; shot++) {
+				bench.FirePressed();
+				for (double t = 0; t < 0.6; t += 1.0 / 60) {
+					bench.Keys(g, t < 0.08, false, false, false, false, false); bench.Step(1f / 60);
+					if (fx.flash > 0) flashes++;
+					fx.Update(g, bench.S, true, 1f / 60);
+				}
+			}
+			int cases = bench.S.bodies.Count(b => b.isCase && !b.gone);
+			CHECK(bench.S.shots == 4 && bench.S.events.Count == 0 && flashes > 0, $"blowback with its flash and sounds: {bench.S.shots} shots, {flashes} frames of flash, events used up");
+			Step(bench, g, 12, false);
+			int left = bench.S.bodies.Count(b => b.isCase && !b.gone);
+			CHECK(cases > 0 && left < cases, $"spent cases cleared from the bench after 10 s: {cases} -> {left}");
+		}
 		var blank = new Bench(t => toasts.Add(t));
 		blank.Build(loadPreset("blank"));
 		blank.Reload(loadPreset("blank")); blank.WorkAction(loadPreset("blank")); blank.FirePressed(); Step(blank, loadPreset("blank"), 0.5, true);

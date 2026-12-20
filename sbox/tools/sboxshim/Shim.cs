@@ -143,6 +143,7 @@ namespace Sandbox {
 		public bool Enabled { get; set; }
 		public Vector3 LocalPosition { get; set; }
 		public Rotation LocalRotation { get; set; }
+		public Vector3 LocalScale { get; set; }
 		public Vector3 WorldPosition { get; set; }
 		public Rotation WorldRotation { get; set; }
 		public ComponentList Components { get; private set; }
@@ -162,7 +163,11 @@ namespace Sandbox {
 		protected virtual void OnUpdate() { }
 		protected virtual void OnDestroy() { }
 	}
-	public class ModelRenderer : Component { public Model Model { get; set; } public Color Tint { get; set; } }
+	public class ModelRenderer : Component {
+		public Model Model { get; set; } public Color Tint { get; set; }
+		public ShadowRenderType RenderType { get; set; }
+		public enum ShadowRenderType { On, Off, ShadowsOnly }
+	}
 	public class CameraComponent : Component {
 		public float FieldOfView { get; set; } = 60;
 		public float ZNear { get; set; } = 10;
@@ -172,6 +177,15 @@ namespace Sandbox {
 	public class AmbientLight : Component { public Color Color { get; set; } }
 	public abstract class Light : Component { public Color LightColor { get; set; } public bool Shadows { get; set; } }
 	public class DirectionalLight : Light { }
+	public class PointLight : Light { public float Radius { get; set; } }
+	// sound (Resources/Sound/SoundFile.cs, Systems/Audio/Sound.Play.cs, SoundHandle.cs)
+	public partial class SoundFile {
+		public struct PcmOptions { public int Channels { get; set; } public uint Rate { get; set; } public int Bits { get; set; } public bool Loop { get; set; } }
+		public static SoundFile Load(string filename) => null;
+		public static SoundFile FromPcm(string filename, Span<byte> data, PcmOptions? pcmOptions = null) => null;
+	}
+	public partial class SoundHandle { public float Volume { get; set; } public float Pitch { get; set; } public float SpacialBlend { get; set; } public bool IsPlaying => false; public void Stop(float fadeTime = 0) { } }
+	public static partial class Sound { public static SoundHandle PlayFile(SoundFile soundFile, float volume = 1, float pitch = 1, float delay = 0, float fadeInTime = 0) => null; }
 	public class ScreenPanel : Component { public UI.Panel GetPanel() => null; }
 }
 

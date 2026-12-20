@@ -21,6 +21,8 @@ static void frames(Sim& S, double secs, bool fire) {
         carry = want - n * H;
         if (n > 0) run(S, n * H, 1200, 0);
         S.notices.clear();
+        tidy(S, (double)(1.0f / 60), 10, 20, 6);   // (as the bench: real seconds)
+        S.events.clear();
     }
 }
 static void say(Sim& S, const char* w) {

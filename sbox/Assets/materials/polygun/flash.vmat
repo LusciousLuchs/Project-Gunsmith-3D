@@ -1,0 +1,17 @@
+// The muzzle flash: unlit and added to what's behind it; its colour and strength come from the renderer's tint
+"Layer0"
+{
+	"shader"		"shaders/standard.shader"
+	"F_UNLIT"		"1"
+	"F_TRANSLUCENT"		"1"
+	"F_ADDITIVE_BLEND"		"1"
+	"F_RENDER_BACKFACES"		"1"
+	"g_flModelTintAmount"		"1.000000"
+	"g_vColorTint"		"[1.000000 1.000000 1.000000 0.000000]"
+	"g_flOpacityScale"		"1.000000"
+	"g_bFogEnabled"		"0"
+	"TextureColor"		"[1.000000 1.000000 1.000000 1.000000]"
+	"TextureAmbientOcclusion"		"[1.000000 1.000000 1.000000 0.000000]"
+	"TextureRoughness"		"[1.000000 1.000000 1.000000 0.000000]"
+	"TextureNormal"		"[0.501961 0.501961 1.000000 0.000000]"
+}

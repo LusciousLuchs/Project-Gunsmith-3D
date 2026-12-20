@@ -15,6 +15,7 @@ public sealed class Workshop : Component {
 	public Doc doc;
 	public Bench bench;
 	public GunView view;
+	public BenchFx fx;
 	public Mode mode = Mode.Build;
 	public int sel = -1, hover = -1;           // the selected and hovered design part (designer)
 	public sim.Body hoverBody;                  // the hovered live body (bench)
@@ -50,6 +51,9 @@ public sealed class Workshop : Component {
 		doc = new Doc { toast = Toast };
 		bench = new Bench(Toast);
 		view = new GunView(GameObject);
+		fx = new BenchFx(GameObject);
+		bench.fx = fx;
+		Sounds.Load();
 		string auto = files.read(AUTOSAVE);
 		if (auto != null && Doc.Parse(auto, out var d, out _)) { doc.Replace(d, files.read("autosave.name") ?? ""); doc.dirty = true; }
 		MakeLights();
@@ -110,6 +114,7 @@ public sealed class Workshop : Component {
 			bench.Step(Time.Delta);
 		}
 		view.Update(doc.design, doc.version, dragKind == 3 && dragLive, mode == Mode.Test ? bench.S : null, mode == Mode.Build, mode == Mode.Build ? sel : -1, mode == Mode.Build ? hover : -1, hoverBody);
+		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
 		autosaveT += Time.Delta;
 		if (autosaveT > 5) { autosaveT = 0; if (doc.dirty) Autosave(); }

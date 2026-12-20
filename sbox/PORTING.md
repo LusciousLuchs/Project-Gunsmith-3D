@@ -107,6 +107,12 @@ code; the 3D view is a full-screen panel that takes the mouse, the bar and cards
 drawing units to s&box inches: x forward, y left, z up). Files go through `DataFiles` (s&box's data folder): Blueprints,
 Energy weapons, Attachments, Rounds, autosave.json.
 
+Firing: the bench's events (bench.cpp stepSim) go to `Sounds` (audio.cpp: the owner's recordings, copied as they are
+from `assets/sounds` into `Assets/sounds`, which s&box compiles itself; the made-up thump, echo and clicks built as PCM
+sounds) and `BenchFx` (render.cpp's muzzle flash in `materials/polygun/flash.vmat`, unlit and added on; smoke in
+`smoke.vmat`; cases thrown by guns that feed the simple way; a bench top at the height loose rounds lie on). The bench
+also runs the original's `tidy` each frame (spent cases go after 10 s).
+
 Blueprints from the original game open as they are: the Open screen lists every .json in those folders and shows where
 the Blueprints folder is on disk; a blueprint's text can also be pasted in.
 

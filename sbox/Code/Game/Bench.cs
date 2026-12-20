@@ -12,6 +12,8 @@ public sealed class Bench {
 	public bool slowOnShot = true;           // a moment of slow motion after each shot, to watch it cycle
 	public float slowSpeed = 0.02f, slowWindowMs = 150, benchSpeed = 1;
 	public double budgetMs = sim.PHYSICS_BUDGET_MS;   // real time the physics may take a frame (0: no limit, for checks)
+	public BenchFx fx;                       // the flash, smoke and thrown cases (none in the checks run outside s&box)
+	public int jams, breaks;                 // (for the checks: what the bench said)
 	readonly Action<string> toast;
 	bool handWaiting, clipWaiting;
 	double carry;   // physics time not yet run (less than one step)
@@ -25,6 +27,8 @@ public sealed class Bench {
 		running = true;
 		handWaiting = clipWaiting = false;
 		carry = 0;
+		jams = breaks = 0;
+		fx?.Clear();
 		if (S.hasFace && S.magTmpl == null && S.feedMode != "internal")   // hand-loaded designs start with ammunition on the bench
 			for (int k = 0; k < 5; k++) SpawnRound(design, true);
 	}
@@ -43,8 +47,61 @@ public sealed class Bench {
 		if (steps > 0) sim.run(S, steps * sim.H, 1200, budgetMs);
 		foreach (var n in S.notices) toast(n);   // (the physics failsafe: what it took away or stopped)
 		S.notices.Clear();
+		sim.tidy(S, Math.Min(dt, 0.05f), 10, 20, 6);   // real seconds: spent cases go after 10 s, magazines left alone after 20; at most 6 lie out
+		foreach (var e in S.events) Event(e);
+		S.events.Clear();
+		Sounds.ActionRoll(S);   // (worked by hand: the slide or bolt clacks at the back and home; a turning bolt lifts and locks)
 		HandLoad(false);
 		ClipLoad(false);
+	}
+
+	// what just happened in the physics: sounds, the flash and smoke, and what the bench says about it
+	void Event(sim.Event e) {
+		var d = S.design;
+		var br = d.breech;
+		switch (e.kind) {
+		case sim.Ev.Bang: {
+			int heard = 0;
+			float vol = S.squibShot ? 0.22f : 1f;   // a squib only pops
+			for (int k = 0; k <= br.more.Count; k++) {   // the shot from each chamber that fired just now
+				bool fired = k < S.chambers.Count ? Math.Abs(S.chambers[k].shotT - e.t) < 1e-9 : k == 0;
+				if (!fired) continue;
+				Sounds.Shot(d, k, (heard > 0 ? 0.7f : 1f) * vol);
+				fx?.Shot(d, S, k);
+				heard++;
+			}
+			if (heard == 0) { Sounds.Shot(d, 0, vol); fx?.Shot(d, S, 0); }
+			if (S.squibShot) toast("Pop: that one sounded weak. The bullet may have stopped in the bore: don't fire again until it's cleared.");
+			break;
+		}
+		case sim.Ev.Eject:
+			if (!S.physicalFeed) fx?.ThrowCase(d, S);   // (no case part: one flies out of the port)
+			Sounds.ActionEvent(S);
+			break;
+		case sim.Ev.EjectLive:
+		case sim.Ev.Chambered:
+			Sounds.ActionEvent(S);
+			break;
+		case sim.Ev.ClipOut:
+			Sounds.Action(0.03);
+			break;
+		case sim.Ev.Broke:   // it burst or cracked
+			breaks++;
+			toast("It broke! " + S.wrecked + " Restart the test (or fix the design) to fire again.");
+			fx?.Broke();
+			Sounds.Shot(d, 0, 1.4f);
+			break;
+		case sim.Ev.Malfunction:
+			if (S.malf == sim.Malf.None) break;
+			jams++;
+			toast("Jam: " + sim.malfName(S.malf) + ". Rack the action or pull the stuck round out by hand.");
+			Sounds.Click();
+			break;
+		case sim.Ev.Click: Sounds.Click(); break;
+		case sim.Ev.Cap: Sounds.Cap(); break;
+		case sim.Ev.Index: Sounds.Click(1.7f); break;   // a cylinder turning
+		case sim.Ev.MagLoaded: Sounds.Click(); break;
+		}
 	}
 
 	// the keys held this frame: the trigger, the magazine release and the player's own controls (1-4)
