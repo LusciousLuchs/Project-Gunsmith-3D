@@ -136,9 +136,144 @@ static class Run {
 		blank.Reload(loadPreset("blank")); blank.WorkAction(loadPreset("blank")); blank.FirePressed(); Step(blank, loadPreset("blank"), 0.5, true);
 		CHECK(true, "a new blank gun on the bench: nothing breaks (" + toasts.LastOrDefault() + ")");
 
+		BuildChecks();
+
 		try { Directory.Delete(tmp, true); } catch (Exception) { }
 		Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");
 		return fails == 0 ? 0 : 1;
+	}
+
+	// 5. the designer's tools, as the mouse drives them (Workshop.Tools.cs): each from what it's pressed on
+	static (double x0, double y0, double x1, double y1) Box(BodyDef b) {
+		double x0 = 1e30, y0 = 1e30, x1 = -1e30, y1 = -1e30;
+		foreach (var p in outlineOf(b)) { x0 = Math.Min(x0, p.x); y0 = Math.Min(y0, p.y); x1 = Math.Max(x1, p.x); y1 = Math.Max(y1, p.y); }
+		return (x0, y0, x1, y1);
+	}
+	static bool Near(double a, double b, double tol = 1e-6) => Math.Abs(a - b) <= tol;
+	static void BuildChecks() {
+		var doc = new Doc();
+		var D = doc.design;
+		int n0 = D.bodies.Count;
+		var blk = Build.Block(D, new V2(0, 0), new V2(40, 20), 0);
+		D.bodies.Add(blk); doc.Commit(); D = doc.design;
+		int bi = D.bodies.Count - 1;
+		CHECK(blk.pts.Count == 4 && Near(blk.thick, 12) && Box(blk) == (0, 0, 40, 20), "Block: a 40 x 20 block, 12 mm thick");
+		string start = designToJson(D);
+
+		// a side wall pushed out 5 mm (pressed on the right end, its surface facing +x)
+		var f = Build.FaceAt(D, bi, 40, 10, 0, 1, 0, 0);
+		CHECK(f.kind == 0 && Build.Outward(D.bodies[bi], f.edge).x > 0.99, $"the right end picked as a side wall (edge {f.edge})");
+		var P = Build.Push.Begin(D, f, false, out _);
+		P.Apply(D, 3); P.Apply(D, 5);
+		CHECK(Box(D.bodies[bi]) == (0, 0, 45, 20), "pushed out 5 mm: 45 long (the push measured from where it began)");
+		doc.Commit(); doc.Undo();
+		CHECK(designToJson(doc.design) == start, "undo takes the push back exactly");
+		D = doc.design;
+
+		// snapping: lined up with another part's corner within 5 mm
+		var other = Build.Block(D, new V2(0, 30), new V2(60, 40), 0);
+		D.bodies.Add(other);
+		P = Build.Push.Begin(D, Build.FaceAt(D, bi, 40, 10, 0, 1, 0, 0), false, out _);
+		double snapped = P.Snap(D, 18, 5, out string what);
+		CHECK(Near(snapped, 20) && what == other.name, $"a push of 18 mm lines up with {what}'s end at 20 mm");
+		CHECK(Near(P.Snap(D, 12, 5, out _), 12), "nothing within 5 mm of 12: it stays 12");
+		D.bodies.RemoveAt(D.bodies.Count - 1);
+
+		// the near face: thicker, the far face staying put
+		f = Build.FaceAt(D, bi, 20, 10, 6, 0, 0, 1);
+		P = Build.Push.Begin(D, f, false, out _);
+		P.Apply(D, 3);
+		var b = D.bodies[bi];
+		CHECK(f.kind == 1 && Near(b.thick, 15) && Near(b.z + b.thick / 2, 9) && Near(b.z - b.thick / 2, -6), $"near face out 3 mm: {b.thick} thick, the far face still at -6");
+		doc.Revert(); D = doc.design;
+
+		// pulling out a new piece from the near face, welded on
+		P = Build.Push.Begin(D, Build.FaceAt(D, bi, 20, 10, 6, 0, 0, 1), true, out _);
+		P.Apply(D, 4);
+		var np = D.bodies[^1];
+		CHECK(D.bodies.Count == n0 + 2 && P.extruded && Near(np.thick, 4) && Near(np.z, 8) && np.weld != "" && np.weld == D.bodies[bi].weld, $"Ctrl-drag on the near face: a new piece 4 mm thick from 6 to 10, welded on ({np.name})");
+		doc.Revert(); D = doc.design;
+
+		// pulling out a step from a side wall
+		P = Build.Push.Begin(D, Build.FaceAt(D, bi, 40, 10, 0, 1, 0, 0), true, out _);
+		P.Apply(D, 10);
+		CHECK(D.bodies[bi].pts.Count == 6 && Near(Math.Abs(sim.polyArea(D.bodies[bi].pts)), 1000) && Near(Box(D.bodies[bi]).x1, 50), "Ctrl-drag on the end: two new corners, 10 mm further (area 800 -> 1000)");
+		doc.Revert(); D = doc.design;
+
+		// a rod: its front end longer, its round side fatter
+		var rod = Build.Rod(D, new V2(0, 50), new V2(60, 60), false);
+		D.bodies.Add(rod); int ri = D.bodies.Count - 1;
+		CHECK(rod.round && rod.roundAxis == 0 && Near(rod.thick, 10), "Circle lengthwise: a rod 60 long, 10 across");
+		f = Build.FaceAt(D, ri, 60, 55, 0, 1, 0, 0);
+		P = Build.Push.Begin(D, f, false, out _); P.Apply(D, 5);
+		CHECK(f.kind == 3 && f.edge == 1 && Near(Box(D.bodies[ri]).x1, 65) && Near(Box(D.bodies[ri]).x0, 0), "its front end pulled 5 mm: 65 long, the back where it was");
+		f = Build.FaceAt(D, ri, 30, 50, 0, 0, -1, 0);
+		P = Build.Push.Begin(D, f, false, out _); P.Apply(D, 2);
+		var rb = Box(D.bodies[ri]);
+		CHECK(f.kind == 4 && Near(rb.y0, 48) && Near(rb.y1, 62) && Near(D.bodies[ri].thick, 14), $"its round side out 2 mm: 14 across ({rb.y0:0.##}..{rb.y1:0.##}), the middle line unmoved");
+		var tube = Build.Rod(D, new V2(0, 50), new V2(60, 60), true);
+		CHECK(tube.carves.Count == 1 && Near(tube.carves[0].w, 6) && Near(tube.carves[0].dx, 1), "a tube: a 6 mm hole end to end");
+
+		// a round plate: its edge pushed as one
+		var disc = Build.Disc(D, new V2(100, 0), new V2(110, 0));
+		D.bodies.Add(disc); int di = D.bodies.Count - 1;
+		CHECK(Build.CircleLike(disc), "Circle across: a round plate");
+		P = Build.Push.Begin(D, Build.FaceAt(D, di, 110, 0, 0, 1, 0, 0), false, out _); P.Apply(D, 3);
+		var dbx = Box(D.bodies[di]);
+		CHECK(Near(dbx.x1 - dbx.x0, 26, 0.05) && Near(dbx.y1 - dbx.y0, 26, 0.05), $"its edge out 3 mm: 26 across ({dbx.x1 - dbx.x0:0.##} x {dbx.y1 - dbx.y0:0.##})");
+
+		// a barrel
+		var br = Build.Barrel(D, new V2(0, -30), new V2(120, -30), BK_RIFLED);
+		D.bodies.Add(br);
+		doc.Commit();
+		D = doc.design;
+		CHECK(br.barrel.on && br.round && D.breech.chamber == br.id, $"Barrel: drawn 120 mm, chambered for {br.barrel.cart.name}, the gun's chamber now");
+		CHECK(Build.Barrel(D, new V2(0, 0), new V2(5, 0), BK_RIFLED) == null, "a barrel under 10 mm isn't drawn");
+
+		// a hole into the block's near face, lined up with its middle, sized by dragging
+		var bd = D.bodies[bi];
+		var hole = Build.Hole(bd, 20.3, 9, 6, 0, 0, 1, "circle", 6, 6, 0, 2, out string hw);
+		CHECK(Near(hole.at.x, 20) && Near(hole.at.y, 10) && Near(hole.atZ, 6) && hole.dz < -0.99 && hole.depth == 0 && hw == "the middle", $"Holes: pressed near the middle, it goes in the middle ({hole.at.x}, {hole.at.y}), straight in, right through");
+		Build.SizeHole(ref hole, 3, 4, 0, false);
+		CHECK(Near(hole.w, 10) && Near(hole.h, 10), "dragged 5 mm from its middle: 10 across");
+		int trisBefore = partmesh.buildPartMesh(bd, D).vertexCount;
+		bd.carves.Add(hole);
+		doc.Commit();
+		D = doc.design;
+		int trisAfter = partmesh.buildPartMesh(D.bodies[bi], D).vertexCount;
+		CHECK(trisAfter > trisBefore, $"the block's model has the hole cut ({trisBefore} -> {trisAfter} corners)");
+		var rodHole = Build.Hole(D.bodies[ri], 65, 55.8, 0.4, 1, 0, 0, "circle", 4, 4, 20, 0, out _);
+		CHECK(Near(rodHole.at.y, 55) && Near(rodHole.atZ, 0) && rodHole.dx < -0.99, "into a rod's end near its middle: right on its centre line");
+
+		// joints: a pin through two blocks, a spring, a track, a weld
+		var D2 = new Doc();
+		var G = D2.design;
+		var frame = Build.Block(G, new V2(0, 0), new V2(100, 30), 0); frame.@fixed = true; G.bodies.Add(frame);
+		var slider = Build.Block(G, new V2(10, 5), new V2(40, 15), 0); slider.z = 14; G.bodies.Add(slider);
+		var lever = Build.Block(G, new V2(60, 5), new V2(80, 25), 0); lever.z = -14; G.bodies.Add(lever);
+		int si = G.bodies.IndexOf(slider), li = G.bodies.IndexOf(lever);
+		var under = Build.PartsAt(G, 70, 10, li);
+		var pin = Build.Pin(G, under, new V2(70, 10));
+		CHECK(pin.a == lever.id && pin.b == frame.id, $"Pin: clicked on the lever over the frame, it pins the lever to the frame ({under.Count} parts there)");
+		G.joints.Add(pin);
+		var sp = Build.Spring(slider.id, new V2(10, 10), frame.id, new V2(0, 10));
+		CHECK(Near(sp.rest, 12) && sp.kind == "coil" && Near(sp.turns, 4), $"Spring: 10 mm apart, {sp.rest} mm at rest");
+		G.joints.Add(sp);
+		var tr = Build.Track(G, slider.id, new V2(25, 10), new List<V2> { new(25, 10), new(55, 10) });
+		CHECK(tr.a == slider.id && tr.b == frame.id, "Track: the slider rides in the frame");
+		var trSwap = Build.Track(G, frame.id, new V2(25, 10), new List<V2> { new(25, 10), new(35, 10) });
+		CHECK(trSwap.a == slider.id && trSwap.b == frame.id, "...the frame picked as the rider: the moving part slides instead");
+		G.joints.Add(tr);
+		D2.Commit();
+		var bench = new Bench(t => { }) { budgetMs = 0, slowOnShot = false };
+		bench.Build(D2.design);
+		var S = bench.S;
+		var sb = S.bodies.First(x => x.d.id == slider.id);
+		double x0 = sb.x;
+		Step(bench, D2.design, 0.5, false);
+		CHECK(sb.x - x0 > 0.001, $"on the bench the spring pushes the slider along its track ({x0 * 1000:0.##} -> {sb.x * 1000:0.##} mm)");
+		weldParts(G, slider.id, lever.id);
+		CHECK(weldedWith(G, si).Contains(li), "Weld: the slider and the lever are one piece");
 	}
 
 	static void Step(Bench b, Design g, double seconds, bool fire) {

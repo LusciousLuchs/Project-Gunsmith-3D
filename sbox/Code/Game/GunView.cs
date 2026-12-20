@@ -142,21 +142,32 @@ public sealed class GunView {
 
 	// ---------------------------------------------------------------- picking
 	// The nearest thing drawn under a ray (world): its entry and the distance along the ray
-	public Shown Pick(Ray ray, out float dist, Func<Shown, bool> ok = null) {
+	public Shown Pick(Ray ray, out float dist, Func<Shown, bool> ok = null) => Pick(ray, out dist, out _, ok);
+	// ...and the surface's direction there (world, facing back along the ray)
+	public Shown Pick(Ray ray, out float dist, out Vector3 normal, Func<Shown, bool> ok = null) {
 		Shown best = null;
 		dist = float.MaxValue;
+		normal = new Vector3(0, 0, 1);
 		foreach (var s in shown) {
 			if (ok != null && !ok(s)) continue;
-			var inv = s.go.WorldRotation.Inverse;
+			var rot = s.go.WorldRotation;
+			var inv = rot.Inverse;
 			var o = inv * (ray.Position - s.go.WorldPosition);
 			var dir = inv * ray.Forward;
 			if (!HitsBox(o, dir, s.pm.lo, s.pm.hi, dist)) continue;
 			var T = s.pm.tris;
 			for (int i = 0; i + 2 < T.Count; i += 3) {
 				float t = HitTri(o, dir, T[i], T[i + 1], T[i + 2]);
-				if (t > 0 && t < dist) { dist = t; best = s; }
+				if (t > 0 && t < dist) {
+					dist = t; best = s;
+					var n = Vector3.Cross(T[i + 1] - T[i], T[i + 2] - T[i]);
+					if (Vector3.Dot(n, dir) > 0) n = n * -1;
+					normal = rot * n;
+				}
 			}
 		}
+		float l = normal.Length;
+		if (l > 1e-9f) normal = normal / l;
 		return best;
 	}
 	static bool HitsBox(Vector3 o, Vector3 d, Vector3 lo, Vector3 hi, float far) {

@@ -173,6 +173,8 @@ namespace Sandbox {
 		public float ZNear { get; set; } = 10;
 		public float ZFar { get; set; } = 10000;
 		public Ray ScreenPixelToRay(Vector2 pixelPosition) => default;
+		public Vector2 PointToScreenPixels(in Vector3 worldPosition) => default;
+		public Vector2 PointToScreenPixels(Vector3 worldPosition, out bool isBehind) { isBehind = false; return default; }
 	}
 	public class AmbientLight : Component { public Color Color { get; set; } }
 	public abstract class Light : Component { public Color LightColor { get; set; } public bool Shadows { get; set; } }

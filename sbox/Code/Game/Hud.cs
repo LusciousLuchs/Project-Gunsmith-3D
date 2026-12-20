@@ -9,8 +9,11 @@ namespace PolyGun;
 public sealed class Hud : Panel {
 	readonly Workshop w;
 	readonly ViewPanel viewPanel;
-	readonly Panel bar, card, benchCard, hint, toastBox;
-	readonly Label title, cardText, benchText, hintText, toastText;
+	readonly Panel bar, card, benchCard, hint, toastBox, rail, opts, liveBox;
+	readonly Label title, cardText, benchText, hintText, toastText, liveText;
+	readonly List<(Tool t, Button b)> toolBtns = new();
+	Tool optsFor = (Tool)(-1);
+	readonly List<(Func<bool> on, Button b)> optBtns = new();
 	readonly Button buildBtn, testBtn;
 	public readonly OpenScreen open;
 	public bool fireHeld;
@@ -34,6 +37,12 @@ ViewPanel { position: absolute; left: 0; top: 0; width: 100%; height: 100%; poin
 .toast { position: absolute; bottom: 44px; left: 0; right: 0; justify-content: center; }
 .toast .msg { padding: 8px 16px; background-color: #1b1e24f2; border-radius: 6px; border-left: 3px solid #ee7a20; max-width: 900px; }
 .hidden { display: none; }
+.rail { position: absolute; left: 10px; top: 56px; width: 112px; padding: 8px; background-color: #1b1e24e8; border-radius: 6px; flex-direction: column; gap: 4px; pointer-events: all; }
+.rail .group { color: #7d8594; font-size: 11px; margin-top: 6px; }
+.rail .button { padding: 5px 8px; }
+.opts { position: absolute; left: 132px; top: 56px; padding: 6px; background-color: #1b1e24e8; border-radius: 6px; flex-direction: row; gap: 4px; pointer-events: all; }
+.opts .label { color: #aab2c0; margin: 0 6px; align-self: center; }
+.live { position: absolute; right: 12px; bottom: 44px; padding: 6px 12px; background-color: #1b1e24f2; border-radius: 6px; color: #ffd65a; }
 OpenScreen { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #0e1014f0; pointer-events: all; justify-content: center; align-items: center; }
 OpenScreen .box { width: 980px; max-height: 90%; padding: 20px; background-color: #1b1e24; border-radius: 8px; flex-direction: column; gap: 10px; border-top: 3px solid #ee7a20; }
 OpenScreen .h1 { font-size: 24px; font-weight: bold; }
@@ -79,6 +88,20 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		br.AddChild(new Button("Pause", () => w.bench.running = !w.bench.running));
 		br.AddChild(new Button("Restart", () => w.Restart()));
 
+		rail = AddChild(new Panel(this, "rail"));
+		foreach (var (t, label, group) in new[] {
+			(Tool.Move, "Move", ""), (Tool.Push, "Push/pull", ""),
+			(Tool.Block, "Block", "ADD"), (Tool.Circle, "Circle", ""), (Tool.Barrel, "Barrel", ""),
+			(Tool.Holes, "Holes", "SHAPE"),
+			(Tool.Pin, "Pin", "JOIN"), (Tool.Track, "Track", ""), (Tool.Spring, "Spring", ""), (Tool.Weld, "Weld", "") }) {
+			if (group != "") rail.AddChild(new Label(group, "group"));
+			var tt = t;
+			toolBtns.Add((t, rail.AddChild(new Button(label, () => w.SetTool(tt)))));
+		}
+		opts = AddChild(new Panel(this, "opts"));
+		liveBox = AddChild(new Panel(this, "live"));
+		liveText = liveBox.AddChild(new Label("", ""));
+
 		hint = AddChild(new Panel(this, "hint"));
 		hintText = hint.AddChild(new Label("", ""));
 		toastBox = AddChild(new Panel(this, "toast"));
@@ -95,6 +118,34 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 
 	static void Set(Label l, string s) { if (l.Text != s) l.Text = s; }
 
+	// the strip beside the rail: the tool in hand's choices (what kind of block, round along or across, the barrel's kind...)
+	void Options() {
+		optsFor = w.tool;
+		opts.DeleteChildren(true);
+		optBtns.Clear();
+		void Opt(string label, Func<bool> on, Action pick) => optBtns.Add((on, opts.AddChild(new Button(label, pick))));
+		switch (w.tool) {
+			case Tool.Block:
+				foreach (var (k, l) in new[] { (0, "Plain"), (1, "Rounded"), (2, "Wedge"), (3, "Slotted") }) { int kk = k; Opt(l, () => w.blockKind == kk, () => w.blockKind = kk); }
+				break;
+			case Tool.Circle:
+				Opt("Lengthwise (rod)", () => w.circleLong, () => w.circleLong = true);
+				Opt("Round plate", () => !w.circleLong, () => w.circleLong = false);
+				Opt("Hollow (tube)", () => w.circleTube, () => w.circleTube = !w.circleTube);
+				break;
+			case Tool.Barrel:
+				foreach (var (k, l) in new[] { (BK_RIFLED, "Rifled"), (BK_SMOOTH, "Smooth bore"), (BK_MUSKET, "Musket"), (BK_RIFLED_MUSKET, "Rifled musket") }) { int kk = k; Opt(l, () => w.barrelKind == kk, () => w.barrelKind = kk); }
+				break;
+			case Tool.Holes:
+				Opt("Round", () => w.holeShape == "circle", () => w.holeShape = "circle");
+				Opt("Square", () => w.holeShape == "rect", () => w.holeShape = "rect");
+				Opt("Right through", () => w.holeThrough, () => w.holeThrough = true);
+				Opt("4 mm deep", () => !w.holeThrough && w.holeDepth == 4, () => { w.holeThrough = false; w.holeDepth = 4; });
+				Opt("10 mm deep", () => !w.holeThrough && w.holeDepth == 10, () => { w.holeThrough = false; w.holeDepth = 10; });
+				break;
+		}
+	}
+
 	public override void Tick() {
 		base.Tick();
 		var d = w.doc.design;
@@ -108,8 +159,16 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		benchCard.SetClass("hidden", w.mode != Mode.Test);
 		if (w.mode == Mode.Test) Set(benchText, BenchText());
 
-		Set(hintText, w.mode == Mode.Build
-			? "Left: pick a part, drag to move it (Shift: straight)   Right: turn the view   Middle: slide it   Wheel: zoom   Tab: test bench   Ctrl+S: save"
+		bool build = w.mode == Mode.Build;
+		rail.SetClass("hidden", !build);
+		foreach (var (t, b) in toolBtns) b.SetClass("on", w.tool == t);
+		if (optsFor != w.tool) Options();
+		opts.SetClass("hidden", !build || optBtns.Count == 0);
+		foreach (var (on, b) in optBtns) b.SetClass("on", on());
+		liveBox.SetClass("hidden", !build || string.IsNullOrEmpty(w.liveText));
+		Set(liveText, w.liveText);
+		Set(hintText, build
+			? w.ToolHint() + "   Right: turn the view   Middle: slide it   Wheel: zoom   Esc: back to Move   Tab: test bench"
 			: "Space: fire   R: reload   B: work the action   L: a loose round   Drag parts and rounds with the left button (wheel: across)   Backspace: restart   Tab: designer");
 		toastBox.SetClass("hidden", w.toastT <= 0 || string.IsNullOrEmpty(w.toastText));
 		Set(toastText, w.toastText);

@@ -9,7 +9,7 @@ namespace PolyGun;
 public enum Mode { Build, Test }
 
 [Title("PolyGun workshop")]
-public sealed class Workshop : Component {
+public sealed partial class Workshop : Component {
 	public static Workshop Current { get; private set; }
 
 	public Doc doc;
@@ -33,7 +33,7 @@ public sealed class Workshop : Component {
 	// The viewport panel tells us about presses and releases; Mouse.Position says where it is
 	public bool[] held = new bool[3];               // left, right, middle held in the view
 	Vector2 last, pressAt;
-	int dragKind = 0;                               // 0 none, 1 orbit, 2 pan, 3 move a part (designer), 4 the hand (bench)
+	int dragKind = 0;                               // 0 none, 1 orbit, 2 pan, 3 move a part (designer), 4 the hand (bench), 5 a tool's drag
 	bool dragLive;                                  // past the 5 px that tell a drag from a click
 	V2 moveFrom;                                    // design mm where a part move started
 	double moveZ;                                   // the depth (mm) of the plane it moves in
@@ -88,6 +88,7 @@ public sealed class Workshop : Component {
 	public void SetMode(Mode m) {
 		if (m == mode) return;
 		if (m == Mode.Test && doc.design.attach.on) { Toast("This is an attachment: it's tried on a gun's rails and mounts, not on the test bench."); return; }
+		CancelTool();
 		mode = m;
 		dragKind = 0;
 		if (m == Mode.Test) { bench.Build(doc.design); hoverBody = null; }
@@ -95,6 +96,7 @@ public sealed class Workshop : Component {
 	}
 	public void Restart() { if (mode == Mode.Test) bench.Build(doc.design); }
 	public void Loaded() {   // a different design: start again on it
+		CancelTool();
 		sel = hover = -1;
 		hoverBody = null;
 		if (mode == Mode.Test) bench.Build(doc.design);
@@ -114,6 +116,7 @@ public sealed class Workshop : Component {
 			bench.Step(Time.Delta);
 		}
 		view.Update(doc.design, doc.version, dragKind == 3 && dragLive, mode == Mode.Test ? bench.S : null, mode == Mode.Build, mode == Mode.Build ? sel : -1, mode == Mode.Build ? hover : -1, hoverBody);
+		ToolDraw();
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
 		autosaveT += Time.Delta;
@@ -131,8 +134,8 @@ public sealed class Workshop : Component {
 
 	void Keys() {
 		if (Ctrl && Input.Keyboard.Pressed("s")) { doc.Save(); return; }
-		if (Ctrl && Input.Keyboard.Pressed("z")) { if (mode == Mode.Build) { doc.Undo(); sel = -1; } return; }
-		if (Ctrl && Input.Keyboard.Pressed("y")) { if (mode == Mode.Build) { doc.Redo(); sel = -1; } return; }
+		if (Ctrl && Input.Keyboard.Pressed("z")) { if (mode == Mode.Build) { CancelTool(); doc.Undo(); sel = -1; } return; }
+		if (Ctrl && Input.Keyboard.Pressed("y")) { if (mode == Mode.Build) { CancelTool(); doc.Redo(); sel = -1; } return; }
 		if (Input.Keyboard.Pressed("tab")) SetMode(mode == Mode.Build ? Mode.Test : Mode.Build);
 		if (Input.Keyboard.Pressed("f")) FitView();
 		if (Input.Keyboard.Pressed("v")) SideView();
@@ -146,7 +149,10 @@ public sealed class Workshop : Component {
 			if (Input.Keyboard.Pressed("backspace")) Restart();
 		} else {
 			if (Input.Keyboard.Pressed("del") && sel >= 0) DeleteSelected();
-			if (Input.Keyboard.Pressed("escape")) sel = -1;
+			if (Input.Keyboard.Pressed("escape")) {   // a half-done tool first, then back to Move, then nothing picked
+				bool busy = push != null || shaping || holing || jHas || trackPath.Count > 0 || weldFirst >= 0;
+				if (busy) CancelTool(); else if (tool != Tool.Move) tool = Tool.Move; else sel = -1;
+			}
 		}
 	}
 
@@ -168,6 +174,7 @@ public sealed class Workshop : Component {
 			dragKind = 4;
 			return;
 		}
+		if (tool != Tool.Move && ToolPressed(ray)) return;
 		var h = view.Pick(ray, out float dist, s => s.tmpl >= 0 && partPickable(doc.design, doc.design.bodies[s.tmpl]));
 		if (h == null) { sel = -1; dragKind = 0; return; }
 		sel = h.tmpl;
@@ -181,6 +188,7 @@ public sealed class Workshop : Component {
 		held[button] = false;
 		if (dragKind == 3 && button == 0) { if (dragLive) doc.Commit(sel); }
 		if (dragKind == 4 && button == 0) bench.LetGo();
+		if (dragKind == 5 && button == 0) { ToolReleased(); dragKind = 0; }
 		if ((dragKind == 1 && button == 1) || (dragKind == 2 && button == 2) || ((dragKind == 3 || dragKind == 4) && button == 0)) dragKind = 0;
 	}
 	public void ViewWheel(float w) {
@@ -233,12 +241,15 @@ public sealed class Workshop : Component {
 			case 4:   // pull with the hand
 				if (MouseOnPlane(grabZ, out V2 q)) bench.Pull(q);
 				break;
+			case 5:   // a tool's drag (push/pull, a new shape, a hole)
+				ToolDrag();
+				break;
 		}
 		if (dragKind == 0) Hover();
 	}
 
 	void Hover() {
-		hover = -1; hoverBody = null;
+		hover = -1; hoverBody = null; hoverFace = Build.Face.None;
 		if ((hud != null && !hud.MouseInView) || Cam == null) return;
 		var ray = Cam.ScreenPixelToRay(Mouse.Position);
 		if (mode == Mode.Test) {
@@ -247,6 +258,7 @@ public sealed class Workshop : Component {
 		} else {
 			var h = view.Pick(ray, out _, s => s.tmpl >= 0 && partPickable(doc.design, doc.design.bodies[s.tmpl]));
 			hover = h?.tmpl ?? -1;
+			ToolHover(ray);
 		}
 	}
 

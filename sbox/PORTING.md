@@ -113,6 +113,14 @@ sounds) and `BenchFx` (render.cpp's muzzle flash in `materials/polygun/flash.vma
 `smoke.vmat`; cases thrown by guns that feed the simple way; a bench top at the height loose rounds lie on). The bench
 also runs the original's `tidy` each frame (spent cases go after 10 s).
 
+Building tools: `Build.cs` holds the work (faces.cpp push/pull: `FaceAt` classifies a picked surface by its normal,
+`Push.Begin/Apply/Snap`; editor.cpp's new shapes `Block/Rod/Disc/Barrel` and joints `Pin/Track/Spring`; carvetool.cpp
+`Hole/SizeHole`), with no s&box types, so the run checks it. `Workshop.Tools.cs` drives it from the mouse: `GunView.Pick`
+gives the surface's direction, a push follows the mouse along the face's direction on screen (`PointToScreenPixels`),
+up is out for a face looking at you; new shapes are drawn on the plane through the middle (design z 0), as in the
+original. Drafts and lit faces are `DebugOverlay` lines. The rail and option strip are in `Hud`. Not yet: typed
+numbers, turning a square hole before it's cut, the Outline, Knife, Mirror, Engrave, Rail and Mount tools, corners.
+
 Blueprints from the original game open as they are: the Open screen lists every .json in those folders and shows where
 the Blueprints folder is on disk; a blueprint's text can also be pasted in.
 
