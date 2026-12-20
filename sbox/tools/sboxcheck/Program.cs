@@ -151,6 +151,7 @@ static class Program
     static readonly HashSet<Type> seenTypes = new();
     static void CheckType(Type t)
     {
+        if (t == typeof(System.Runtime.CompilerServices.DefaultInterpolatedStringHandler)) return;   // (see CheckMethod)
         if (t == null) return;
         if (t.IsArray || t.IsByRef || t.IsPointer) { CheckType(t.GetElementType()); return; }
         if (t.IsGenericParameter) return;
@@ -170,6 +171,8 @@ static class Program
         if (m is MethodInfo mi && mi.IsVirtual) { var root = mi.GetBaseDefinition(); if (root != null) m = root; }
         if (!seenMethods.Add(m)) return;
         var c = m.DeclaringType;
+        // $"..." text: C# turns it into these calls only after s&box's check, which reads the source and allows it
+        if (c == typeof(System.Runtime.CompilerServices.DefaultInterpolatedStringHandler)) return;
         if (!Ours(c))
         {
             var sig = MethodSig(m);

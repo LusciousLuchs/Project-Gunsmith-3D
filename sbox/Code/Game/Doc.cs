@@ -1,0 +1,164 @@
+// The design being worked on: loading and saving blueprints (the same JSON as the original game, so a player's own
+// blueprints copied over open as they are), every change tidied and kept for undo (app.cpp commit/undo/redo), and the
+// edits that move parts with what's attached to them (editor.cpp moveBody).
+using Sandbox;
+
+namespace PolyGun;
+
+public sealed class Doc {
+	public const string BLUEPRINTS = "Blueprints", ENERGY = "Energy weapons", ATTACHMENTS = "Attachments";
+
+	public Design design = loadPreset("blank");
+	public string fileName = "";     // the blueprint it came from or was saved as ("" = not saved yet)
+	public int version = 1;          // goes up with every change (part models are built again)
+	public int activeLayer = 0;
+	public bool dirty;
+	string lastSnap;
+	readonly List<string> hist = new(), future = new();
+	public Action<string> toast = _ => { };
+
+	public Doc() { lastSnap = designToJson(design); }
+
+	public void Replace(Design d, string file) {
+		design = d;
+		fileName = file ?? "";
+		hist.Clear(); future.Clear();
+		lastSnap = designToJson(design);
+		dirty = false;
+		version++;
+	}
+	public void NewGun() { Replace(loadPreset("blank"), ""); }
+
+	// ---------------------------------------------------------------- opening and saving
+	public static string DirOf(Design d) => d.attach.on ? ATTACHMENTS : d.energy.on ? ENERGY : BLUEPRINTS;
+	public static string SafeFileName(string s) {
+		var o = new System.Text.StringBuilder();
+		foreach (char c in s ?? "") o.Append("<>:\"/\\|?*".IndexOf(c) >= 0 || c < 32 ? '-' : c);
+		string r = o.ToString().TrimEnd(' ', '.');
+		return r.Length == 0 ? "Untitled" : r;
+	}
+	// A blueprint's text as a design: the original game's files, or JSON pasted in. err says why not.
+	public static bool Parse(string text, out Design d, out string err) {
+		d = new Design();
+		err = null;
+		if (string.IsNullOrWhiteSpace(text)) { err = "There's nothing there."; return false; }
+		try {
+			if (!designFromJson(text, ref d, ref err)) { err ??= "That isn't a blueprint."; return false; }
+			syncBarrels(d);
+			return true;
+		} catch (Exception e) { err = "That blueprint couldn't be read: " + e.Message; return false; }
+	}
+	public bool Open(string dir, string file) {
+		string text = files.read(dir + "/" + file);
+		if (text == null) { toast("Couldn't read " + file + "."); return false; }
+		if (!Parse(text, out var d, out var err)) { toast(file + ": " + err); return false; }
+		Replace(d, file.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? file.Substring(0, file.Length - 5) : file);
+		string note = blueprintVersionNote(d);
+		toast(string.IsNullOrEmpty(note) ? "Opened " + fileName + "." : note);
+		return true;
+	}
+	public bool Save(string name = null) {
+		name = SafeFileName(string.IsNullOrEmpty(name) ? (string.IsNullOrEmpty(fileName) ? design.name : fileName) : name);
+		string dir = DirOf(design);
+		if (!files.write(dir + "/" + name + ".json", designToJson(design, true))) { toast("Couldn't save " + name + "."); return false; }
+		fileName = name;
+		dirty = false;
+		toast("Saved " + name + (design.attach.on ? " to your Attachments folder." : design.energy.on ? " to your Energy weapons folder." : " to your Blueprints folder."));
+		return true;
+	}
+	public static List<string> List(string dir) => files.list(dir, ".json");
+
+	// ---------------------------------------------------------------- every change
+	// What the original's commit() does after each edit, then a step to undo
+	public void Commit(int sel = -1) {
+		EdLayer al = layerOf(design, activeLayer);
+		int into = al.id == activeLayer && !al.locked ? activeLayer : 0;
+		foreach (var b in design.bodies) if (b.edLayer < 0) b.edLayer = into;
+		magazineLayer(design);
+		foreach (var b in design.bodies) normalizeDepth(b);
+		foreach (var b in design.bodies) meshSync(b);
+		foreach (var b in design.bodies) followMarks(b);
+		bool mirrored = false;
+		foreach (var b in design.bodies) if (!string.IsNullOrEmpty(b.mirror)) { mirrored = true; break; }
+		if (mirrored) {
+			Design prev = new Design();
+			if (designFromJson(lastSnap, ref prev)) syncMirrors(design, prev, sel);
+		}
+		syncBarrels(design);
+		autoNameParts(design);
+		autoAttach(design);
+		foreach (var b in design.bodies) {   // a fitted magazine reshaped by hand keeps its new shape
+			if (!b.gen.on || b.gen.byHand || b.gen.pts0.Count == 0) continue;
+			bool same = b.pts.Count == b.gen.pts0.Count;
+			for (int k = 0; same && k < b.pts.Count; k++) same = Math.Abs(b.pts[k].x - b.gen.pts0[k].x) < 0.02 && Math.Abs(b.pts[k].y - b.gen.pts0[k].y) < 0.02;
+			if (!same) { freezeMagazine(b, design.breech.cart); toast("Reshaped by hand: the magazine keeps this shape, and its rounds keep their place."); }
+		}
+		hist.Add(lastSnap);
+		if (hist.Count > 120) hist.RemoveAt(0);
+		future.Clear();
+		lastSnap = designToJson(design);
+		dirty = true;
+		version++;
+	}
+	public bool CanUndo => hist.Count > 0;
+	public bool CanRedo => future.Count > 0;
+	public void Undo() {
+		if (hist.Count == 0) return;
+		future.Add(lastSnap);
+		var d = new Design();
+		if (designFromJson(hist[^1], ref d)) design = d;
+		hist.RemoveAt(hist.Count - 1);
+		lastSnap = designToJson(design);
+		version++;
+	}
+	public void Redo() {
+		if (future.Count == 0) return;
+		hist.Add(lastSnap);
+		var d = new Design();
+		if (designFromJson(future[^1], ref d)) design = d;
+		future.RemoveAt(future.Count - 1);
+		lastSnap = designToJson(design);
+		version++;
+	}
+	// back to the design as last committed (a drag given up)
+	public void Revert() {
+		var d = new Design();
+		if (designFromJson(lastSnap, ref d)) design = d;
+		version++;
+	}
+
+	// ---------------------------------------------------------------- moving parts (editor.cpp)
+	// A part moved in the side view, with everything attached at points on it
+	public void MoveBody(int i, double dx, double dy) {
+		BodyDef d = design.bodies[i];
+		for (int k = 0; k < d.pts.Count; k++) d.pts[k] = new V2(d.pts[k].x + dx, d.pts[k].y + dy);
+		for (int k = 0; k < d.roundPath.Count; k++) d.roundPath[k] = new V2(d.roundPath[k].x + dx, d.roundPath[k].y + dy);
+		if (d.gen.on) {
+			d.gen.top = new V2(d.gen.top.x + dx, d.gen.top.y + dy);
+			for (int k = 0; k < d.gen.pts0.Count; k++) d.gen.pts0[k] = new V2(d.gen.pts0[k].x + dx, d.gen.pts0[k].y + dy);
+		}
+		carve.moveCarves(d, dx, dy);
+		mounts.moveMounts(d, dx, dy);
+		if (d.swing.on) d.swing.at = new V2(d.swing.at.x + dx, d.swing.at.y + dy);
+		V2 mv(V2 p) => new V2(p.x + dx, p.y + dy);
+		foreach (var j in design.joints) {
+			if ((j.type == "pin" || j.type == "weld") && j.a == d.id) j.p = mv(j.p);
+			if (j.type == "track") { if (j.a == d.id) j.p = mv(j.p); if (j.b == d.id) for (int k = 0; k < j.path.Count; k++) j.path[k] = mv(j.path[k]); }
+			if (j.type == "magwell" && j.a == d.id) { j.p = mv(j.p); for (int k = 0; k < j.path.Count; k++) j.path[k] = mv(j.path[k]); }
+			if (j.type == "spring") { if (j.a == d.id) j.pa = mv(j.pa); if (j.b == d.id) j.pb = mv(j.pb); }
+		}
+		var br = design.breech;
+		if (br.on) { if (br.breech == d.id && br.hasFace) br.face = mv(br.face); if (br.chamber == d.id && br.hasMuzzle) br.muzzle = mv(br.muzzle); }
+		foreach (var h in new[] { design.pose.firing, design.pose.support, design.pose.butt }) if (h.on && h.part == d.id) h.at = mv(h.at);
+		if (br.on) foreach (var c in br.more) {
+			if ((string.IsNullOrEmpty(c.breech) ? br.breech : c.breech) == d.id) c.face = mv(c.face);
+			if (c.chamber == d.id && c.hasMuzzle) c.muzzle = mv(c.muzzle);
+		}
+	}
+	// a part and every part welded to it
+	public List<int> Piece(int i) {
+		var w = weldedWith(design, i);
+		if (!w.Contains(i)) w.Insert(0, i);
+		return w;
+	}
+}

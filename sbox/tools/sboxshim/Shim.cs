@@ -1,0 +1,218 @@
+// A stand-in for the few parts of s&box's interface that Code/Game uses, so the game side can be type-checked here
+// (s&box itself only runs on the owner's machine). Every member was copied from the engine's own source: the same
+// names, namespaces, parameter types and defaults. Bodies do nothing. Add a member here only after finding it there.
+#pragma warning disable CS0067, CS0649, CS0414, CS8618
+using System;
+using System.Collections.Generic;
+
+// ---------------------------------------------------------------- global namespace (Sandbox.System/Math, Graphics)
+public struct Vector2 {
+	public float x { get; set; }
+	public float y { get; set; }
+	public Vector2(float x, float y) { this.x = x; this.y = y; }
+	public readonly float Length => MathF.Sqrt(x * x + y * y);
+	public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.x - b.x, a.y - b.y);
+	public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.x + b.x, a.y + b.y);
+}
+public struct Vector3 {
+	public float x { get; set; }
+	public float y { get; set; }
+	public float z { get; set; }
+	public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
+	public readonly float Length => MathF.Sqrt(x * x + y * y + z * z);
+	public readonly Vector3 Normal => Length > 0 ? this / Length : this;
+	public static Vector3 Cross(in Vector3 a, in Vector3 b) => new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+	public static float Dot(in Vector3 a, in Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
+	public static readonly Vector3 Forward = new(1, 0, 0), Left = new(0, 1, 0), Up = new(0, 0, 1), Zero = new(0, 0, 0);
+	public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x + b.x, a.y + b.y, a.z + b.z);
+	public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x - b.x, a.y - b.y, a.z - b.z);
+	public static Vector3 operator -(Vector3 a) => new(-a.x, -a.y, -a.z);
+	public static Vector3 operator *(Vector3 a, float f) => new(a.x * f, a.y * f, a.z * f);
+	public static Vector3 operator *(float f, Vector3 a) => new(a.x * f, a.y * f, a.z * f);
+	public static Vector3 operator /(Vector3 a, float f) => new(a.x / f, a.y / f, a.z / f);
+}
+public struct Vector4 {
+	public float x, y, z, w;
+	public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+}
+public struct Rotation {
+	public static Rotation From(float pitch, float yaw, float roll) => default;
+	public static Rotation LookAt(in Vector3 forward, in Vector3 up) => default;
+	public readonly Rotation Inverse => default;
+	public readonly Vector3 Forward => default;
+	public readonly Vector3 Left => default;
+	public readonly Vector3 Up => default;
+	public static Vector3 operator *(Rotation f, Vector3 c) => c;
+	public static Rotation operator *(Rotation a, Rotation b) => a;
+}
+public struct Color {
+	public float r, g, b, a;
+	public Color(float r, float g, float b, float a = 1) { this.r = r; this.g = g; this.b = b; this.a = a; }
+	public static readonly Color White = new(1, 1, 1);
+	public static Color Lerp(in Color a, in Color b, float frac, bool clamped = true) => a;
+	public static Color FromBytes(int r, int g, int b, int a = 255) => new(r / 255f, g / 255f, b / 255f, a / 255f);
+}
+public struct Ray {
+	public Vector3 Position { get; set; }
+	public Vector3 Forward { get; set; }
+}
+public struct BBox {
+	public Vector3 Mins, Maxs;
+	public BBox(Vector3 mins, Vector3 maxs) { Mins = mins; Maxs = maxs; }
+}
+public struct Transform { }
+public class TitleAttribute : Attribute { public string Value { get; set; } public TitleAttribute(string value) { Value = value; } }
+
+namespace Sandbox.Diagnostics {
+	public class Logger {
+		public void Warning(FormattableString message) { }
+		public void Info(FormattableString message) { }
+	}
+}
+namespace Sandbox.Internal {
+	public static class GlobalGameNamespace {
+		public static Sandbox.Diagnostics.Logger Log { get; internal set; } = new();
+	}
+}
+
+namespace Sandbox {
+	public struct Sphere { public Vector3 Center; public float Radius; public Sphere(Vector3 center, float radius) { Center = center; Radius = radius; } }
+	[Flags] public enum MouseButtons { None = 0, Left = 1, Right = 2, Middle = 4, Back = 8, Forward = 16 }
+	public enum MouseVisibility { Auto, Visible, Hidden }
+
+	public static class Mouse {
+		public static Vector2 Position { get; set; }
+		public static MouseVisibility Visibility { get; set; } = MouseVisibility.Auto;
+	}
+	public static class Screen {
+		public static Vector2 Size => default;
+		public static float Width => Size.x;
+		public static float Height => Size.y;
+	}
+	public static class Time { public static float Delta { get; set; } }
+	public static partial class Input {
+		public static class Keyboard {
+			public static bool Down(string keyName) => false;
+			public static bool Pressed(string keyName) => false;
+			public static bool Released(string keyName) => false;
+		}
+	}
+
+	public class BaseFileSystem {
+		public IEnumerable<string> FindDirectory(string folder, string pattern = "*", bool recursive = false) => null;
+		public IEnumerable<string> FindFile(string folder, string pattern = "*", bool recursive = false) => null;
+		public void DeleteDirectory(string folder, bool recursive = false) { }
+		public void DeleteFile(string path) { }
+		public void CreateDirectory(string folder) { }
+		public bool FileExists(string path) => false;
+		public bool DirectoryExists(string path) => false;
+		public string GetFullPath(string path) => null;
+		public void WriteAllText(string path, string contents) { }
+		public void WriteAllBytes(string path, byte[] contents) { }
+		public string ReadAllText(string path) => null;
+		public Span<byte> ReadAllBytes(string path) => default;
+	}
+	public static class FileSystem { public static BaseFileSystem Data => null; }
+
+	public class Material { public static Material Load(string filename) => null; }
+	public struct Vertex {
+		public Vertex(in Vector3 position, in Vector3 normal, in Vector3 tangent, in Vector4 texCoord0) { }
+	}
+	public class Mesh {
+		public Mesh(Material material = null) { }
+		public BBox Bounds { get; set; }
+		public void CreateVertexBuffer<T>(int vertexCount, List<T> data) where T : unmanaged { }
+		public void CreateIndexBuffer(int indexCount, List<int> data) { }
+	}
+	public class Model { public static ModelBuilder Builder => new(); }
+	public class ModelBuilder {
+		public ModelBuilder AddMesh(Mesh mesh) => this;
+		public Model Create() => null;
+	}
+
+	public class Scene : GameObject { public CameraComponent Camera { get; set; } public Scene() : base(null, true, "Scene") { } }
+	public class DebugOverlaySystem {
+		public void Line(Vector3 from, Vector3 to, Color color = new Color(), float duration = 0, Transform transform = default, bool overlay = false) { }
+		public void Sphere(Sphere sphere, Color color = new Color(), float duration = 0, Transform transform = default, bool overlay = false) { }
+	}
+	public class ComponentList {
+		public T Get<T>(bool includeDisabled = false) => default;
+	}
+	public class GameObject {
+		public GameObject(GameObject parent, bool enabled = true, string name = null) { }
+		public bool Enabled { get; set; }
+		public Vector3 LocalPosition { get; set; }
+		public Rotation LocalRotation { get; set; }
+		public Vector3 WorldPosition { get; set; }
+		public Rotation WorldRotation { get; set; }
+		public ComponentList Components { get; private set; }
+		public DebugOverlaySystem DebugOverlay => null;
+		public T AddComponent<T>(bool startEnabled = true) where T : Component, new() => new T();
+		public T GetComponent<T>(bool includeDisabled = false) => default;
+	}
+	public abstract class Component {
+		public GameObject GameObject { get; internal set; }
+		public Scene Scene { get; internal set; }
+		public ComponentList Components => GameObject?.Components;
+		public DebugOverlaySystem DebugOverlay => GameObject?.DebugOverlay;
+		public Vector3 WorldPosition { get; set; }
+		public Rotation WorldRotation { get; set; }
+		protected virtual void OnAwake() { }
+		protected virtual void OnStart() { }
+		protected virtual void OnUpdate() { }
+		protected virtual void OnDestroy() { }
+	}
+	public class ModelRenderer : Component { public Model Model { get; set; } public Color Tint { get; set; } }
+	public class CameraComponent : Component {
+		public float FieldOfView { get; set; } = 60;
+		public float ZNear { get; set; } = 10;
+		public float ZFar { get; set; } = 10000;
+		public Ray ScreenPixelToRay(Vector2 pixelPosition) => default;
+	}
+	public class AmbientLight : Component { public Color Color { get; set; } }
+	public abstract class Light : Component { public Color LightColor { get; set; } public bool Shadows { get; set; } }
+	public class DirectionalLight : Light { }
+	public class ScreenPanel : Component { public UI.Panel GetPanel() => null; }
+}
+
+namespace Sandbox.UI {
+	public struct StyleSheetCollection { public void Parse(string stylesheet, bool inheritVariables = true) { } }
+	public class MousePanelEvent {
+		public MouseButtons MouseButton { get; set; }
+		public void StopPropagation() { }
+	}
+	public class Panel {
+		public Panel() { }
+		public Panel(Panel parent) : this() { }
+		public Panel(Panel parent, string classnames) : this(parent) { }
+		public Panel Parent { get; set; }
+		public StyleSheetCollection StyleSheet;
+		public bool HasHovered => false;
+		public T AddChild<T>(T p) where T : Panel => p;
+		public void DeleteChildren(bool immediate = false) { }
+		public void AddClass(string classname) { }
+		public void SetClass(string classname, bool active) { }
+		public bool HasClass(string classname) => false;
+		public virtual void Tick() { }
+		public virtual void OnMouseWheel(Vector2 value) { }
+		protected virtual void OnMouseDown(MousePanelEvent e) { }
+		protected virtual void OnMouseUp(MousePanelEvent e) { }
+	}
+	public class Label : Panel {
+		public Label() { }
+		public Label(string text, string classname = null) : this() { }
+		public virtual string Text { get; set; }
+	}
+	public class Button : Panel {
+		public Button() { }
+		public Button(string text, Action action = default) : this() { }
+		public string Text { get; set; }
+	}
+	public class BaseControl : Panel { }
+	public class TextEntry : BaseControl {
+		public TextEntry() { }
+		public string Text { get; set; }
+		public bool Multiline { get; set; }
+	}
+	public static class InputFocus { public static Panel Current { get; } }
+}

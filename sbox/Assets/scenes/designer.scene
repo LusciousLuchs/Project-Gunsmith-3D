@@ -1,0 +1,69 @@
+{
+  "__guid": "81beb99d-37a3-4209-a915-22d3bbc44f05",
+  "GameObjects": [
+    {
+      "__guid": "87d3c844-bf77-46c2-99f5-f1a1defc016a",
+      "Flags": 0,
+      "Name": "Main Camera",
+      "Position": "-20,0,0",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "9042f31d-1bac-4aca-9aa2-cd494c92e3ee",
+          "BackgroundColor": "0.16,0.18,0.21,1",
+          "ClearFlags": "All",
+          "FieldOfView": 60,
+          "IsMainCamera": true,
+          "Orthographic": false,
+          "OrthographicHeight": 1204,
+          "Priority": 1,
+          "RenderExcludeTags": "",
+          "RenderTags": "",
+          "TargetEye": "None",
+          "Viewport": "0,0,1,1",
+          "ZFar": 2000,
+          "ZNear": 0.1
+        }
+      ]
+    },
+    {
+      "__guid": "89322186-6a7b-4ce8-8e22-feecd5634e7e",
+      "Flags": 0,
+      "Name": "PolyGun",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ScreenPanel",
+          "__guid": "502390be-5db5-480f-a082-419a1c8e41be",
+          "AutoScreenScale": true,
+          "Opacity": 1,
+          "Scale": 1,
+          "ZIndex": 100
+        },
+        {
+          "__type": "PolyGun.Workshop",
+          "__guid": "ac7b34e6-df31-4fd3-b747-66709912e10c"
+        }
+      ]
+    }
+  ],
+  "SceneProperties": {
+    "FixedUpdateFrequency": 50,
+    "MaxFixedUpdates": 5,
+    "NetworkFrequency": 30,
+    "NetworkInterpolation": true,
+    "ThreadedAnimation": true,
+    "TimeScale": 1,
+    "UseFixedUpdate": true
+  },
+  "Title": "PolyGun workshop",
+  "Description": "The designer and the test bench",
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

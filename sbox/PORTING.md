@@ -93,3 +93,33 @@ engine's own rule files and checks every framework type, method and field the co
 
 It should print "Nothing s&box would refuse." (Array.Clone and MemberwiseClone are the usual offenders: copy with
 `ToArray()` or a constructor.)
+
+`$"..."` text is allowed: s&box checks the source, and C# only turns it into `DefaultInterpolatedStringHandler` calls
+afterwards, so the checker skips those calls.
+
+## The s&box side (Code/Game)
+
+`scenes/designer.scene` holds a camera and one object with `PolyGun.Workshop` and a `ScreenPanel`. `Workshop` is the
+designer and test bench in one: `Doc` (the design, blueprints, history; `Commit` is app.cpp's commit), `Bench` (bench.cpp,
+input.cpp: R in the original order, B, loose rounds, the hand), `GunView` (each part's mesh from `partmesh.buildPartMesh`
+as an s&box model, placed by `renderList`; rounds from the same lathe profiles as render.cpp), `Hud` (panels built in
+code; the 3D view is a full-screen panel that takes the mouse, the bar and cards sit on top), `Space` (design mm and
+drawing units to s&box inches: x forward, y left, z up). Files go through `DataFiles` (s&box's data folder): Blueprints,
+Energy weapons, Attachments, Rounds, autosave.json.
+
+Blueprints from the original game open as they are: the Open screen lists every .json in those folders and shows where
+the Blueprints folder is on disk; a blueprint's text can also be pasted in.
+
+### Checking the s&box side here
+
+s&box itself doesn't run here, so `tools/sboxshim/Shim.cs` stands in for the parts of its interface Code/Game uses,
+each member copied from the engine source (names, namespaces, parameters, defaults). Add a member only after finding
+it there.
+
+    dotnet build tools/sboxshim/GameCheck.csproj          # Code/Core + Code/Game against the stand-in
+    cd tools/sboxshim/run && dotnet run -c Release        # the bench, opening, saving, moving and undo, played
+
+The rules check runs on the result too (`tools/sboxshim/bin/Debug/net8.0/PolyGunGameCheck.dll`). The run opens every
+blueprint in `Tests/ref` from a Blueprints folder, saves and reopens, moves a welded piece and undoes it, and plays the
+bench's keys on the examples, comparing each frame with the same keys replayed in the C++ (`tools/benchref.cpp`, saved
+in `Tests/ref/bench`). What it can't check: drawing, the mouse and panels; those need s&box.

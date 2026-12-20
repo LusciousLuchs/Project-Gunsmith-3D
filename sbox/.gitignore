@@ -8,3 +8,7 @@ tools/sboxcheck/bin/
 tools/sboxcheck/obj/
 tools/sboxcheck/core/bin/
 tools/sboxcheck/core/obj/
+tools/sboxshim/bin/
+tools/sboxshim/obj/
+tools/sboxshim/run/bin/
+tools/sboxshim/run/obj/
