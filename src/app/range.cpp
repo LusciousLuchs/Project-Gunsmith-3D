@@ -84,6 +84,7 @@ struct Range {
     gmap::Player pl;
     gmap::Stance want = gmap::Stance::Stand;
     float aim = 0;                       // 0 from the hip .. 1 aiming down the gun
+    double shotAt = -10;                 // GetTime() of the last shot (the trigger finger stays on a moment after)
     float point = 0;                     // point shooting (middle mouse held): the gun brought up under the eye without the
                                          // sights, quicker than aiming and steadier than the hip; 0 .. 1
     struct Case { V3 p, v, axis, spinAx; double spin = 0, life = 0, len = 0.02, dia = 0.01; Color col; bool rest = false; int bounces = 0; int clipN = 0; V3 dn{0, -1, 0}; };   // clipN > 0: (0.10.20) an empty stripper clip (axis along its rounds, dn along it)
@@ -1903,6 +1904,7 @@ void rangeUpdate(float dt, bool modal) {
         for (auto& e : S.events) {
             if (e.kind == sim::Ev::Bang) {
                 A.flash = 0.08f * (float)R.flashK;
+                R.shotAt = GetTime();
                 {
                     int heard = 0;
                     for (size_t k = 0; k <= br.more.size(); k++)
@@ -2568,6 +2570,9 @@ void rangeRender() {
     if (shown && CFG.fpArms && A.design.pose.firing.on) {   // your arms and hands on it
         Matrix inv = MatrixInvert(R.G);
         Vector3 e = Vector3Transform(rv(eye), inv), ef = Vector3Transform(rv(eye + f), inv), eu = Vector3Transform(rv(eye + up), inv);
+        // (0.10.29) the trigger finger on the trigger only while aiming, point shooting or firing; else straight along the frame
+        gTriggerOn = (R.aim > 0.4f || R.point > 0.4f || (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !R.freeMouse) || GetTime() - R.shotAt < 0.8)
+                     && R.readyU < 0.15f && R.holsterU < 0.05f && R.wallU < 0.3f;
         drawFirstPersonArms(e, Vector3Subtract(ef, e), Vector3Subtract(eu, e));
     }
     rlDrawRenderBatchActive();

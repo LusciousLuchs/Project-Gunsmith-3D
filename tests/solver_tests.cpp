@@ -5094,6 +5094,134 @@ static void cradleHoldTest() {
     }
 }
 
+// (0.10.29) holds worked out from the gun's shape: the firing hand high on a pistol grip along its back strap, the
+// wrist behind it; a rifle's on the stock wrist with the butt and a cradled support hand; the index finger on the
+// trigger (or straight along the frame), no finger inside the gun
+static void gripHoldTest() {
+    std::printf("\n== holds worked out from the gun\n");
+    auto fmt1 = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return std::string(b); };
+    {
+        int bad = 0;
+        for (double a = 85; a <= 150; a += 5) if (wristOff(a).x >= 0) bad++;
+        CHECK(bad == 0, "the wrist stays behind a grip raked anywhere from 85 to 150 degrees (a rifle wrist's 145 too)");
+    }
+    auto fingersIn = [&](const Design& d, const HandHold& h, int side, const char* which, double& worst, HV* indexTip = nullptr, double* indexBend = nullptr) {
+        HandFrame f = handFrame(d, h, side);
+        DigitPose dg[DIGIT_COUNT];
+        digitsOf(h, which, dg, &d, true);
+        int deep = 0;
+        for (auto& b : handBones(dg)) {
+            HV a = handToGun(f, b.a), e = handToGun(f, b.b);
+            if (b.digit == DIGIT_INDEX && b.seg == 2 && indexTip) *indexTip = e;
+            for (double s : {0.5, 1.0}) {
+                HV q{a.x + (e.x - a.x) * s, a.y + (e.y - a.y) * s, a.z + (e.z - a.z) * s};
+                for (auto& o : d.bodies) {
+                    if (o.magazine || o.pts.size() < 3) continue;
+                    double in = std::min(q.z - (o.z - o.thick / 2), (o.z + o.thick / 2) - q.z);
+                    if (in > 1.0 && sim::inPoly(q.x, q.y, o.pts)) {
+                        deep++; worst = std::max(worst, in);
+                        if (getenv("GUNSMITH_HANDDBG")) std::printf("    (%s digit %d bone %d into %s by %.1f at %.0f, %.0f, %.0f)\n", which, b.digit, b.seg, o.id.c_str(), in, q.x, q.y, q.z);
+                    }
+                }
+            }
+        }
+        if (indexBend) *indexBend = dg[DIGIT_INDEX].bend[0] + dg[DIGIT_INDEX].bend[1] + dg[DIGIT_INDEX].bend[2];
+        return deep;
+    };
+    {   // a pistol: the lesson's (a slab of a grip under a frame, no trigger drawn)
+        Design d = loadPreset("lesson:pistol");
+        d.pose = Pose{};
+        CHECK(autoHolds(d), "the lesson pistol gets its holds worked out");
+        const HandHold& F = d.pose.firing;
+        const BodyDef* grip = nullptr;
+        for (auto& b : d.bodies) if (b.id == F.part) grip = &b;
+        CHECK(grip && grip->name == "Grip", "the firing hand is on the grip");
+        // the back strap's angle: the grip's two back corners
+        double strap = 0;
+        if (grip) {
+            std::vector<V2> p = grip->pts;
+            std::sort(p.begin(), p.end(), [](V2 a, V2 b) { return a.x < b.x; });
+            V2 a = p[0], b = p[1];
+            if (a.y > b.y) std::swap(a, b);
+            strap = std::atan2(b.y - a.y, b.x - a.x) * 180 / 3.14159265358979;
+        }
+        std::printf("  (firing hand at %.1f, %.1f, %.0f deg; the back strap %.0f deg)\n", F.at.x, F.at.y, F.angle, strap);
+        CHECK(std::fabs(F.angle - strap) < 8, ("the palm lies along the back strap (" + fmt1(F.angle) + " against " + fmt1(strap) + ")").c_str());
+        double ytop = 1e9;
+        if (grip) for (auto& q : grip->pts) ytop = std::min(ytop, q.y);
+        V2 n = wristOff(F.angle), tp{n.y, -n.x};
+        double webY = F.at.y - tp.y * 34;
+        CHECK(webY < ytop + 12, ("high on the grip: the web " + fmt1(webY - ytop) + " mm under the frame").c_str());
+        const HandHold& S = d.pose.support;
+        CHECK(S.on && !S.cradle && S.part == F.part && S.at.y > F.at.y, "the support hand on the grip below the firing hand");
+        double w1 = 0, w2 = 0;
+        int d1 = fingersIn(d, F, 1, "firing", w1), d2 = fingersIn(d, S, -1, "support", w2);
+        CHECK(d1 == 0 && d2 == 0, ("no finger inside the gun (" + std::to_string(d1) + " / " + std::to_string(d2) + ", deepest " + fmt1(std::max(w1, w2)) + " mm)").c_str());
+        // the support thumb lies forward along the frame
+        HandFrame f = handFrame(d, S, -1);
+        DigitPose dg[DIGIT_COUNT];
+        digitsOf(S, "support", dg, &d, true);
+        HV tb{0, 0, 0}, tt{0, 0, 0};
+        for (auto& b : handBones(dg)) if (b.digit == DIGIT_THUMB) { if (b.seg == 1) tb = handToGun(f, b.a); if (b.seg == 2) tt = handToGun(f, b.b); }
+        std::printf("  (support thumb from %.0f, %.0f to %.0f, %.0f)\n", tb.x, tb.y, tt.x, tt.y);
+        CHECK(tt.x - tb.x > 15 && tt.x - tb.x > std::fabs(tt.y - tb.y), "the support thumb points forward along the frame");
+    }
+    {   // a rifle: the lesson's (a stock with a wrist, no pistol grip)
+        Design d = loadPreset("lesson:rifle");
+        d.pose = Pose{};
+        CHECK(autoHolds(d), "the lesson rifle gets its holds worked out");
+        const HandHold &F = d.pose.firing, &B = d.pose.butt, &S = d.pose.support;
+        std::string fp;
+        for (auto& b : d.bodies) if (b.id == F.part) fp = b.name;
+        std::printf("  (firing hand on %s at %.1f, %.1f, %.0f deg; butt %d at %.0f; support at %.0f)\n", fp.c_str(), F.at.x, F.at.y, F.angle, B.on, B.at.x, S.at.x);
+        CHECK(fp == "Stock" && F.angle > 130 && F.angle < 165, "the firing hand round the stock's wrist");
+        CHECK(B.on && B.at.x < F.at.x - 120, "the butt in the shoulder, well behind the hand");
+        CHECK(S.on && S.cradle && S.at.x > F.at.x + 150, "the support hand cradles the gun well ahead");
+        double w = 0;
+        int dd = fingersIn(d, F, 1, "firing", w);
+        CHECK(dd == 0, ("no firing finger inside the stock (" + std::to_string(dd) + ", deepest " + fmt1(w) + " mm)").c_str());
+    }
+    {   // a revolver: a raked grip
+        Design d = loadPreset("revolver");
+        d.pose = Pose{};
+        CHECK(autoHolds(d), "the revolver gets its holds worked out");
+        const HandHold& F = d.pose.firing;
+        std::printf("  (revolver: firing hand at %.1f, %.1f, %.0f deg)\n", F.at.x, F.at.y, F.angle);
+        CHECK(F.angle > 95 && F.angle < 118, "along its raked grip, not across it");
+    }
+    {   // a pistol drawn to a real one's size: a grip raked 101 degrees, the trigger 70 mm ahead of the back strap's top
+        Design d;
+        auto part = [&](const char* id, std::vector<V2> pts, double thick) {
+            BodyDef b; b.id = id; b.name = id; b.pts = pts; b.thick = thick; b.fixed = true; d.bodies.push_back(b);
+            return (int)d.bodies.size() - 1;
+        };
+        part("slide", {{0, 18}, {190, 18}, {190, 40}, {0, 40}}, 26);
+        part("frame", {{0, 40}, {190, 40}, {190, 60}, {0, 60}}, 28);
+        part("grip", {{20, 60}, {58, 60}, {40, 150}, {2, 150}}, 30);
+        part("guard", {{64, 82}, {104, 82}, {104, 60}, {108, 60}, {108, 87}, {64, 87}}, 10);
+        int t = part("trigger", {{88, 60}, {93, 60}, {94, 79}, {90, 79}}, 6);
+        d.bodies[t].key = "fire";
+        d.breech.on = true; d.breech.hasFace = true; d.breech.face = {70, 30}; d.breech.hasMuzzle = true; d.breech.muzzle = {190, 30};
+        CHECK(autoHolds(d), "a plain pistol gets its holds worked out");
+        const HandHold& F = d.pose.firing;
+        double tx, ty, tz;
+        CHECK(triggerSpot(d, tx, ty, tz), "its trigger is found");
+        HV tip{0, 0, 0};
+        double bend = 0, w = 0;
+        int deep = fingersIn(d, F, 1, "firing", w, &tip, &bend);
+        double off = std::hypot(tip.x - (tx + 6.5), tip.y - (ty + 5));
+        std::printf("  (firing hand at %.1f, %.1f, %.0f deg; index tip %.1f, %.1f, %.1f; the trigger %.1f, %.1f; %.1f mm off in the side view)\n",
+                    F.at.x, F.at.y, F.angle, tip.x, tip.y, tip.z, tx, ty, off);
+        CHECK(F.part == "grip" && F.angle > 95 && F.angle < 112, "the hand along the grip");
+        CHECK(off < 10 && std::fabs(tip.z - tz) < 12, "the index finger on the trigger");
+        CHECK(deep == 0, ("no finger inside it (" + std::to_string(deep) + ", deepest " + fmt1(w) + " mm)").c_str());
+        DigitPose dg[DIGIT_COUNT];
+        digitsOf(F, "firing", dg, &d, false);
+        double straight = dg[DIGIT_INDEX].bend[0] + dg[DIGIT_INDEX].bend[1] + dg[DIGIT_INDEX].bend[2];
+        CHECK(straight < bend - 30, ("off the trigger it lies straighter along the frame (" + fmt1(straight) + " against " + fmt1(bend) + " degrees of bend)").c_str());
+    }
+}
+
 static void handSkinTest() {
     std::printf("\n== hand skin and joints\n");
     for (const char* pr : {"grip", "trigger", "open", "fist"}) {
@@ -5707,7 +5835,7 @@ int main() {
         else if (o == "autoanim") autoAnimTest();
         else if (o == "animversions") animVersionsTest();
         else if (o == "animedit") poseAndGunMoves();
-        else if (o == "hand") { handSkinTest(); cradleHoldTest(); }
+        else if (o == "hand") { handSkinTest(); cradleHoldTest(); gripHoldTest(); }
         else if (o == "stance") stanceTest();
         else if (o == "muzzle") muzzleLoaders();
         else if (o == "barrels") barrelRework();
@@ -5722,6 +5850,7 @@ int main() {
     barrelRework();
     handSkinTest();
     cradleHoldTest();
+    gripHoldTest();
     stanceTest();
     fittingAttachments();
     attachmentsData();

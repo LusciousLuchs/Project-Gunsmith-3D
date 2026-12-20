@@ -181,6 +181,13 @@ static void handControls(const char* title, HandHold& h, const char* which, cons
     bool on = h.on;
     if (ImGui::Checkbox(title, &on)) {
         h.on = on;
+        HandHold usual;
+        if (on && h.part.empty() && std::string(which) == "support" && usualSupport(A.design, usual)) h = usual;   // (0.10.29) where it usually goes
+        else if (on && h.part.empty() && std::string(which) == "firing") {
+            Design t = A.design;
+            t.pose.firing = HandHold();
+            if (autoHolds(t)) h = t.pose.firing;
+        }
         if (on && h.part.empty()) {  // start it in the middle of the gun's side; drag it where it goes
             const auto& br = A.design.breech;
             V2 c = br.on && br.hasFace ? V2{br.face.x + (std::string(which) == "support" ? 120 : std::string(which) == "butt" ? -250 : -40), br.face.y + 25} : V2{0, 0};
@@ -208,18 +215,34 @@ static void handControls(const char* title, HandHold& h, const char* which, cons
             prop("Style");
             if (firing) {
                 int st = std::fabs(h.angle - a0) < 0.5 ? 0 : std::fabs(h.angle - a1) < 0.5 ? 1 : 2;
-                if (ImGui::Combo("##style", &st, "Pistol grip\0Rifle wrist\0Custom\0") && st < 2) { h.angle = st == 0 ? a0 : a1; commit(); }
-            } else {   // (0.10.27) under the fore-end, palm up; or on its side (the older way); or a vertical grip
+                if (ImGui::Combo("##style", &st, "Pistol grip\0Rifle wrist\0Custom\0") && st < 2) { h.angle = st == 0 ? a0 : a1; h.digitsSet = false; commit(); }
+                // (0.10.29) the angle the part itself asks for, and the fingers wrapped round it again
+                float bw = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
+                if (ImGui::Button("Fit it to the grip", {bw, 0})) { h.angle = fitGripAngle(A.design, h.at, h.angle, 45); h.digitsSet = false; commit(); }
+                if (tipHover()) ImGui::SetTooltip("Turns the hand so its palm lies along the grip it's on, the fingers round the front.");
+                ImGui::SameLine();
+                if (ImGui::Button("Wrap the fingers", {bw, 0})) { h.digitsSet = false; commit(); }
+                if (tipHover()) ImGui::SetTooltip("The fingers close round the grip again, the index finger on the trigger, the thumb round the back.");
+            } else {   // (0.10.27) under the fore-end, palm up; or on its side (the older way); or a vertical grip;
+                // (0.10.29) or on the grip under the firing hand, thumbs forward (a handgun held in both hands)
+                const HandHold& F = A.design.pose.firing;
                 bool flat = std::fabs(h.angle - a0) < 0.5;
-                int st = flat && h.cradle ? 0 : flat ? 1 : std::fabs(h.angle - a1) < 0.5 && !h.cradle ? 2 : 3;
-                if (ImGui::Combo("##style", &st, "Under the fore-end\0On the fore-end's side\0Vertical grip\0Custom\0") && st < 3) {
-                    h.angle = st == 2 ? a1 : a0;
-                    h.cradle = st == 0;
-                    h.under = st == 1;
+                bool onGrip = F.on && !h.cradle && h.part == F.part && !flat;
+                int st = flat && h.cradle ? 0 : flat ? 1 : onGrip ? 3 : std::fabs(h.angle - a1) < 0.5 && !h.cradle ? 2 : 4;
+                if (ImGui::Combo("##style", &st, "Under the fore-end\0On the fore-end's side\0Vertical grip\0With the firing hand\0Custom\0") && st < 4) {
+                    HandHold g;
+                    if (st == 3 && supportOnGrip(A.design, g)) { g.elbow = h.elbow; h = g; }
+                    else if (st == 0 && h.part == F.part && !h.cradle && supportUnderForeEnd(A.design, g)) h = g;   // (off the grip, onto a fore-end)
+                    else {
+                        h.angle = st == 2 ? a1 : a0;
+                        h.cradle = st == 0;
+                        h.under = st == 1;
+                    }
                     h.digitsSet = false;   // (the fingers wrap round it again)
                     commit();
                 }
-                if (tipHover()) ImGui::SetTooltip("Under the fore-end: it rests in the palm, fingers up the far side, thumb along the near side.\nOn the fore-end's side: the palm against its side, the fingers over the top.");
+                if (tipHover()) ImGui::SetTooltip("Under the fore-end: it rests in the palm, fingers up the far side, thumb along the near side.\nOn the fore-end's side: the palm against its side, the fingers over the top.\nWith the firing hand: on the grip below it, wrapped round its fingers, the thumbs forward along the frame.");
+                if (ImGui::Button("Wrap the fingers", {-1, 0})) { h.digitsSet = false; commit(); }
             }
         }
         pNum("Angle", h.angle, 1, "%.0f\xc2\xb0", "The line the fingers wrap round (the butt pad's line, for the butt). 0 points at the muzzle, 90 straight down.\nOr drag the dot at the end of its green line.");
@@ -605,6 +628,12 @@ static void posePanel() {
     }
     if (section("Hands and shoulder", !A.animEdit)) {
         muted("Drag a green dot to move it onto any part, and the dot at the end of its line to turn it. All three holds share them.");
+        if (ImGui::Button("Hold it the usual way", {-1, 0})) {   // (0.10.29) the hands and the butt worked out from the gun's shape
+            Design t = A.design;
+            if (autoHolds(t)) { P.firing = t.pose.firing; P.support = t.pose.support; P.butt = t.pose.butt; commit(); }
+            else toast("There's no grip to hold: nothing the hand can wrap round behind the trigger or the breech.");
+        }
+        if (tipHover()) ImGui::SetTooltip("Puts the hands where they go for this gun's shape: the firing hand high on its grip or stock wrist,\nthe index finger on the trigger; the support hand under the fore-end or round the firing hand;\nthe butt in the shoulder if it has a stock.");
         handControls("Firing hand", P.firing, "firing", "The hand on the trigger.");
         handControls("Support hand", P.support, "support", "The other hand. Off: held with one hand.");
         handControls("Stock in the shoulder", P.butt, "butt", "Where the gun beds into the shoulder (a stock's butt). Off: nothing touches the shoulder.");

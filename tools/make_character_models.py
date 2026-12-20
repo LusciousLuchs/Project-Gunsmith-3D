@@ -51,6 +51,8 @@ fetch("base.obj", RAW + "/makehuman/master/makehuman/data/3dobjs/base.obj")
 for e in ("african", "asian", "caucasian"):
     for g in ("male", "female"):
         fetch(f"{e}-{g}.target", f"{RAW}/mpfb2/master/src/mpfb/data/targets/macrodetails/{e}-{g}-young.target.gz", True)
+# MakeHuman's own skin weights for its standard rig (CC0): which corners are arm, used only to lengthen the arms
+fetch("weights.default.json", RAW + "/mpfb2/master/src/mpfb/data/rigs/standard/weights.default.json")
 
 V, F, G, g = [], [], [], "?"
 for line in open(os.path.join(DATA, "base.obj")):
@@ -142,6 +144,47 @@ def soften_nipples(P, gender):
               f"(tip {tip[2]:.1f} -> {P[ti][2]:.1f}, {len(near)} corners)")
     return P
 
+# (0.10.29) The base mesh's arms are short for its height (shoulder to wrist 519 mm on a 1.73 m man, 443 on a 1.59 m
+# woman; a real arm is about 0.18 and 0.145 of the height from the shoulder joint to the elbow and on to the wrist,
+# ~560 / ~515), which left the characters reaching for every gun. Each arm is stretched along its own bones: a corner
+# moves by the share of it that is upper arm (or forearm) times how far down that bone it is, and everything past the
+# elbow (or wrist) by the whole stretch; the chest and the armpit, weighted to the trunk, stay put.
+ARM_UPPER, ARM_FORE = 0.178, 0.145
+import json
+MHW = json.load(open(os.path.join(DATA, "weights.default.json")))["weights"]
+def lengthen_arms(P, J, gender, stature):
+    total = np.zeros(len(P))
+    for nm, lst in MHW.items():
+        for i, w in lst:
+            if i < len(P): total[i] += w
+    total[total <= 0] = 1
+    for side, S in (("l", "L"), ("r", "R")):
+        def share(match):
+            a = np.zeros(len(P))
+            for nm, lst in MHW.items():
+                if nm.endswith("." + S) and match(nm[:-2]):
+                    for i, w in lst:
+                        if i < len(P): a[i] += w
+            return np.minimum(1.0, a / total)
+        hand = lambda n: n.startswith(("wrist", "finger", "metacarpal"))
+        fore = lambda n: n.startswith("lowerarm") or hand(n)
+        arm = lambda n: n.startswith("upperarm") or fore(n)
+        A, B, C = share(arm), share(fore), share(hand)
+        Sh, E, W = J[side + "-shoulder"], J[side + "-elbow"], J[side + "-hand"]
+        Lu, Lf = np.linalg.norm(E - Sh), np.linalg.norm(W - E)
+        dU, dF = max(0.0, ARM_UPPER * stature - Lu), max(0.0, ARM_FORE * stature - Lf)
+        u, f = (E - Sh) / Lu, (W - E) / Lf
+        su = np.clip(((P - Sh) @ u) / Lu, 0, 1)
+        sf = np.clip(((P - E) @ f) / Lf, 0, 1)
+        move = (((A - B) * su + B) * dU)[:, None] * u + (((B - C) * sf + C) * dF)[:, None] * f
+        P = P + move
+        for k in list(J):   # the elbow, the wrist and everything on the hand ride along
+            if k.startswith(side + "-") and (k[2:] in ("elbow",) or k[2:].startswith(("hand", "finger"))):
+                J[k] = J[k] + dU * u + (0 if k[2:] == "elbow" else dF) * f
+        print(gender, side, f"arm: upper {Lu:.0f} -> {np.linalg.norm(J[side + '-elbow'] - Sh):.0f}, forearm {Lf:.0f} -> "
+              f"{np.linalg.norm(J[side + '-hand'] - J[side + '-elbow']):.0f} mm (height {stature:.0f})")
+    return P
+
 # ------------------------------------------------------------------------------------------------ one body's frame
 class Body:
     def __init__(self, gender):
@@ -153,6 +196,7 @@ class Body:
         self.mhz = hipz                               # (MakeHuman's z of our z = 0)
         P = P - np.array([0, ground, hipz])
         for k in J: J[k] = J[k] - np.array([0, ground, hipz])
+        P = lengthen_arms(P, J, gender, P[sorted(GROUPS["body"])][:, 1].max())
         P = soften_nipples(P, gender)
         self.P, self.J = P, J
         body = sorted(GROUPS["body"])

@@ -1,5 +1,6 @@
 #include "carve.hpp"
 #include "design.hpp"
+#include "actionlessons.hpp"
 #include "muzzle.hpp"
 #include "version.hpp"
 #include "json.hpp"
@@ -2887,6 +2888,7 @@ static Design plainLauncher(const std::string& round) {
 
 Design loadPreset(const std::string& key) {
     if (key.rfind("launcher:", 0) == 0) return plainLauncher(key.substr(9));
+    if (key.rfind("lesson:", 0) == 0) return actlessons::buildAll(key.substr(7));   // (tests and screenshots) a lesson's gun, built
     if (key.rfind("energyfrom:", 0) == 0) return energyFromGun(loadPreset(key.substr(11)));   // (tests and screenshots) a gun made into an energy weapon
     if (key.rfind("energy", 0) == 0) {   // (tests and screenshots) the starting energy weapon, "energy:plasma" of a kind
         Design d = newEnergyWeapon();

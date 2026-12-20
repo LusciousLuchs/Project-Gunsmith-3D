@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
+#include <cstdlib>
 
 namespace {
 constexpr double PI_ = 3.14159265358979323846, D2R_ = PI_ / 180;
@@ -54,9 +56,15 @@ void applyHandPreset(HandHold& h, const std::string& which, const std::string& p
     (void)which;
     h.digitsSet = true;
 }
-void digitsOf(const HandHold& h, const std::string& which, DigitPose out[DIGIT_COUNT], const Design* dz) {
+void digitsOf(const HandHold& h, const std::string& which, DigitPose out[DIGIT_COUNT], const Design* dz, bool triggerOn, const HandHold* other) {
     if (h.digitsSet) { for (int d = 0; d < DIGIT_COUNT; d++) out[d] = h.digits[d]; return; }
     if (dz && h.on && h.cradle) { cradleDigits(*dz, h, which == "firing" ? 1 : -1, out); return; }
+    if (dz && h.on) {   // (0.10.29) round whatever it holds, the index finger on the trigger
+        bool firing = which == "firing";
+        if (!other && !firing && dz->pose.firing.on) other = &dz->pose.firing;   // (both on one grip: over the firing fingers)
+        gripDigits(*dz, h, firing ? 1 : -1, out, triggerOn, firing ? nullptr : other);
+        return;
+    }
     HandHold t = h;
     applyHandPreset(t, which, which == "firing" ? "trigger" : "grip");
     for (int d = 0; d < DIGIT_COUNT; d++) out[d] = t.digits[d];
@@ -194,7 +202,10 @@ double reachJoint(DigitPose digits[DIGIT_COUNT], int digit, int seg, HV target, 
 V2 wristOff(double angleDeg) {
     double a = angleDeg * 3.14159265358979 / 180;
     V2 n1{-std::sin(a), std::cos(a)}, n2{std::sin(a), -std::cos(a)};
-    auto score = [](V2 n) { return -0.5 * n.x + n.y; };
+    // the wrist behind the grip, toward the shooter: back first, then down (0.10.29: "down first, then back" put the
+    // wrist under a raked grip past 117 degrees, a rifle's wrist among them, so the hand came at it from below,
+    // fingers up over the top and the index finger at the back)
+    auto score = [](V2 n) { return -n.x + 0.5 * n.y; };
     return score(n1) >= score(n2) ? n1 : n2;
 }
 void gunSpan(const Design& d, V2 at, const std::string& part, double& zc, double& half) {
@@ -208,11 +219,12 @@ void gunSpan(const Design& d, V2 at, const std::string& part, double& zc, double
     }
     zc = (z0 + z1) / 2; half = (z1 - z0) / 2;
 }
-void elbowPole(const HandHold& h, int side, double out[3]) {
+void elbowPole(const HandHold& h, int side, double out[3], bool shouldered) {
     bool cradled = h.on && h.cradle;
     out[0] = cradled ? -0.25 : -0.3;
     out[1] = -1;
     out[2] = side * (cradled ? 0.25 : 0.7);
+    if (shouldered && side > 0 && h.on && !cradled) { out[0] = -0.25; out[1] = -0.4; out[2] = 1; }   // (the firing elbow out, about level with the shoulder)
 }
 HandFrame handFrame(const Design& d, const HandHold& h, int side) {
     HandFrame f;
@@ -283,41 +295,182 @@ HandFrame handFrame(const Design& d, const HandHold& h, int side) {
     return f;
 }
 
-// ---------------------------------------------------------------- a hand cradling a part: its fingers
-void cradleDigits(const Design& d, const HandHold& h, int side, DigitPose out[DIGIT_COUNT]) {
-    // the key: the hold and every part's shape near it (the hand meets whatever is there, not only its own part)
+// ---------------------------------------------------------------- a hand closing round what it holds
+namespace {
+double segDist(HV p, HV a, HV b) {
+    HV e{b.x - a.x, b.y - a.y, b.z - a.z}, q{p.x - a.x, p.y - a.y, p.z - a.z};
+    double l2 = dot(e, e), u = l2 > 1e-12 ? std::clamp(dot(q, e) / l2, 0.0, 1.0) : 0;
+    HV c{q.x - e.x * u, q.y - e.y * u, q.z - e.z * u};
+    return std::sqrt(dot(c, c));
+}
+// A hand at its frame on the gun, for fitting its fingers: hand-space points tested against the gun's parts (each
+// part's side-view outline through its thickness) and against the other hand's bones (two hands on one grip).
+struct Fit {
+    const Design& d;
+    HandFrame f;
+    struct Cap { HV a, b; double r; };
+    std::vector<Cap> other;   // (gun mm)
+    Fit(const Design& d_, const HandFrame& f_) : d(d_), f(f_) {}
+    HV gun(HV p) const { return handToGun(f, p); }
+    HV hand(HV g) const { HV q{g.x - f.o.x, g.y - f.o.y, g.z - f.o.z}; return {dot(q, f.X), dot(q, f.Y), dot(q, f.Z)}; }
+    bool solid(double x, double y) const {   // (magazines too: a hand doesn't go through one, and a thumb can lie along it)
+        for (auto& b : d.bodies) if (b.pts.size() >= 3 && sim::inPoly(x, y, b.pts)) return true;
+        return false;
+    }
+    // is a ball of radius r at this gun point into a part (its outline, through its thickness)?
+    bool intoGun(HV g, double r, int skip = -1) const {
+        double z0 = 1e9, z1 = -1e9;   // the gun's span across, over this point in the side view: a hand doesn't get between its parts
+        for (size_t i = 0; i < d.bodies.size(); i++) {
+            auto& b = d.bodies[i];
+            if ((int)i == skip || b.pts.size() < 3) continue;
+            bool in = sim::inPoly(g.x, g.y, b.pts);
+            if (in) { z0 = std::min(z0, b.z - b.thick / 2); z1 = std::max(z1, b.z + b.thick / 2); }
+            double outZ = std::max(0.0, std::fabs(g.z - b.z) - b.thick / 2);   // (how far off its near or far face)
+            if (outZ >= r) continue;
+            double out = 0;   // how far outside its outline, in the side view
+            if (!in) {
+                out = 1e9;
+                for (size_t k = 0, m = b.pts.size(); k < m; k++) {
+                    V2 a = b.pts[k], c = b.pts[(k + 1) % m];
+                    double ex = c.x - a.x, ey = c.y - a.y, l2 = ex * ex + ey * ey;
+                    double u = l2 > 1e-12 ? std::clamp(((g.x - a.x) * ex + (g.y - a.y) * ey) / l2, 0.0, 1.0) : 0;
+                    out = std::min(out, std::hypot(g.x - a.x - ex * u, g.y - a.y - ey * u));
+                }
+            }
+            if (out * out + outZ * outZ < r * r) return true;
+        }
+        return z0 <= z1 && std::max({0.0, z0 - g.z, g.z - z1}) < r;
+    }
+    bool into(HV p, double r, int skip = -1) const {
+        HV g = gun(p);
+        if (intoGun(g, r, skip)) return true;
+        for (auto& c : other) if (segDist(g, c.a, c.b) < r + c.r) return true;
+        return false;
+    }
+    HV thumbTip{0, 0, 0};   // (the other hand's thumb tip, gun mm)
+    bool otherThumb = false;
+    void addHand(const HandFrame& of, const DigitPose dg[DIGIT_COUNT]) {
+        if (!of.on) return;
+        for (auto& b : handBones(dg)) {
+            other.push_back({handToGun(of, b.a), handToGun(of, b.b), std::min(b.radius, 10.0) * 0.8});
+            if (b.digit == DIGIT_THUMB && b.seg == 2) { thumbTip = other.back().b; otherThumb = true; }
+        }
+    }
+    bool boneHits(const HandBone& b, int skip = -1) const {
+        double r = std::min(b.radius, 10.0) * 0.75;
+        for (double s : {0.34, 0.67, 1.0}) {
+            HV q{b.a.x + (b.b.x - b.a.x) * s, b.a.y + (b.b.y - b.a.y) * s, b.a.z + (b.b.z - b.a.z) * s};
+            if (into(q, r, skip)) return true;
+        }
+        return false;
+    }
+    // A digit closes as a hand does round a thing: the joint nearest the palm bends until its bone meets something,
+    // then the next joint, then the last. `stop` can end a joint's bending early (the bone, its joint).
+    template <class Stop> void close(DigitPose out[DIGIT_COUNT], int dg, const double M[3], Stop stop) const {
+        DigitPose& p = out[dg];
+        for (int s = 0; s < 3; s++) p.bend[s] = 0;
+        double lo[5], hi[5];
+        digitLimits(dg, lo, hi);
+        for (int s = 0; s < 3; s++) {
+            double a = 0;
+            for (; a <= std::min(M[s], hi[s + 1]) + 1e-9; a += 3) {
+                p.bend[s] = a;
+                bool hit = false;
+                for (auto& b : handBones(out)) {
+                    if (b.digit != dg) continue;
+                    if (stop(b, s)) { hit = true; break; }
+                    if (b.seg == s && boneHits(b)) { hit = true; break; }
+                }
+                if (hit) break;
+            }
+            p.bend[s] = std::max(0.0, a - 3);
+        }
+    }
+};
+uint64_t holdKey(const Design& d, const HandHold& h, int side, double extra) {
     uint64_t key = 1469598103934665603ull;
     auto mix = [&](double v) { int64_t q = (int64_t)std::llround(v * 64); key = (key ^ (uint64_t)q) * 1099511628211ull; };
-    mix(h.at.x); mix(h.at.y); mix(h.angle); mix(h.twist); mix(h.dz); mix(side);
+    mix(h.at.x); mix(h.at.y); mix(h.angle); mix(h.twist); mix(h.dz); mix(side); mix(h.cradle); mix(h.under); mix(extra);
     for (char c : h.part) mix(c);
-    for (auto& b : d.bodies) {
+    for (auto& b : d.bodies) {   // (every part's shape near it: the hand meets whatever is there, not only its own part)
         if (b.magazine) continue;
         if (std::fabs(b.pts.empty() ? 0 : b.pts[0].x - h.at.x) > 400) { mix(b.pts.size()); continue; }
         mix(b.z); mix(b.thick); mix(b.pts.size());
         for (auto& p : b.pts) { mix(p.x); mix(p.y); }
+        mix(b.key.size() + 7 * b.ctrl.size() + 31 * b.fcg);
     }
+    return key;
+}
+struct DigitCache {
     struct Entry { uint64_t key; DigitPose dg[DIGIT_COUNT]; };
-    thread_local std::vector<Entry> cache;
-    for (auto& e : cache) if (e.key == key) { for (int k = 0; k < DIGIT_COUNT; k++) out[k] = e.dg[k]; return; }
+    std::vector<Entry> v;
+    bool get(uint64_t key, DigitPose out[DIGIT_COUNT]) {
+        for (auto& e : v) if (e.key == key) { for (int k = 0; k < DIGIT_COUNT; k++) out[k] = e.dg[k]; return true; }
+        return false;
+    }
+    void put(uint64_t key, const DigitPose dg[DIGIT_COUNT]) {
+        if (v.size() >= 32) v.erase(v.begin());
+        Entry e; e.key = key;
+        for (int k = 0; k < DIGIT_COUNT; k++) e.dg[k] = dg[k];
+        v.push_back(e);
+    }
+};
+}  // namespace
+
+int triggerPart(const Design& d) {
+    for (size_t i = 0; i < d.bodies.size(); i++) {
+        auto& b = d.bodies[i];
+        if (!b.magazine && b.pts.size() >= 3 && (b.key == "fire" || b.ctrl == "trigger")) return (int)i;
+    }
+    for (size_t i = 0; i < d.bodies.size(); i++) {   // (a fire control group part shaped like a trigger, not a whole frame)
+        auto& b = d.bodies[i];
+        if (!b.fcg || b.magazine || b.pts.size() < 3) continue;
+        double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (auto& p : b.pts) { x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); }
+        if (x1 - x0 < 40 && y1 - y0 < 70) return (int)i;
+    }
+    return -1;
+}
+bool triggerSpot(const Design& d, double& x, double& y, double& z, double* top) {
+    int i = triggerPart(d);
+    if (i < 0) return false;
+    const auto& P = d.bodies[i].pts;
+    double y0 = 1e9, y1 = -1e9;
+    for (auto& p : P) { y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); }
+    // the blade: the lowest part of its outline (a trigger can carry a bar or a lever up into the frame)
+    double ty = y0 + 0.68 * (y1 - y0), fx = -1e9;
+    for (size_t k = 0, m = P.size(); k < m; k++) {
+        V2 a = P[k], c = P[(k + 1) % m];
+        if ((a.y - ty) * (c.y - ty) > 0 || a.y == c.y) continue;
+        fx = std::max(fx, a.x + (ty - a.y) / (c.y - a.y) * (c.x - a.x));
+    }
+    if (fx < -1e8) return false;
+    x = fx; y = ty; z = d.bodies[i].z;
+    if (top) *top = y0;
+    return true;
+}
+
+// ---------------------------------------------------------------- a hand cradling a part: its fingers
+void cradleDigits(const Design& d, const HandHold& h, int side, DigitPose out[DIGIT_COUNT]) {
+    uint64_t key = holdKey(d, h, side, 1);
+    thread_local DigitCache cache;
+    if (cache.get(key, out)) return;
 
     HandFrame f = handFrame(d, h, side);
     HandHold t = h;
     applyHandPreset(t, side > 0 ? "firing" : "support", "grip");
     for (int k = 0; k < DIGIT_COUNT; k++) out[k] = t.digits[k];
     if (f.on) {
+        Fit F(d, f);
         // the held part's top (above the palm, in the side view) and its middle across: a finger may come over the top
         // edge but not on past the middle (it doesn't hook right over, onto the far side's top or a barrel there)
         V2 n = wristOff(h.angle);   // (down, away from the part's top)
         HV pc = handToGun(f, {0, 0, 0});
-        auto solid = [&](double px, double py) {
-            for (auto& b : d.bodies) if (!b.magazine && sim::inPoly(px, py, b.pts)) return true;
-            return false;
-        };
         double x = pc.x, y = pc.y;
         int k = 0;
-        for (; k < 120 && !solid(x, y); k++) { x -= n.x; y -= n.y; }
+        for (; k < 120 && !F.solid(x, y); k++) { x -= n.x; y -= n.y; }
         double bottom = (pc.x - x) * n.x + (pc.y - y) * n.y;   // (heights: up from the palm's middle)
-        for (; k < 400 && solid(x, y); k++) { x -= n.x; y -= n.y; }
+        for (; k < 400 && F.solid(x, y); k++) { x -= n.x; y -= n.y; }
         double top = (pc.x - x) * n.x + (pc.y - y) * n.y, zc = 0, half = 0;
         gunSpan(d, {pc.x - n.x * (bottom + top) / 2, pc.y - n.y * (bottom + top) / 2}, h.part, zc, half);
         auto overTop = [&](HV p) {   // over the top and past the middle, toward the hand's own side
@@ -325,45 +478,10 @@ void cradleDigits(const Design& d, const HandHold& h, int side, DigitPose out[DI
             double hgt = (pc.x - g.x) * n.x + (pc.y - g.y) * n.y;
             return hgt > top && (g.z - zc) * -side < 0;
         };
-        // is a ball of radius r at this hand-space point into a part (its outline, through its thickness)?
-        auto into = [&](HV p, double r) {
-            HV g = handToGun(f, p);
-            for (auto& b : d.bodies) {
-                if (b.magazine || b.pts.size() < 3) continue;
-                double outZ = std::max(0.0, std::fabs(g.z - b.z) - b.thick / 2);   // (how far off its near or far face)
-                if (outZ >= r) continue;
-                double out = 0;   // how far outside its outline, in the side view
-                if (!sim::inPoly(g.x, g.y, b.pts)) {
-                    out = 1e9;
-                    for (size_t i = 0, m = b.pts.size(); i < m; i++) {
-                        V2 a = b.pts[i], c = b.pts[(i + 1) % m];
-                        double ex = c.x - a.x, ey = c.y - a.y, l2 = ex * ex + ey * ey;
-                        double u = l2 > 1e-12 ? std::clamp(((g.x - a.x) * ex + (g.y - a.y) * ey) / l2, 0.0, 1.0) : 0;
-                        out = std::min(out, std::hypot(g.x - a.x - ex * u, g.y - a.y - ey * u));
-                    }
-                }
-                if (out * out + outZ * outZ < r * r) return true;
-            }
-            return false;
-        };
-        // each digit closes as a hand does round a thing: the joint nearest the palm bends until its bone meets the part,
-        // then the next joint, then the last
         static const double MAXF[3] = {90, 105, 75}, MAXT[3] = {5, 12, 12};
-        auto hits = [&](int dg, int seg) {   // (this joint's bone meeting a part: the ones past it are bent after)
-            for (auto& b : handBones(out)) {
-                if (b.digit != dg) continue;
-                // the middle joint stops once the fingertip (the last bone still straight) would come over the top
-                // past the middle: the last joint then bends it down onto whatever is there
-                if (seg == 1 && b.seg == 2 && overTop(b.b)) return true;
-                if (b.seg != seg) continue;
-                double r = std::min(b.radius, 10.0) * 0.75;
-                for (double s : {0.34, 0.67, 1.0}) {
-                    HV q{b.a.x + (b.b.x - b.a.x) * s, b.a.y + (b.b.y - b.a.y) * s, b.a.z + (b.b.z - b.a.z) * s};
-                    if (into(q, r)) return true;
-                }
-            }
-            return false;
-        };
+        // the middle joint stops once the fingertip (the last bone still straight) would come over the top past the
+        // middle: the last joint then bends it down onto whatever is there
+        auto stop = [&](const HandBone& b, int s) { return s == 1 && b.seg == 2 && overTop(b.b); };
         // the thumb lies ahead along the near side, halfway up it: its swing out from the palm and round it picked so its
         // last two bones come nearest that line without going into anything
         {
@@ -381,7 +499,7 @@ void cradleDigits(const Design& d, const HandHold& h, int side, DigitPose out[DI
                         double r = std::min(b.radius, 10.0) * 0.75;
                         for (double s : {0.5, 1.0}) {
                             HV q{b.a.x + (b.b.x - b.a.x) * s, b.a.y + (b.b.y - b.a.y) * s, b.a.z + (b.b.z - b.a.z) * s};
-                            if (into(q, r)) bad = true;
+                            if (F.into(q, r)) bad = true;
                             HV g = handToGun(f, q);
                             double hgt = (pc.x - g.x) * n.x + (pc.y - g.y) * n.y;
                             double dz = (g.z - zc) * side - (half + b.radius * 0.8 + 1);   // (out from the near side's skin)
@@ -394,26 +512,343 @@ void cradleDigits(const Design& d, const HandHold& h, int side, DigitPose out[DI
                 }
             p.spread = bs; p.oppose = bo;
         }
-        for (int dg = 0; dg < DIGIT_COUNT; dg++) {
-            const double* M = dg == DIGIT_THUMB ? MAXT : MAXF;
-            DigitPose& p = out[dg];
-            for (int s = 0; s < 3; s++) p.bend[s] = 0;
-            for (int s = 0; s < 3; s++) {
-                double lo[5], hi[5];
-                digitLimits(dg, lo, hi);
-                double a = 0;
-                for (; a <= std::min(M[s], hi[s + 1]) + 1e-9; a += 3) {
-                    p.bend[s] = a;
-                    if (hits(dg, s)) break;
-                }
-                p.bend[s] = std::max(0.0, a - 3);
+        for (int dg = 0; dg < DIGIT_COUNT; dg++) F.close(out, dg, dg == DIGIT_THUMB ? MAXT : MAXF, stop);
+    }
+    cache.put(key, out);
+}
+
+// ---------------------------------------------------------------- a hand round a grip: its fingers
+// (0.10.29, the owner's: a rifle held like a rifle, a pistol thumbs forward) The fingers close round whatever is there
+// until they meet it (the grip, or the other hand's fingers when both are on one grip); the firing hand's index finger
+// goes on the trigger (or lies straight along the frame above it, off the trigger); the firing thumb goes round the
+// back of the grip and lies along the far side, high; a support hand's thumb lies forward along its own side, lower.
+void gripDigits(const Design& d, const HandHold& h, int side, DigitPose out[DIGIT_COUNT], bool triggerOn, const HandHold* other) {
+    double extra = 2 + triggerOn * 3;
+    if (other && other->on) extra += other->at.x * 0.37 + other->at.y * 0.53 + other->angle * 0.71 + other->dz * 0.29 + other->twist * 0.13 + (other->digitsSet ? 11 : 0);
+    uint64_t key = holdKey(d, h, side, extra);
+    thread_local DigitCache cache;
+    if (cache.get(key, out)) return;
+
+    HandFrame f = handFrame(d, h, side);
+    HandHold t = h;
+    applyHandPreset(t, side > 0 ? "firing" : "support", "grip");
+    for (int k = 0; k < DIGIT_COUNT; k++) out[k] = t.digits[k];
+    if (!f.on) { cache.put(key, out); return; }
+    Fit F(d, f);
+    if (other && other->on) {
+        DigitPose od[DIGIT_COUNT];
+        digitsOf(*other, side > 0 ? "support" : "firing", od, &d, triggerOn);
+        F.addHand(handFrame(d, *other, -side), od);
+    }
+    static const double MAXF[3] = {95, 110, 80};
+    auto none = [](const HandBone&, int) { return false; };
+    // the fingers (the index finger with them, unless it's a firing hand's and there's a trigger to go to)
+    for (int dg = DIGIT_MIDDLE; dg <= DIGIT_PINKY; dg++) F.close(out, dg, MAXF, none);
+
+    HV kIndex = F.gun({40, 0, -27});   // (the index finger's base knuckle, in the gun)
+    double tx, ty, tz, ttop;
+    bool trig = side > 0 && triggerSpot(d, tx, ty, tz, &ttop);
+    bool placed = false;
+    if (trig) {
+        DigitPose& ip = out[DIGIT_INDEX];
+        int ti = triggerPart(d);
+        if (triggerOn) {   // its pad on the trigger's face, the bone just in front of it
+            HV tg{tx + 6.5, ty + 5, tz};
+            if (std::sqrt((tg.x - kIndex.x) * (tg.x - kIndex.x) + (tg.y - kIndex.y) * (tg.y - kIndex.y) + (tg.z - kIndex.z) * (tg.z - kIndex.z)) < 92) {
+                ip = DigitPose{};
+                ip.bend[0] = 30; ip.bend[1] = 40; ip.bend[2] = 20;
+                reachDigit(out, DIGIT_INDEX, F.hand(tg), 60);
+                clampDigit(DIGIT_INDEX, ip);
+                placed = true;
             }
+        } else {   // straight along the frame's side above the trigger guard, its tip well forward
+            double zc, half;
+            gunSpan(d, {tx + 30, ttop + 2}, d.bodies[ti].id, zc, half);
+            HV tg{tx + 34, std::min(ttop + 2, kIndex.y + 4), zc + side * (half + 8)};
+            ip = DigitPose{};
+            ip.bend[0] = 6; ip.bend[1] = 4; ip.bend[2] = 2;
+            reachDigit(out, DIGIT_INDEX, F.hand(tg), 60);
+            clampDigit(DIGIT_INDEX, ip);
+            placed = true;
         }
     }
-    if (cache.size() >= 24) cache.erase(cache.begin());
-    Entry e; e.key = key;
-    for (int k = 0; k < DIGIT_COUNT; k++) e.dg[k] = out[k];
-    cache.push_back(e);
+    if (!placed) F.close(out, DIGIT_INDEX, MAXF, none);
+
+    // the thumb: firing, round the back to the far side, level with the top of the hand and pointing ahead; support,
+    // forward along its own side a little lower (both thumbs forward, the support one under the firing one)
+    {
+        DigitPose& p = out[DIGIT_THUMB];
+        // the side the thumb lies on (z, from the gun's middle): the firing hand's far side, the support hand's own side;
+        // with the firing hand on the gun's right (+z), both are the left
+        const double fz = -1;
+        HV tgt{kIndex.x + (side > 0 ? 10 : 22), kIndex.y - 12, 0};
+        if (side < 0 && other && other->on && other->part == h.part && F.otherThumb)   // two hands on one grip: the
+            tgt = {F.thumbTip.x + 8, F.thumbTip.y + 12, 0};                            // support thumb just under the firing one
+        double zc, half;
+        gunSpan(d, {tgt.x, tgt.y}, h.part, zc, half);
+        if (!F.solid(tgt.x, tgt.y)) {   // off the gun: back along it toward the knuckle (a magazine ahead of the grip,
+            // say), else down onto its side (off the top)
+            HV t0 = tgt;
+            for (int k = 0; k < 40 && !F.solid(tgt.x, tgt.y); k++) tgt.x -= 1;
+            if (!F.solid(tgt.x, tgt.y)) { tgt = t0; for (int k = 0; k < 40 && !F.solid(tgt.x, tgt.y); k++) tgt.y += 1; }
+            gunSpan(d, {tgt.x, tgt.y}, h.part, zc, half);
+        }
+        tgt.z = zc + fz * (half + 9);
+        double best = 1e18;
+        DigitPose bp = p;
+        auto tryThumb = [&](double sp, double op, double cu) {
+                    p = DigitPose{};
+                    p.spread = sp; p.oppose = op; p.bend[0] = cu * 0.4; p.bend[1] = cu; p.bend[2] = cu * 0.7;
+                    clampDigit(DIGIT_THUMB, p);
+                    double cost = 0;
+                    bool bad = false;
+                    for (auto& b : handBones(out)) {
+                        if (b.digit != DIGIT_THUMB || b.seg == 0) continue;
+                        double r = std::min(b.radius, 10.0) * 0.75;
+                        for (double s : {0.5, 1.0}) {
+                            HV q{b.a.x + (b.b.x - b.a.x) * s, b.a.y + (b.b.y - b.a.y) * s, b.a.z + (b.b.z - b.a.z) * s};
+                            if (F.into(q, r)) bad = true;
+                            HV gq = handToGun(f, q);
+                            // out from that side's skin: the gun's, or the other hand's fingers over it there
+                            double skin = (zc - half) * -fz;
+                            for (auto& c : F.other) {
+                                HV m{(c.a.x + c.b.x) / 2, (c.a.y + c.b.y) / 2, (c.a.z + c.b.z) / 2};
+                                if (std::hypot(m.x - gq.x, m.y - gq.y) < 14) skin = std::max(skin, std::max(c.a.z * fz, c.b.z * fz) + c.r);
+                            }
+                            double side2 = gq.z * fz - (skin + b.radius * 0.8 + 1);
+                            double hgt = (gq.y - tgt.y);   // (design y: + is lower)
+                            cost += side2 * side2 + 0.6 * hgt * hgt;
+                            if (b.seg == 2 && s == 1.0) cost += 0.4 * std::max(0.0, tgt.x - gq.x) * std::max(0.0, tgt.x - gq.x);   // (the tip well ahead)
+                        }
+                    }
+                    if (bad) cost += 1e6;
+                    if (cost < best) { best = cost; bp = p; }
+        };
+        // coarse, then finer round the best
+        for (double sp = -30; sp <= 70; sp += 10)
+            for (double op = -20; op <= 60; op += 10)
+                for (double cu = 0; cu <= 60; cu += 20) tryThumb(sp, op, cu);
+        DigitPose c = bp;
+        for (double sp = -5; sp <= 5; sp += 5)
+            for (double op = -5; op <= 5; op += 5)
+                for (double cu = -10; cu <= 10; cu += 10) tryThumb(c.spread + sp, c.oppose + op, c.bend[1] + cu);
+        p = bp;
+    }
+    cache.put(key, out);
+}
+
+// ---------------------------------------------------------------- holds worked out from the gun
+namespace {
+struct SolidMap {   // the gun as seen from the side (not magazines, unless asked), with the parts near a spot picked out first
+    const Design& d;
+    std::vector<int> near;
+    SolidMap(const Design& d_, double x0, double y0, double x1, double y1, bool mags = false) : d(d_) {
+        for (size_t i = 0; i < d.bodies.size(); i++) {
+            auto& b = d.bodies[i];
+            if ((b.magazine && !mags) || b.pts.size() < 3) continue;
+            double a0 = 1e9, a1 = -1e9, c0 = 1e9, c1 = -1e9;
+            for (auto& p : b.pts) { a0 = std::min(a0, p.x); a1 = std::max(a1, p.x); c0 = std::min(c0, p.y); c1 = std::max(c1, p.y); }
+            if (a1 < x0 || a0 > x1 || c1 < y0 || c0 > y1) continue;
+            near.push_back((int)i);
+        }
+    }
+    int at(double x, double y) const {
+        for (int k = (int)near.size() - 1; k >= 0; k--) if (sim::inPoly(x, y, d.bodies[near[k]].pts)) return near[k];
+        return -1;
+    }
+    // along direction (ux, uy) through (x, y): the solid run nearest the point, [s0, s1]; false if none within reach
+    bool run(double x, double y, double ux, double uy, double reach, double& s0, double& s1) const {
+        const double st = 2;
+        int n = (int)(reach / st);
+        int best = 1 << 30;
+        for (int k = -n; k <= n; k++) if (at(x + ux * k * st, y + uy * k * st) >= 0 && std::abs(k) < std::abs(best)) best = k;
+        if (best == 1 << 30) return false;
+        int a = best, b = best;
+        while (a - 1 >= -n - 30 && at(x + ux * (a - 1) * st, y + uy * (a - 1) * st) >= 0) a--;
+        while (b + 1 <= n + 30 && at(x + ux * (b + 1) * st, y + uy * (b + 1) * st) >= 0) b++;
+        s0 = a * st; s1 = b * st;
+        return true;
+    }
+};
+// How well a firing grip fits at this spot and angle: the fingers' line (X, forward round the grip) crosses the gun
+// in a stretch like a grip, back strap a little behind the palm's middle and front strap under the knuckles, all the
+// way down the hand, with the back strap straight along the palm (the same distance behind it on every line); and room round it: the fingers' way round the front clear, the thumb's way round the back clear
+// below the web (`all`: the gun with its magazines, which fingers can't go through either)
+double gripCost(const SolidMap& M, V2 at, double angleDeg, const SolidMap* all = nullptr, bool trigger = false) {
+    double a = angleDeg * PI_ / 180;
+    V2 g{std::cos(a), std::sin(a)}, n = wristOff(angleDeg), X{-n.x, -n.y};
+    V2 toPinky{n.y, -n.x};
+    if (toPinky.x * g.x + toPinky.y * g.y < 0) g = {-g.x, -g.y};
+    double cost = 0, backs[4];
+    int nb = 0;
+    for (double l : {-22.0, -6.0, 10.0, 26.0}) {
+        double s0, s1, px = at.x + g.x * l, py = at.y + g.y * l;
+        if (!M.run(px, py, X.x, X.y, 40, s0, s1)) { cost += 900; continue; }
+        double b = std::min(0.0, s0 + 26) + std::max(0.0, s0 + 10), f = std::min(0.0, s1 - 12) + std::max(0.0, s1 - 30);
+        cost += b * b + f * f;
+        backs[nb++] = s0;
+        if (all) {
+            if (!(trigger && l < -15))   // (the index finger goes into a trigger guard)
+                for (double e : {6.0, 12.0, 18.0}) if (all->at(px + X.x * (s1 + e), py + X.y * (s1 + e)) >= 0) cost += 120;
+            if (l > -10) for (double e : {6.0, 12.0}) if (all->at(px + X.x * (s0 - e), py + X.y * (s0 - e)) >= 0) cost += 80;
+        }
+    }
+    // the palm lies along a pistol grip's back strap: a grip line tilted across it leaves the heel or the web in air
+    // (not a rifle's wrist, held with the line along it, where the stock's edges needn't run with the hand)
+    double wb = 0.8 * std::clamp((145 - angleDeg) / 20, 0.0, 1.0);
+    if (nb > 1 && wb > 0) {
+        double m = 0;
+        for (int i = 0; i < nb; i++) m += backs[i] / nb;
+        for (int i = 0; i < nb; i++) cost += wb * (backs[i] - m) * (backs[i] - m);
+    }
+    return cost;
+}
+}  // namespace
+
+double fitGripAngle(const Design& d, V2 at, double near, double spread) {
+    SolidMap M(d, at.x - 90, at.y - 90, at.x + 90, at.y + 90);
+    double best = 1e18, ba = near;
+    for (double a = near - spread; a <= near + spread + 1e-9; a += 2.5) {
+        double c = gripCost(M, at, a) + 0.02 * (a - near) * (a - near);
+        if (c < best) { best = c; ba = a; }
+    }
+    return ba;
+}
+
+bool autoHolds(Design& d) {
+    auto& P = d.pose;
+    const auto& br = d.breech;
+    double gx0 = 1e9, gx1 = -1e9, gy0 = 1e9, gy1 = -1e9;
+    for (auto& b : d.bodies) if (!b.magazine) for (auto& p : b.pts) { gx0 = std::min(gx0, p.x); gx1 = std::max(gx1, p.x); gy0 = std::min(gy0, p.y); gy1 = std::max(gy1, p.y); }
+    if (gx0 > gx1) return false;
+    V2 face = br.on && br.hasFace ? br.face : V2{(gx0 + gx1) / 2, gy0 + 20};
+    double tx, ty, tz;
+    bool trig = triggerSpot(d, tx, ty, tz);
+    SolidMap M(d, gx0, gy0, gx1, gy1), Mall(d, gx0 - 100, gy0 - 100, gx1 + 100, gy1 + 200, true);
+    // the firing grip: the index finger's base knuckle K a trigger's reach behind the trigger (or anywhere behind the
+    // breech, under the bore, with none drawn), the grip line at an angle that wraps the hand round the gun there
+    double best = 1e18;
+    HandHold F;
+    F.on = true;
+    std::vector<V2> ks;
+    if (trig) for (double dx = -80; dx <= 16; dx += 6) for (double dy = -20; dy <= 40; dy += 6) ks.push_back({tx + dx, ty + dy});
+    else for (double x = face.x - 260; x <= face.x + 40; x += 8) for (double y = face.y + 10; y <= std::min(face.y + 90, gy1); y += 6) ks.push_back({x, y});
+    for (V2 K : ks)
+        for (double ang = 85; ang <= 170; ang += 5) {
+            double a = ang * PI_ / 180;
+            V2 g{std::cos(a), std::sin(a)}, n = wristOff(ang), X{-n.x, -n.y}, toPinky{n.y, -n.x};
+            // K = at + n 12 + X 40 - toPinky 27 (hand space (40, 0, -27), the palm 12 mm behind the line)
+            V2 at{K.x - n.x * 12 - X.x * 40 + toPinky.x * 27, K.y - n.y * 12 - X.y * 40 + toPinky.y * 27};
+            if (M.at(at.x, at.y) < 0) continue;
+            double c = gripCost(M, at, ang, &Mall, trig);
+            if (trig) {   // the trigger within the index finger's reach (it comes off the knuckle forward and in to the
+                // gun's middle, so a trigger close in front of the grip is fine), not far above or below the knuckle
+                double r = std::hypot(tx - K.x, ty - K.y), lo = std::max(0.0, 6 - r), hi = std::max(0.0, r - 62);
+                double up = std::max(0.0, (ty - 18) - K.y), dn = std::max(0.0, K.y - (ty + 22));
+                double ahead = std::max(0.0, K.x - (tx - 12));   // (the knuckle behind the trigger, where a finger can reach it from)
+                c += 0.3 * (lo * lo + hi * hi + up * up + dn * dn + ahead * ahead) + 0.003 * (K.x - (tx - 40)) * (K.x - (tx - 40));
+            }
+            else c += 0.004 * (K.x - (face.x - 70)) * (K.x - (face.x - 70));
+            if (c < best) { best = c; F.at = at; F.angle = ang; }
+        }
+    if (best > 1e17) return false;
+    {   // high on the grip: slid up its line (toward the index finger) until the web of the hand is just under whatever
+        // hangs over the back of the grip (a frame's tang, a receiver), so the gun sits low in the hand; with a trigger
+        // drawn, no further than keeps the finger on it
+        double a = F.angle * PI_ / 180;
+        V2 g{std::cos(a), std::sin(a)}, n = wristOff(F.angle), toPinky{n.y, -n.x};
+        if (toPinky.x * g.x + toPinky.y * g.y < 0) g = {-g.x, -g.y};
+        auto webClear = [&](V2 at) {   // the web, 34 mm up the line: round the back of the grip there, its top clear
+            if (M.at(at.x, at.y) < 0) return false;
+            double lx = at.x - g.x * 34, ly = at.y - g.y * 34, k = 0;
+            for (; k < 60 && M.at(lx + n.x * k, ly + n.y * k) >= 0; k += 1) {}
+            for (double e : {3.0, 8.0}) if (Mall.at(lx + n.x * (k + e) - g.x * 3, ly + n.y * (k + e) - g.y * 3) >= 0) return false;
+            return true;
+        };
+        auto knuckleOk = [&](V2 at) {   // with a trigger: the index knuckle no higher than a little over it, still in reach
+            if (!trig) return true;
+            V2 K{at.x + n.x * 12 - n.x * 40 - toPinky.x * 27, at.y + n.y * 12 - n.y * 40 - toPinky.y * 27};
+            return K.y >= ty - 18 && std::hypot(tx - K.x, ty - K.y) <= 66;
+        };
+        for (double u = 0; u < 60 && webClear({F.at.x - g.x, F.at.y - g.y}) && knuckleOk({F.at.x - g.x, F.at.y - g.y}); u += 1) { F.at.x -= g.x; F.at.y -= g.y; }
+    }
+    int fp = M.at(F.at.x, F.at.y);
+    if (fp < 0) return false;
+    F.part = d.bodies[fp].id;
+    P.firing = F;
+    // a stock: the gun goes on well behind the hand and is tall enough there to bed in the shoulder
+    double back = F.at.x - gx0;
+    HandHold B;
+    if (back > 150) {
+        double y0 = 1e9, y1 = -1e9, xt = 0, xb = 0;
+        for (auto& b : d.bodies) if (!b.magazine) for (auto& p : b.pts) if (p.x < gx0 + 12) {
+            if (p.y < y0) { y0 = p.y; xt = p.x; }
+            if (p.y > y1) { y1 = p.y; xb = p.x; }
+        }
+        if (y1 - y0 > 45) {
+            B.on = true;
+            B.at = {gx0 + 6, (y0 + y1) / 2};
+            B.angle = std::atan2(y1 - y0, xb - xt) * 180 / PI_;
+            int bp = M.at(B.at.x, B.at.y);
+            if (bp < 0) bp = M.at(gx0 + 12, (y0 + y1) / 2);
+            if (bp >= 0) B.part = d.bodies[bp].id; else B.on = false;
+        }
+    }
+    P.butt = B;
+    // the support hand: under the fore-end of a shouldered or long gun; a handgun's on the grip, thumbs forward
+    HandHold S;
+    if (!usualSupport(d, S)) S.on = false;
+    P.support = S;
+    return true;
+}
+
+bool supportOnGrip(const Design& d, HandHold& s) {   // below the firing hand on its grip, thumbs forward along the frame
+    const HandHold& F = d.pose.firing;
+    if (!F.on || d.bodyIndex(F.part) < 0) return false;
+    double a = F.angle * PI_ / 180;
+    V2 g{std::cos(a), std::sin(a)}, n = wristOff(F.angle), toPinky{n.y, -n.x};
+    if (toPinky.x * g.x + toPinky.y * g.y < 0) g = {-g.x, -g.y};
+    HandHold S;
+    S.on = true; S.part = F.part; S.angle = F.angle - 8; S.cradle = false; S.under = false;
+    S.at = {F.at.x + g.x * 17 + 4, F.at.y + g.y * 17};   // (its index finger under the trigger guard, a finger below the firing one)
+    S.dz = 13;      // (its palm over the firing hand's fingertips)
+    S.twist = -50;  // (rolled forward so its thumb lies ahead along the frame, under the firing thumb)
+    s = S;
+    return true;
+}
+
+bool supportUnderForeEnd(const Design& d, HandHold& s) {   // resting in the palm under the gun well ahead of the firing hand
+    double gx0 = 1e9, gx1 = -1e9, gy0 = 1e9, gy1 = -1e9;
+    for (auto& b : d.bodies) if (!b.magazine) for (auto& p : b.pts) { gx0 = std::min(gx0, p.x); gx1 = std::max(gx1, p.x); gy0 = std::min(gy0, p.y); gy1 = std::max(gy1, p.y); }
+    if (gx0 > gx1) return false;
+    const auto& br = d.breech;
+    V2 face = br.on && br.hasFace ? br.face : V2{(gx0 + gx1) / 2, gy0 + 20};
+    double fx = d.pose.firing.on ? d.pose.firing.at.x : face.x - 60;
+    double muzzle = br.on && br.hasMuzzle ? br.muzzle.x : gx1;
+    SolidMap M(d, gx0, gy0, gx1, gy1);
+    double x = fx + std::clamp(0.45 * (muzzle - fx), 170.0, 330.0);
+    x = std::min(x, muzzle - 40);
+    // the lowest solid below the bore at that x (not a magazine), the hand's point just inside it
+    double yb = -1e9;
+    for (double y = face.y; y <= gy1 + 1; y += 1) if (M.at(x, y) >= 0) yb = y;
+    if (yb < -1e8) return false;
+    HandHold S;
+    S.on = true; S.cradle = true; S.under = false; S.angle = defaultHandAngle("support");
+    S.at = {x, yb - 6};
+    int sp = M.at(S.at.x, S.at.y);
+    if (sp < 0) { S.at.y = yb; sp = M.at(x, yb); }
+    if (sp < 0) return false;
+    S.part = d.bodies[sp].id;
+    s = S;
+    return true;
+}
+
+bool usualSupport(const Design& d, HandHold& s) {
+    double gx0 = 1e9, gx1 = -1e9;
+    for (auto& b : d.bodies) if (!b.magazine) for (auto& p : b.pts) { gx0 = std::min(gx0, p.x); gx1 = std::max(gx1, p.x); }
+    if (gx0 > gx1) return false;
+    if (d.pose.butt.on || gx1 - gx0 > 500 || !d.pose.firing.on) return supportUnderForeEnd(d, s) || supportOnGrip(d, s);
+    return supportOnGrip(d, s) || supportUnderForeEnd(d, s);
 }
 
 // ---------------------------------------------------------------- the skin

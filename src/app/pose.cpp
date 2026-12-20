@@ -99,6 +99,7 @@ void stancePocketNow(double out[3]);   // (below) the shoulder pocket as the bod
 
 // ---------------------------------------------------------------- the body
 // Body frame, millimetres: forward, up, right, from the aiming (right) eye. A grown man, roughly.
+bool gTriggerOn = true;   // (the range: the trigger finger goes on the trigger while aiming or firing, else along the frame)
 namespace {
 constexpr double UPPER_ARM = 320, FOREARM = 290;
 struct Frame { Vector3 o, f, u, r; };
@@ -180,9 +181,10 @@ bool fingerId(int id, int& digit, int& seg) {
 }
 bool isFinger(int id) { int d, s; return fingerId(id, d, s); }
 struct HandGeo { bool on = false; Vector3 c, wrist; WF f; std::vector<HandBone> bones; DigitPose dg[DIGIT_COUNT]; };
+static bool triggerFingerOn() { return gFP ? gTriggerOn : A.poseHold == HOLD_AIM; }
 void finishGeo(HandGeo& g, const HandHold& h, int side) {
     DigitPose* dg = g.dg;
-    digitsOf(h, side > 0 ? "firing" : "support", dg, &A.design);
+    digitsOf(h, side > 0 ? "firing" : "support", dg, &A.design, triggerFingerOn());
     g.bones = handBones(dg);
     g.c = handPt(g.f, {0, 0, 0});
     g.wrist = handPt(g.f, handWrist());
@@ -317,6 +319,7 @@ Matrix poseGunMatrix() {  // the muzzle drops about the butt (in the shoulder), 
 void poseDefaultHands() {
     auto& P = A.design.pose;
     if (P.firing.on) return;
+    if (autoHolds(A.design)) return;   // (0.10.29: held the usual way for its shape)
     const auto& br = A.design.breech;
     V2 c{0, 0};
     if (br.on && br.hasFace) c = {br.face.x - 40, br.face.y + 45};
@@ -532,7 +535,7 @@ static Matrix boneM(Vector3 o, Vector3 X, Vector3 Y, Vector3 Z) {   // (X, Y, Z 
 static Vector3 shoulderPt(const Frame& F, bool right) { const double* s = gShoulder[right ? 0 : 1]; return bp(F, s[0], s[1], s[2]); }
 static Vector3 elbowPole(const Frame& F, bool right, const HandHold& h) {
     double p[3];
-    ::elbowPole(h, right ? 1 : -1, p);
+    ::elbowPole(h, right ? 1 : -1, p, A.design.pose.butt.on);
     return Vector3Add(Vector3Scale(F.f, (float)p[0]), Vector3Add(Vector3Scale(F.u, (float)p[1]), Vector3Scale(F.r, (float)p[2])));
 }
 // where a hand off the gun goes: placed, or hanging at the side

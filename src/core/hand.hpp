@@ -20,12 +20,37 @@ const char* digitName(int d);   // "Thumb", "Index", ...
 const char* handPresets();      // "\0"-separated: the preset names, in preset-id order
 const char* handPresetId(int i);
 // The pose of the digits as posed, or a preset that suits the hand ("firing" holds the trigger, "support" wraps). With
-// the gun given, a hand cradling a part that hasn't been posed gets its fingers curled round that part (cradleDigits).
-void digitsOf(const HandHold& h, const std::string& which, DigitPose out[DIGIT_COUNT], const Design* d = nullptr);
+// the gun given, a hand that hasn't been posed gets its fingers closed round what it holds: cradling a part
+// (cradleDigits) or round a grip (gripDigits; triggerOn: the firing hand's index finger on the trigger, else along the
+// frame; other: the other hand, when both are on one grip; a support hand takes the gun's firing hand by default).
+void digitsOf(const HandHold& h, const std::string& which, DigitPose out[DIGIT_COUNT], const Design* d = nullptr, bool triggerOn = true,
+              const HandHold* other = nullptr);
 // A cradling hand's digits: each finger curled from straight until it meets the part, or its tip reaches the part's top
 // edge (it doesn't hook over the top); the thumb likewise up the near side. Cached by the hold and the part's shape.
 void cradleDigits(const Design& d, const HandHold& h, int side, DigitPose out[DIGIT_COUNT]);
+// A hand round a grip (not cradling): each finger closes until it meets the grip or the other hand's fingers; the
+// firing hand's index finger on the trigger (or straight along the frame above it, triggerOn false); the firing thumb
+// round the back onto the far side, high; a support hand's thumb forward along its own side, under it. Cached.
+void gripDigits(const Design& d, const HandHold& h, int side, DigitPose out[DIGIT_COUNT], bool triggerOn = true, const HandHold* other = nullptr);
+// The part a trigger finger goes on: a control worked as the trigger (the fire key, or a trigger control), else the
+// fire control group's part; -1 with none. triggerSpot: where the finger's pad goes on it (the front of its blade,
+// two thirds of the way down; design mm), and its top.
+int triggerPart(const Design& d);
+bool triggerSpot(const Design& d, double& x, double& y, double& z, double* top = nullptr);
 void applyHandPreset(HandHold& h, const std::string& which, const std::string& preset);
+// (0.10.29) Holds worked out from the gun's shape (not its type): the firing hand round whatever grip or stock wrist
+// sits a trigger's reach behind the trigger (or behind the breech, with none drawn), at the angle that wraps the hand
+// round it; a stock's butt where the gun runs on well behind the hand and stands tall enough; the support hand under
+// the fore-end of a shouldered or long gun, else on the grip with the firing hand, thumbs forward. False if no grip.
+bool autoHolds(Design& d);
+// The grip line's angle that wraps a firing hand best round the gun at this spot, within `spread` degrees of `near`.
+double fitGripAngle(const Design& d, V2 at, double near = 110, double spread = 60);
+// The support hand on the grip below the firing hand, thumbs forward (a handgun's two-handed hold); resting in the
+// palm under the gun well ahead of the firing hand (a fore-end); or whichever suits the gun (a stock or a long gun:
+// the fore-end). False (s untouched) if there's nowhere for it.
+bool supportOnGrip(const Design& d, HandHold& s);
+bool supportUnderForeEnd(const Design& d, HandHold& s);
+bool usualSupport(const Design& d, HandHold& s);
 std::vector<HandBone> handBones(const DigitPose digits[DIGIT_COUNT]);
 HV handWrist();                 // where the wrist joint is, in hand space
 // How far each joint of a digit goes, like a real hand (degrees): [0] spread, [1..3] the bends from the base, [4] the
@@ -57,8 +82,9 @@ V2 wristOff(double angleDeg);   // where the wrist is for a hand round this grip
 void gunSpan(const Design& d, V2 at, const std::string& part, double& zc, double& half);   // the gun's width where a hand holds it
 HandFrame handFrame(const Design& d, const HandHold& h, int side);   // side: +1 the firing hand (the gun's right), -1 support
 // Which way the elbow points for this hold, in the body's frame (forward, up, right): down and out to the side, back a
-// little; a hand cradling a fore-end keeps its elbow down under the gun (not winged out).
-void elbowPole(const HandHold& h, int side, double out[3]);
+// little; a hand cradling a fore-end keeps its elbow down under the gun (not winged out); the firing hand of a gun in the
+// shoulder raises its elbow out to the side, about level with the shoulder.
+void elbowPole(const HandHold& h, int side, double out[3], bool shouldered = false);
 inline HV handToGun(const HandFrame& f, HV p) {
     return {f.o.x + f.X.x * p.x + f.Y.x * p.y + f.Z.x * p.z, f.o.y + f.X.y * p.x + f.Y.y * p.y + f.Z.y * p.z, f.o.z + f.X.z * p.x + f.Y.z * p.y + f.Z.z * p.z};
 }

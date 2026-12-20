@@ -153,7 +153,7 @@ BodyFr bodyFr(const Design& d) {
 // a limb or part of the body as a capsule (in the gun's design mm), and what it is
 struct Cap { HV a, b; double r; int what; };   // what: 0/1 firing/support upper arm, 2/3 forearms, 4 head, 5 chest
 // the arm from the shoulder to the wrist: two bones, the elbow out and down (Pose's reach)
-void armOf(const BodyFr& F, int k, HV wrist, const HandHold& h, HV& S, HV& E) {
+void armOf(const BodyFr& F, int k, HV wrist, const HandHold& h, HV& S, HV& E, bool shouldered = false) {
     double elbowDeg = h.elbow;
     const AnimBody& B = animBody();
     const double* s = B.shoulder[k];
@@ -167,7 +167,7 @@ void armOf(const BodyFr& F, int k, HV wrist, const HandHold& h, HV& S, HV& E) {
     dist = std::min(dist, L1 + L2 - 1e-3);
     double a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist), hh = std::sqrt(std::max(0.0, L1 * L1 - a * a));
     double pw[3];
-    elbowPole(h, k == 0 ? 1 : -1, pw);   // (core hand.cpp: as Pose has it)
+    elbowPole(h, k == 0 ? 1 : -1, pw, shouldered);   // (core hand.cpp: as Pose has it)
     HV pole = vadd(vmul(F.f, pw[0]), vadd(vmul(F.u, pw[1]), vmul(F.r, pw[2])));
     HV p = vsub(pole, vmul(dir, vdot(pole, dir)));
     if (vlen(p) < 1e-6) p = {0, -1, 0};
@@ -192,7 +192,7 @@ std::vector<Cap> bodyCaps(const Design& d, const AnimHands& H) {
     for (int k = 0; k < 2; k++) {
         const HandHold& h = k == 0 ? H.firing : H.support;
         HV w = wristOf(d, F, m, h, k), S, E;
-        armOf(F, k, w, h, S, E);
+        armOf(F, k, w, h, S, E, d.pose.butt.on);
         out.push_back({toGun(m, S), toGun(m, E), 44, k});
         out.push_back({toGun(m, E), toGun(m, w), 36, 2 + k});
     }
@@ -408,9 +408,11 @@ void clearBody(const Design& d, Animation& a, const std::string& slot, bool empt
                 double dx = C.at.x - C.from.x, dy = C.at.y - C.from.y, l = std::hypot(dx, dy);
                 if (l < 1e-6) { dx = 0; dy = 1; l = 1; }
                 bool moved = false;
+                std::string restPart = (k == 0 ? H.firing : H.support).part;
                 for (auto& key : a.keys) {
                     HandHold& h = handOf(key, k);
                     if (!h.on || h.free) continue;
+                    if ((k == 0 ? key.gripF : key.gripS) || h.part != restPart) continue;   // (only where it rests there, not its hold on the action)
                     h.at.x += dx / l * 4; h.at.y += dy / l * 4; moved = true;
                 }
                 if (!moved) break;
@@ -533,6 +535,15 @@ Animation dressed(const Shape& S, const Design& d, const Animation& plain, doubl
             HandHold& h = handOf(*k, hand);
             h = hold; h.dz += 22;
             if (!h.digitsSet) { digitsOf(hold, whichOf(side), h.digits, &d); h.digitsSet = true; }
+            // (0.10.29) fingers wrapped round to the far side of a grip are pulled into it when the hand lifts off:
+            // opened just enough that the lifted hand is no deeper in the gun than the hold itself
+            int own = clipsOf(S, d, hold, side);
+            DigitPose wrapped[DIGIT_COUNT];
+            for (int q = 0; q < DIGIT_COUNT; q++) wrapped[q] = h.digits[q];
+            for (double open = 0.9; open > 0.25 && clipsOf(S, d, h, side) > own; open -= 0.1) {
+                for (int q = 0; q < DIGIT_COUNT; q++) h.digits[q] = wrapped[q];
+                openFingers(d, h, side, open);
+            }
             gripOf(*k, hand) = false; k->turn = -1;
         }
         a.keys.insert(a.keys.begin(), up);

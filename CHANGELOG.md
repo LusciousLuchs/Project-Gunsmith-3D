@@ -8,6 +8,17 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.29-alpha
+
+### Hands that hold guns properly
+
+- A new gun's hands are worked out from its shape. The firing hand goes high on the grip with the web of the hand up under the back of the frame, lined up with the back of the grip, and the fingers wrap round whatever is there.
+- The trigger finger rests on the trigger while you aim, and lies straight along the frame at the ready. On the range it moves onto the trigger when you aim, point or shoot.
+- A handgun's support hand wraps over the firing hand's fingers with both thumbs forward along the frame, under the slide. A long gun's support hand goes under the fore-end.
+- New buttons in Pose: **Hold it the usual way** (both hands and the butt, worked out again), **Fit it to the grip** (turns the hand to match the grip's angle), **Wrap the fingers** (closes them round the part again), and a support style **With the firing hand**.
+- Characters' arms are longer, closer to a real person's, so they reach a rifle's fore-end without straining.
+- Made-for-you animations no longer nudge your grip on a bolt handle when they move the other hand out of the bolt's way (a stripper-clip reload sometimes left the bolt open).
+
 ## 0.10.28-alpha
 
 ### Shouldering the gun
