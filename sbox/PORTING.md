@@ -82,3 +82,14 @@ checked against the C++ (the same blueprints, the same shots).
 
 `sbox/Tests` builds `Code/Core` with the .NET 8 SDK. Every translated file must build with no errors. Tests compare against
 the C++: the same blueprints load to the same values, the example guns fire and cycle with the same results.
+
+## Checking against s&box's code rules
+
+s&box refuses game code that uses parts of .NET outside its allow list. `tools/sboxcheck` reads that list from the
+engine's own rule files and checks every framework type, method and field the compiled core uses:
+
+    cd tools/sboxcheck/core && dotnet build -c Release && cd ..
+    dotnet run -c Release -- <sbox engine>/Sandbox.Compiling/Compiler/Access/Rules core/bin/Release/net8.0/PolyGunCore.dll
+
+It should print "Nothing s&box would refuse." (Array.Clone and MemberwiseClone are the usual offenders: copy with
+`ToArray()` or a constructor.)

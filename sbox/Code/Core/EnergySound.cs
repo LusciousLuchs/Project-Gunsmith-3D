@@ -143,7 +143,7 @@ file static class L {
 	public static void finish(float[] v, double drive, double peak, double echo = 0.25, double fadeMs = 15) {
 		for (int i = 0; i < v.Length; i++) v[i] = (float)(Math.Tanh(drive * v[i]) / Math.Tanh(drive));
 		if (echo > 0) {
-			float[] d = (float[])v.Clone();
+			float[] d = v.ToArray();
 			var l1 = new LP(); var l2 = new LP();
 			int d1 = RATE * 72 / 1000, d2 = RATE * 151 / 1000;
 			for (int i = 0; i < v.Length; i++) {

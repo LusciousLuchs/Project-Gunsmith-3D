@@ -4,3 +4,7 @@ Tests/obj/
 .sbox/
 *.csproj.user
 code/obj/
+tools/sboxcheck/bin/
+tools/sboxcheck/obj/
+tools/sboxcheck/core/bin/
+tools/sboxcheck/core/obj/
