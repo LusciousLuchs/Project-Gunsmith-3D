@@ -1,0 +1,83 @@
+# PolyGun on s&box: porting rules
+
+The C++ game (`src/`) is translated to C# here. **`Code/Core`** is the game itself in plain C#: designs, cartridges,
+part geometry, the physics, animations. It never uses `Sandbox` types, so it also builds outside s&box: `Tests/` compiles
+it with the .NET SDK and runs the checks (`cd sbox/Tests && dotnet run -c Release`). **`Code/Game`** is the s&box side:
+components, input, UI and meshes, with `using Sandbox;` at the top of each file. s&box draws, lights and networks; maps
+come from Hammer and people from s&box's own player models.
+
+The translation is close to line for line, so a change in one game can be carried to the other, and the C# can be
+checked against the C++ (the same blueprints, the same shots).
+
+## Names and layout
+
+- One C# file per C++ file (or a few for a big one), under `Code/Core`, named after it in PascalCase:
+  `design.cpp` becomes `Design.cs`, plus `Design.Json.cs` and so on.
+- Everything is in `namespace PolyGun;` (file-scoped).
+- **Names stay exactly as in C++**: fields, functions, parameters, enum values (`b.thick`, `syncBarrels(d)`,
+  `sim::run` becomes `sim.run`). Don't rename to C# style. C# keywords get an `@` (`@fixed`, `@base`, `@params`, `@object`,
+  `@ref`, `@out`, `@in`, `@lock`, `@checked`, `@event`, `@operator`, `@string`, `@default`, `@const`).
+- **Free functions** go in `public static partial class G` (global, imported everywhere by `global using static PolyGun.G;`).
+- A **C++ namespace** becomes `public static partial class <namespace>` with the same lowercase name (`sim`, `carve`,
+  `ammo`, `muzzle`, `heat`, `csg`, `fit`, `mounts`, `actlessons`, `esound`). Its types are nested inside it (`sim.Sim`,
+  `sim.Malf`, `carve.Slice`). Files inside it start with `using static PolyGun.sim;` (or whichever it is) so its members are
+  in scope unqualified, as they are inside the C++ namespace. Callers outside write `sim.run(S, dt)`.
+- **File-local C++** (`static` functions and variables, anonymous namespaces, function-level `static` locals) goes in a
+  `file static class L { ... }` at the bottom of the same C# file and is called as `L.name(...)`. `file` types can share the
+  name `L` across files. Function-level static locals (caches) become static fields of `L`.
+- Keep the C++ comments (they are the documentation). Short ones can stay as they are; long ones may be trimmed, but
+  keep the "(0.x.y, the owner's...)" history and any measured numbers.
+
+## Types
+
+- **`V2`** is in `G.cs`. Build one with `new V2(x, y)`. `{a, b}` in C++ means `new V2(a, b)`.
+- A C++ struct with **no containers** (no `std::vector`, `std::map`, `std::set`, arrays, or members that have them)
+  becomes a **C# `struct`**. Give it `public X() { }` when it has field initializers, so `new X()` sets the defaults.
+  `default(X)`, `new X[n]` and `resize(list, n)` do **not** run initializers: use `new X()`, `arrayOf(n, () => new X())`
+  or `resize(list, n, () => new X())`. Elements of a `List<struct>` can't be changed in place (`list[i].w = 1` won't
+  compile): copy, change and put it back (`var c = list[i]; c.w = 1; list[i] = c;`), or keep it in an array.
+- A C++ struct **with containers or fixed arrays** becomes a **`public record class X : ICloneable<X>`** with
+  `public X Clone()`: `var c = this with { };` (copies every field, shallowly) then deep-copies each container and each
+  record-class member (`c.pts = copyList(pts); c.carves = copyList(carves); c.barrel = barrel.Clone();` and so on). Every new
+  field holding a container must be added to `Clone()`. (s&box forbids `MemberwiseClone`; records copy themselves without it.)
+- **Copies.** C++ copies these by value; C# shares them. Whenever the C++ makes a copy of a record class (a local
+  declared without `&` from an existing value, a by-value parameter that is changed, a member assigned from another
+  object, a vector of them copied), call `.Clone()` (or `cloneList(list)` for `std::vector<Record>`, `copyList(list)` for
+  `std::vector<struct or primitive>`). `const X&` and `X&` are plain references: no clone. A function returning a new value
+  needs no clone. When unsure, clone: it is only slower.
+- Records compare by value with `==`. To ask "the same object", as C++ does with pointers, use `ReferenceEquals(a, b)`.
+- `std::vector<T>` -> `List<T>`. `std::map<std::string, T>` -> `SortedDictionary<string, T>` made with `newMap<T>()`
+  (ordinal order, as C++). `std::map<int, T>` -> `SortedDictionary<int, T>`. `std::set<std::string>` -> `newSet()`.
+  `std::unordered_map` -> `Dictionary`. `std::pair` -> a value tuple `(A a, B b)`. Fixed arrays `double g[6]` ->
+  `double[] g = new double[6]`. `std::array<T, N>` likewise.
+- Enums: `enum class X` -> `public enum X`. Arithmetic on them needs casts as in C++.
+- Pointers: a `T*` that may be null -> a reference that may be null (record classes), or an index (into a vector), or
+  `ref`. `T&` out-parameters -> `ref` (or `out` when only written). `std::function` -> `Func<>`/`Action<>`.
+- `unsigned` -> `uint`, `unsigned long long` -> `ulong`; integer overflow wraps as in C++ (C# is unchecked by default).
+  `size_t` loops -> `int`.
+- `std::string` -> `string` (immutable: `s += x` is fine). `s.empty()` -> `empty(s)`, `s.size()` -> `s.Length`,
+  `std::string::npos` -> `-1` with `find(s, x)`, `substr(s, pos, len)`.
+
+## Behaviour that has to match
+
+- Use the helpers in `G.cs`, never `Math.Clamp/Math.Max/Math.Min/Math.Round` directly: `clamp`, `max`, `min`, `round`,
+  `lround`, `hypot`, `fmod` behave as C++'s (`std::max` picks by `<`, `std::round` rounds halves away from zero,
+  `std::clamp` doesn't throw).
+- `printf`/`snprintf`/`TextFormat` -> `sprintf("%.1f mm", v)`: keep the C format strings as they are. It always writes a
+  dot for decimals. Don't use `$"..."` or `ToString()` for numbers the player reads or files store.
+- `std::mt19937` + `std::uniform_real_distribution` -> `Mt19937` (`uniform(a, b)`, `uniformInt(a, b)`): the same numbers
+  as C++. Hand-written xorshift generators stay as written with `uint` maths.
+- JSON (nlohmann) -> `Json` (`Json.cs`): `j["k"] = v`, `j.contains("k")`, `j["k"].getDouble()`, `j.value("k", def)`,
+  `opt<double>(j, "k", def)`, `Json.array()`, `Json.@object()`, `j.push_back(x)`, `foreach (var x in j)`, `j.items()`,
+  `j.dump()` / `j.dump(2)`, `Json.parse(text)` (throws `JsonError`) or `Json.parse(text, false)` (`is_discarded()`).
+  Objects keep sorted keys, as nlohmann's do.
+- Files: never `System.IO.File` (s&box forbids it). Use `G.files` (`read`, `write`, `exists`, `list`...), which the host
+  sets. `std::filesystem` path work -> string work with '/'.
+- No threads, `unsafe`, pointers, reflection or `MemberwiseClone` in `Code/Core` (s&box's rules). Work the C++ did on a
+  thread runs in line here; the s&box side may move it off the main thread.
+- Exceptions: `try { } catch (...) { }` -> `catch (Exception)`.
+
+## Checking
+
+`sbox/Tests` builds `Code/Core` with the .NET 8 SDK. Every translated file must build with no errors. Tests compare against
+the C++: the same blueprints load to the same values, the example guns fire and cycle with the same results.

@@ -1,0 +1,6 @@
+Tests/bin/
+Tests/obj/
+.vs/
+.sbox/
+*.csproj.user
+code/obj/
