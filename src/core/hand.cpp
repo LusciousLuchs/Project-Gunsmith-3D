@@ -219,12 +219,17 @@ void gunSpan(const Design& d, V2 at, const std::string& part, double& zc, double
     }
     zc = (z0 + z1) / 2; half = (z1 - z0) / 2;
 }
-void elbowPole(const HandHold& h, int side, double out[3], bool shouldered) {
+void elbowPole(const HandHold& h, int side, double out[3], bool shouldered, int stance) {
     bool cradled = h.on && h.cradle;
     out[0] = cradled ? -0.25 : -0.3;
     out[1] = -1;
     out[2] = side * (cradled ? 0.25 : 0.7);
     if (shouldered && side > 0 && h.on && !cradled) { out[0] = -0.25; out[1] = -0.4; out[2] = 1; }   // (the firing elbow out, about level with the shoulder)
+    // (0.10.30) down low the elbows come down onto something: kneeling, the support elbow onto its knee ahead; sitting,
+    // both inside the knees; prone, both on the ground under the shoulders
+    if (stance == 1 && side < 0) { out[0] = 0.25; out[1] = -1; out[2] = side * 0.1; }
+    else if (stance == 2) { out[0] = 0.15; out[1] = -1; out[2] = side * (side > 0 ? 0.35 : 0.15); }
+    else if (stance == 3) { out[0] = 0.1; out[1] = -1; out[2] = side * (side > 0 ? 0.5 : 0.2); }
 }
 HandFrame handFrame(const Design& d, const HandHold& h, int side) {
     HandFrame f;
@@ -841,6 +846,34 @@ bool supportUnderForeEnd(const Design& d, HandHold& s) {   // resting in the pal
     S.part = d.bodies[sp].id;
     s = S;
     return true;
+}
+
+bool supportUnderButt(const Design& d, HandHold& s) {   // prone, the gun rested: under the stock just ahead of the butt
+    const HandHold& B = d.pose.butt;
+    if (!B.on || d.bodyIndex(B.part) < 0) return false;
+    double gx0 = 1e9, gx1 = -1e9, gy0 = 1e9, gy1 = -1e9;
+    for (auto& b : d.bodies) if (!b.magazine) for (auto& p : b.pts) { gx0 = std::min(gx0, p.x); gx1 = std::max(gx1, p.x); gy0 = std::min(gy0, p.y); gy1 = std::max(gy1, p.y); }
+    if (gx0 > gx1) return false;
+    SolidMap M(d, gx0, gy0, gx1, gy1);
+    // the butt plate's middle and the toe below it; the hand a palm's width ahead of the plate, under the stock
+    const double fx = d.pose.firing.on ? d.pose.firing.at.x : gx1;
+    for (double ahead : {75.0, 60.0, 95.0, 45.0, 120.0}) {
+        double x = B.at.x + ahead;
+        if (x > fx - 50) continue;   // (well behind the firing hand on the wrist)
+        double yb = -1e9;
+        for (double y = gy0; y <= gy1 + 1; y += 1) if (M.at(x, y) >= 0) yb = y;
+        if (yb < -1e8) continue;
+        HandHold S;
+        S.on = true; S.cradle = true; S.under = false; S.angle = defaultHandAngle("support");
+        S.at = {x, yb - 6};
+        int sp = M.at(S.at.x, S.at.y);
+        if (sp < 0) { S.at.y = yb; sp = M.at(x, yb); }
+        if (sp < 0) continue;
+        S.part = d.bodies[sp].id;
+        s = S;
+        return true;
+    }
+    return false;
 }
 
 bool usualSupport(const Design& d, HandHold& s) {

@@ -23,6 +23,9 @@
 
 Ray mouseRay();  // (view.cpp)
 
+int poseStanceKind();   // (below) standing, kneeling, sitting or prone: Pose's choice, or the range's in first person
+bool poseRestedProne(); // ...lying prone with the gun rested on something
+
 // the hands as shown, and (an animation taking one onto or off the gun) the two places it's moving between
 struct ViewHands { Pose P; HandHold from[2], to[2]; double u[2] = {-1, -1}; };
 
@@ -42,6 +45,9 @@ ViewHands viewHands() {
         V.P.firing = h.firing; V.P.support = h.support;
         V.from[0] = h.fromF; V.to[0] = h.toF; V.u[0] = h.uF;
         V.from[1] = h.fromS; V.to[1] = h.toS; V.u[1] = h.uS;
+    } else if (poseRestedProne()) {   // (0.10.30) the gun rested: the support hand back under the stock by the butt
+        HandHold S;
+        if (supportUnderButt(A.design, S)) { S.elbow = V.P.support.elbow; V.P.support = S; }
     }
     return V;
 }
@@ -100,6 +106,8 @@ void stancePocketNow(double out[3]);   // (below) the shoulder pocket as the bod
 // ---------------------------------------------------------------- the body
 // Body frame, millimetres: forward, up, right, from the aiming (right) eye. A grown man, roughly.
 bool gTriggerOn = true;   // (the range: the trigger finger goes on the trigger while aiming or firing, else along the frame)
+int gFPStance = STANCE_STAND;   // (the range: how you're down: standing, crouched (kneeling) or prone)
+bool gFPRested = false;
 namespace {
 constexpr double UPPER_ARM = 320, FOREARM = 290;
 struct Frame { Vector3 o, f, u, r; };
@@ -114,6 +122,10 @@ BodyHold& editable() {
 Vector3 eyeWorld(const BodyHold& h) { return W3(h.eye, (float)h.eyeZ * U); }
 bool gFP = false;     // drawing the arms in first person (the range): the body frame is the player's own, the gun unmoved
 Frame gFPFrame;
+}
+int poseStanceKind() { return gFP ? gFPStance : A.poseStance; }
+bool poseRestedProne() { return poseStanceKind() == STANCE_PRONE && (gFP ? gFPRested : A.poseRested) && A.design.pose.butt.on; }
+namespace {
 Frame bodyFrame() {
     poseApplyRig();
     if (gFP) return gFPFrame;
@@ -372,6 +384,7 @@ StanceAim stanceAimNow() {
     BodyHold h = cur();
     a.yaw = h.yaw;
     a.cheek = A.poseHold != HOLD_HIGH;   // (at high ready the head is up, the gun off the face)
+    a.kind = A.poseHold == HOLD_AIM ? poseStanceKind() : STANCE_STAND;   // (down low only while aiming: the readies stand)
     const Pose& P = A.design.pose;
     a.butt = P.butt.on;
     for (int k = 0; k < 2; k++) {   // each hand on the gun: its wrist (an arm too short for it brings the shoulder forward)
@@ -424,7 +437,7 @@ const StanceNow& stanceNow(const NpcDef& n) {
     StanceAim a = stanceAimNow();
     if (&n == &standIn()) a.arm[0] = a.arm[1] = UPPER_ARM + FOREARM;   // (the mannequin's own arms)
     char k[600];
-    std::snprintf(k, sizeof k, "%.6f|%d|%d|%d|%.2f|%.2f %.2f %.2f|%.2f %.2f %.2f|%d %.1f %.1f %.1f|%d %.1f %.1f %.1f", fingerprint(n), A.poseHold,
+    std::snprintf(k, sizeof k, "%.6f|%d|%d|%d|%d|%.2f|%.2f %.2f %.2f|%.2f %.2f %.2f|%d %.1f %.1f %.1f|%d %.1f %.1f %.1f", fingerprint(n), A.poseHold, a.kind,
                   (int)a.butt, (int)a.cheek, a.yaw, a.buttA[0], a.buttA[1], a.buttA[2], a.buttB[0], a.buttB[1], a.buttB[2],
                   (int)a.hand[0], a.wrist[0][0], a.wrist[0][1], a.wrist[0][2], (int)a.hand[1], a.wrist[1][0], a.wrist[1][1], a.wrist[1][2]);
     if (c.key == k) return c;
@@ -535,7 +548,7 @@ static Matrix boneM(Vector3 o, Vector3 X, Vector3 Y, Vector3 Z) {   // (X, Y, Z 
 static Vector3 shoulderPt(const Frame& F, bool right) { const double* s = gShoulder[right ? 0 : 1]; return bp(F, s[0], s[1], s[2]); }
 static Vector3 elbowPole(const Frame& F, bool right, const HandHold& h) {
     double p[3];
-    ::elbowPole(h, right ? 1 : -1, p, A.design.pose.butt.on);
+    ::elbowPole(h, right ? 1 : -1, p, A.design.pose.butt.on, A.poseHold == HOLD_AIM ? poseStanceKind() : STANCE_STAND);
     return Vector3Add(Vector3Scale(F.f, (float)p[0]), Vector3Add(Vector3Scale(F.u, (float)p[1]), Vector3Scale(F.r, (float)p[2])));
 }
 // where a hand off the gun goes: placed, or hanging at the side
@@ -675,6 +688,11 @@ static void drawHeldClip(const HandGeo& g, int left, double slide = -1) {
     if (under > 0) top = Vector3Add(top, Vector3Scale(down, under + 1 * U));
     drawStripperClip(top, fwd, down, n, left, c, slide, 18);
 }
+// (0.10.30) the ground under your character as posed (world y), for the floor: under its feet standing, its knee and
+// foot kneeling, its seat sitting, its hips and chest lying prone; false with the mannequin (it has no legs)
+static bool gPoseFloorOn = false;
+static float gPoseFloorAt = 0;
+bool poseFloorY(float& y) { if (!gPoseFloorOn || !A.posing) return false; y = gPoseFloorAt; return true; }
 void drawPoseBody() {
     Frame F = bodyFrame();
     const Pose P = viewPose();
@@ -683,6 +701,12 @@ void drawPoseBody() {
     Matrix BM{F.f.x * U, F.u.x * U, F.r.x * U, F.o.x, F.f.y * U, F.u.y * U, F.r.y * U, F.o.y, F.f.z * U, F.u.z * U, F.r.z * U, F.o.z, 0, 0, 0, 1};
     auto at = [&](float f, float u, float r) { return MatrixMultiply(MatrixTranslate(f, u, r), BM); };
     CharFit CF = charFit();
+    gPoseFloorOn = CF.ok;
+    if (CF.ok) {
+        double q[3] = {0, stanceGround(*CF.n, CF.P), 0}, b[3];
+        toBody(CF, q, b);
+        gPoseFloorAt = bp(F, 0, b[1], 0).y;
+    }
     // your character: its body as it stands (everything but its arms, which reach for the hands below)
     std::vector<int> armOf, anchor;      // which arm a bone belongs to (-1: none); the arm bone it rides with
     std::vector<Matrix> stand;           // each bone's standing frame, in the world

@@ -78,6 +78,8 @@ struct App {
     int fitSel = -1;                     // a fitted one, picked
     struct { int site = -1; double along = 0; std::string why; bool on = false; } fitHover;   // where the picked one would go
     int poseHold = 0;                    // which hold is being posed (HOLD_AIM ...)
+    int poseStance = 0;                  // (0.10.30) standing, kneeling, sitting or prone in Pose (core stance.hpp STANCE_*; not saved)
+    bool poseRested = false;             // ...prone with the gun rested on something: the support hand back under the butt
     // recorded animations (Pose > Animations): editing one, which slot, the moment on its timeline shown, and a
     // preview running (hands only, no physics)
     bool animEdit = false, animPreview = false;

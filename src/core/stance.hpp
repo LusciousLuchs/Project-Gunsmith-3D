@@ -8,7 +8,13 @@
 #include "npc.hpp"
 #include <vector>
 
+// (0.10.30, the owner's references: standing, kneeling on one knee, sitting cross-legged, lying prone) how the body is
+// set down under the gun: the legs and, lying down, the whole body tipped forward onto the ground
+enum { STANCE_STAND = 0, STANCE_KNEEL, STANCE_SIT, STANCE_PRONE, STANCE_COUNT };
+const char* stanceName(int kind);   // "Standing", "Kneeling", "Sitting", "Prone"
+
 struct Stance {
+    int kind = STANCE_STAND;
     double lean = 0;    // the chest tipped forward from the hips (degrees)
     double neck = 0;    // the neck bent forward (degrees)
     double head = 0;    // the head bent forward on the neck (degrees)
@@ -22,6 +28,8 @@ struct Stance {
                                             // the way to the middle) and up from it (a high stock rides on top of it)
     double miss = 0;    // (solved) how far the shoulder pocket is left from the butt plate (mm)
     double shortBy[2] = {0, 0};   // (solved) how far each hand ([0] firing, [1] support) is past its straight arm (mm; < 0: in reach)
+    double kneeFix = 0, toeFix = 0;   // (solved, kneeling) the firing thigh and foot turned further so the knee and the
+                                      // tucked toes come down on the ground the support foot stands on (degrees)
 };
 
 // What the gun asks of the body. Points are in the body's frame: mm from the aiming eye, forward, up and right.
@@ -29,6 +37,7 @@ struct StanceAim {
     bool butt = false;                                     // a stock to bed into the shoulder
     double buttA[3] = {0, 0, 0}, buttB[3] = {0, 0, 0};     // the butt plate: the pocket may sit anywhere on this line
     double yaw = 0;                                        // the body turned against the gun (the hold's, degrees)
+    int kind = STANCE_STAND;                               // standing, kneeling, sitting or prone
     bool cheek = true;                                     // aiming: the cheek comes down to the stock (false: head up)
     // the hands on the gun: each wrist, and the arm's length shoulder to wrist (0: the character's own)
     bool hand[2] = {false, false};                         // [0] firing (right), [1] support (left)
@@ -44,6 +53,13 @@ void stancePocket(const NpcDef& n, const std::vector<NpcBoneAt>& P, double out[3
 double stanceSide(const NpcDef& n);
 // the character bent into the stance (a copy; only bends, turns, twists and the firing shoulder's place change)
 NpcDef npcStanced(const NpcDef& n, const Stance& s);
+// the legs (and, prone, the pelvis tipped down to lie on the ground) set for a stance; only bends, turns and twists
+void stanceLegs(NpcDef& m, int kind, double kneeFix = 0, double toeFix = 0);
+// kneeling: how much further the firing thigh and foot turn for the knee and the toes to touch down level with the
+// support foot (each body's legs differ); 0 for the other stances
+void stanceFitLegs(const NpcDef& n, int kind, double& kneeFix, double& toeFix);
+// the ground under a body posed so (P from npcPose): its lowest point, legs, hips and chest (not the arms), mm in its frame
+double stanceGround(const NpcDef& n, const std::vector<NpcBoneAt>& P);
 // the stance for this gun: with a butt and the cheek down, solved so the pocket meets the butt plate as nearly as a
 // body can (limits on every bend); otherwise standing easy, leaning in a little, the face turned down the bore. Either
 // way a hand on the gun that's out of easy reach brings its shoulder forward (and with a stock, turns the chest).

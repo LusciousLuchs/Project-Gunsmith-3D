@@ -598,6 +598,23 @@ static void posePanel() {
         BodyHold& b = P.hold[A.poseHold];
         if (!b.set) b = holdOf(A.design, A.poseHold);
         BodyHold was = b;
+        if (A.poseHold == HOLD_AIM) {   // (0.10.30) how the body is set down: a look at the hold from each way a shooter gets down
+            ImGui::TextUnformatted("Stance");
+            for (int k = 0; k < STANCE_COUNT; k++) {
+                if (k) ImGui::SameLine();
+                if (accentButton(stanceName(k), A.poseStance == k, {0, 0})) { A.poseStance = k; poseView(); }
+                if (tipHover()) ImGui::SetTooltip("%s", k == STANCE_STAND ? "On your feet."
+                                                  : k == STANCE_KNEEL ? "On the firing-side knee, the support foot forward and its elbow on that knee."
+                                                  : k == STANCE_SIT ? "Sitting cross-legged, both elbows down inside the knees."
+                                                  : "Lying on the ground, propped on both elbows.");
+            }
+            if (A.poseStance == STANCE_PRONE && P.butt.on) {
+                ImGui::Checkbox("Rested on something", &A.poseRested);
+                if (tipHover()) ImGui::SetTooltip("The gun's front on a bipod, a bag or a ledge: the support hand comes back under the stock by the butt.\nOn the range it does this by itself when the bipod is down.");
+            }
+            muted("Only a way to look at it: the hold is the same in every stance, and on the range crouching kneels and lying down goes prone.");
+            ImGui::Dummy({0, 2 * CFG.uiScale});
+        }
         muted("Drag the orange dot over the head to move the body. Seen from the side it moves along and up the gun; turn the view to look from the front or above and it moves across, putting the gun off to the side. These numbers are where the aiming eye sits against the gun.");
         pNumU("Eye X", b.eye.x, 2, Q::Length, -1, "Along the gun: + toward the muzzle.", SIGNED);
         double up = -b.eye.y;
@@ -610,7 +627,10 @@ static void posePanel() {
         {   // (0.10.28) how the body takes up the gun: worked out from the stock and the eye, not set by hand
             const Stance& st = poseStance();
             char t[240], r[160] = "";
-            if (P.butt.on && A.poseHold != HOLD_HIGH)
+            if (st.kind == STANCE_PRONE)
+                std::snprintf(t, sizeof t, "Lying prone, propped on the elbows: the chest raised %.0f\xc2\xb0, the head lifted %.0f\xc2\xb0 to look ahead%s.",
+                              -st.lean, -(st.neck + st.head), P.butt.on ? " and tipped onto the stock" : "");
+            else if (P.butt.on && A.poseHold != HOLD_HIGH)
                 std::snprintf(t, sizeof t, "Cheek down on the stock: the head bent %.0f\xc2\xb0 and tipped %.0f\xc2\xb0 toward it, the shoulder up %s, leaning in %.0f\xc2\xb0.",
                               st.neck + st.head, st.roll, fmtQ(Q::Length, st.shrug, 0).c_str(), st.lean);
             else std::snprintf(t, sizeof t, "Standing easy, leaning in %.0f\xc2\xb0%s.", st.lean, std::fabs(st.turn) > 1 ? ", the face turned down the gun" : "");

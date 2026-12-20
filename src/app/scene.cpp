@@ -187,10 +187,10 @@ void drawBoard(float zBack) {
     drawGridQuad(0, M, {cx, cy}, radius, Color{0, 0, 0, 0}, L, 1.f);
 }
 
-void drawFloor(float y) {
+void drawFloor(float y, float radius) {
     if (!SC.ok) return;
     SceneLook L = sceneLook();
-    float radius = 90.f, size = radius * 2.2f;  // 900 mm out from the gun, then gone
+    float size = radius * 2.2f;  // (usually 900 mm out from the gun, then gone; under a posed body further, to its feet)
     Matrix M = MatrixMultiply(MatrixScale(size, 1, size), MatrixTranslate(A.target.x, y, 0));
     drawGridQuad(1, M, {A.target.x, 0}, radius, L.floor, L, 0.8f);
 }

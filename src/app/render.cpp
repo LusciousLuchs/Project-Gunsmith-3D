@@ -2,6 +2,7 @@
 #include "app/app.hpp"
 #include "app/gfx.hpp"
 #include "app/render.hpp"
+#include "app/pose.hpp"
 #include "app/editor.hpp"
 #include "app/energy.hpp"
 #include "app/engrave.hpp"
@@ -1718,7 +1719,7 @@ static void drawSceneImpl(bool gunOnly) {
     }
     if (!A.showcase && !gunOnly && !bunker) {
         if (building && CFG.workbench) drawWorkbench();
-        else if (!A.posing || !building) drawFloor(py);
+        else if (!A.posing || !building) { float fy = py; bool under = A.posing && poseFloorY(fy); drawFloor(fy, under ? 260.f : 90.f); }   // (Pose: under your character's feet, knee or seat)
     }
     (void)look;
     // drafting board behind the part plane

@@ -5778,6 +5778,72 @@ static void stanceTest() {
         const Stance ns = solveStance(n, none);
         CHECK(ns.fwdR == 0 && ns.fwdL == 0, (std::string(body) + ": no hand out of reach, no shoulder brought forward").c_str());
     }
+    // (0.10.30) kneeling, sitting cross-legged and prone: the legs set down on the ground, the butt still in the shoulder
+    for (const char* body : {"female", "male"}) {
+        CharLook L; L.on = true; L.body = body;
+        const NpcDef n = characterFromLook(L);
+        auto at = [&](const NpcDef& m, const std::vector<NpcBoneAt>& P, const char* nm, bool end) {
+            for (int i = 0; i < (int)m.bones.size(); i++) if (m.bones[i].name == nm) return end ? P[i].b[1] : P[i].a[1];
+            return 0.0;
+        };
+        for (const char* g : {"boltaction", "pumpshotgun"}) {
+            const Design d = loadPreset(g);
+            double eyeH[STANCE_COUNT];
+            for (int kind = 0; kind < STANCE_COUNT; kind++) {
+                StanceAim a = aimFor(d, true);
+                a.kind = kind;
+                const Stance s = solveStance(n, a);
+                const NpcDef m = npcStanced(n, s);
+                const auto P = npcPose(m);
+                double e[3];
+                stanceEye(m, P, e);
+                const double gr = stanceGround(m, P);
+                eyeH[kind] = e[1] - gr;
+                const std::string who = std::string(body) + " " + stanceName(kind) + " with the " + g + ": ";
+                std::printf("  %s eye %.0f mm up, miss %.1f, lean %.0f neck %.0f head %.0f\n", who.c_str(), eyeH[kind], s.miss, s.lean, s.neck, s.head);
+                CHECK(s.kind == kind && s.miss < 15, (who + "the butt sits in the shoulder (" + fmt1(s.miss) + " mm off)").c_str());
+                CHECK(s.shortBy[0] < 30 && s.shortBy[1] < 30, (who + "both hands in reach").c_str());
+                const double kneeR = at(m, P, "Shin (right)", false) - gr, kneeL = at(m, P, "Shin (left)", false) - gr;
+                const double footL = at(m, P, "Foot (left)", true) - gr, footR = at(m, P, "Foot (right)", true) - gr;
+                const double seat = at(m, P, "Pelvis", false) - gr;
+                if (kind == STANCE_KNEEL) {
+                    std::printf("    knee down %.0f, support foot %.0f, support knee %.0f, seat %.0f\n", kneeR, footL, kneeL, seat);
+                    CHECK(kneeR < 70 && footL < 60 && kneeL > 380 && seat > 250 && seat < 500, (who + "on the firing knee, the support foot planted, its knee up").c_str());
+                } else if (kind == STANCE_SIT) {
+                    std::printf("    seat %.0f, knees %.0f / %.0f, feet %.0f / %.0f\n", seat, kneeL, kneeR, footL, footR);
+                    CHECK(seat < 130 && kneeL < 160 && kneeR < 160, (who + "sitting on the ground, the knees down by the sides").c_str());
+                } else if (kind == STANCE_PRONE) {
+                    std::printf("    hips %.0f, knees %.0f / %.0f, feet %.0f / %.0f\n", seat, kneeL, kneeR, footL, footR);
+                    CHECK(seat < 200 && kneeL < 150 && kneeR < 150 && footL < 220 && footR < 220, (who + "lying on the ground, legs and all").c_str());
+                    CHECK(s.lean < -5 && s.neck + s.head < -20, (who + "propped up, the head lifted to look ahead").c_str());
+                }
+            }
+            CHECK(eyeH[STANCE_STAND] > eyeH[STANCE_KNEEL] + 300 && eyeH[STANCE_KNEEL] > eyeH[STANCE_SIT] + 150 && eyeH[STANCE_SIT] > eyeH[STANCE_PRONE] + 150 && eyeH[STANCE_PRONE] > 250 && eyeH[STANCE_PRONE] < 520,
+                  (std::string(body) + " with the " + g + ": each stance lower than the last (" + fmt1(eyeH[0]) + ", " + fmt1(eyeH[1]) + ", " + fmt1(eyeH[2]) + ", " + fmt1(eyeH[3]) + " mm)").c_str());
+        }
+    }
+    {   // standing is as it was: the legs untouched
+        CharLook L; L.on = true; L.body = "male";
+        const NpcDef n = characterFromLook(L);
+        NpcDef m = n;
+        stanceLegs(m, STANCE_STAND);
+        bool same = true;
+        for (size_t i = 0; i < n.bones.size(); i++) same &= m.bones[i].bend == n.bones[i].bend && m.bones[i].turn == n.bones[i].turn && m.bones[i].twist == n.bones[i].twist;
+        CHECK(same, "standing leaves the legs as they were");
+        // prone with the gun rested: the support hand back under the stock, behind the firing hand
+        const Design d = loadPreset("boltaction");
+        HandHold S;
+        const bool ok = supportUnderButt(d, S);
+        std::printf("  rested support: %s at %.0f, %.0f on %s (firing hand at %.0f, butt at %.0f)\n", ok ? "yes" : "no", S.at.x, S.at.y, S.part.c_str(), d.pose.firing.at.x, d.pose.butt.at.x);
+        CHECK(ok && S.cradle && S.at.x < d.pose.firing.at.x - 40 && S.at.x > d.pose.butt.at.x, "prone and rested, the support hand goes under the stock by the butt");
+        double pf[3], ps[3];
+        elbowPole(d.pose.firing, 1, pf, true, STANCE_PRONE);
+        elbowPole(d.pose.support, -1, ps, true, STANCE_PRONE);
+        CHECK(pf[1] < -0.5 && ps[1] < -0.5 && pf[2] > 0 && ps[2] < 0, "prone, both elbows go down onto the ground");
+        const Design p = loadPreset("blowback");
+        HandHold S2;
+        CHECK(!supportUnderButt(p, S2), "a pistol has no butt to hold under");
+    }
     // an unset hold puts the eye 150 mm ahead of the butt (on the comb); a set one keeps its own
     {
         Design d = loadPreset("boltaction");

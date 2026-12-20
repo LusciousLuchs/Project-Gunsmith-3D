@@ -19,6 +19,6 @@ const char* backdropNames();     // for a combo: "Blueprint\0Drafting paper\0...
 void initScene();
 void drawBackdrop(float x, float y, float w, float h);   // screen space, before the 3D view
 void drawBoard(float zBack);                              // drafting sheet behind the parts, sized to the design
-void drawFloor(float y);                                  // the bench floor at height y (world units)
+void drawFloor(float y, float radius = 90.f);            // the bench floor at height y, fading out by radius (world units)
 // A horizontal grid at height y (world units), for the map editor: steps are fine / minor / major spacing.
 void drawWorldGrid(float y, float cx, float cz, float radius, const float steps[3], Color fine, Color minor, Color major);

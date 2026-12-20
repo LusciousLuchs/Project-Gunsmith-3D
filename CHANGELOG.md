@@ -8,6 +8,16 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.30-alpha
+
+### Kneeling, sitting and lying down
+
+- Pose has a **Stance** row for the aiming hold: Standing, Kneeling, Sitting (cross-legged) and Prone. The body gets down, the butt stays in the shoulder and the cheek stays on the stock.
+- Kneeling puts you on the firing-side knee with the toes tucked under, the support foot planted forward and its knee up under the support elbow.
+- Prone props you on the elbows with the head lifted to look ahead. Tick **Rested on something** and the support hand moves back under the stock near the butt, as when the gun sits on a bipod or a bag.
+- In Pose your character now stands, kneels, sits or lies on the floor.
+- On the range, crouching kneels and lying down goes prone in your first-person arms. With the bipod down you hold the stock instead of the fore-end.
+
 ## 0.10.29-alpha
 
 ### Hands that hold guns properly

@@ -19,6 +19,7 @@
 #include "app/perf.hpp"
 #include "app/app.hpp"
 #include "app/pose.hpp"
+#include "stance.hpp"
 #include "app/audio.hpp"
 #include "app/bench.hpp"
 #include "app/fonts.hpp"
@@ -2573,6 +2574,10 @@ void rangeRender() {
         // (0.10.29) the trigger finger on the trigger only while aiming, point shooting or firing; else straight along the frame
         gTriggerOn = (R.aim > 0.4f || R.point > 0.4f || (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !R.freeMouse) || GetTime() - R.shotAt < 0.8)
                      && R.readyU < 0.15f && R.holsterU < 0.05f && R.wallU < 0.3f;
+        // (0.10.30) crouched you're on one knee, the support elbow on it; prone both elbows are on the ground, and with
+        // the gun rested (a bipod down) the support hand goes back under the stock by the butt
+        gFPStance = R.pl.stance == gmap::Stance::Prone ? STANCE_PRONE : R.pl.stance == gmap::Stance::Crouch ? STANCE_KNEEL : STANCE_STAND;
+        gFPRested = R.rested && R.pl.stance == gmap::Stance::Prone;
         drawFirstPersonArms(e, Vector3Subtract(ef, e), Vector3Subtract(eu, e));
     }
     rlDrawRenderBatchActive();

@@ -390,6 +390,7 @@ int main(int argc, char** argv) {
     }
     if (poseArg >= 0) { A.poseHold = std::min(poseArg, 2); enterPose(); if (std::getenv("GUNSMITH_POSEHAND")) poseFocusHand(std::atoi(std::getenv("GUNSMITH_POSEHAND")));
         if (std::getenv("GUNSMITH_POSEFINGERS")) A.poseFingers = true;   // (screenshots) fingers mode
+        if (const char* c = std::getenv("GUNSMITH_POSESTANCE")) { int k = 0, r = 0; std::sscanf(c, "%d,%d", &k, &r); A.poseStance = k; A.poseRested = r != 0; }   // (screenshots) 1 kneel, 2 sit, 3 prone[,rested]
         if (const char* c = std::getenv("GUNSMITH_POSECAM")) std::sscanf(c, "%f %f %f", &A.yaw, &A.pitch, &A.dist);
         if (const char* c = std::getenv("GUNSMITH_BODYDRAG")) { void poseBodyDragTest(float); poseBodyDragTest((float)std::atof(c)); }   // (test) the body dragged sideways, px
         if (const char* c = std::getenv("GUNSMITH_RINGTEST")) { int id = 0, ax = 0; double dg = 0; if (std::sscanf(c, "%d,%d,%lf", &id, &ax, &dg) == 3) poseRingTest(id, ax, dg); }

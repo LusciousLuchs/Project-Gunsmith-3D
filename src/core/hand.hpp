@@ -50,6 +50,9 @@ double fitGripAngle(const Design& d, V2 at, double near = 110, double spread = 6
 // the fore-end). False (s untouched) if there's nowhere for it.
 bool supportOnGrip(const Design& d, HandHold& s);
 bool supportUnderForeEnd(const Design& d, HandHold& s);
+// (0.10.30) lying prone with the gun rested (a bipod, a bag): the support hand back under the stock near the butt,
+// as a shooter squeezes a rear bag; false when there's no butt
+bool supportUnderButt(const Design& d, HandHold& s);
 bool usualSupport(const Design& d, HandHold& s);
 std::vector<HandBone> handBones(const DigitPose digits[DIGIT_COUNT]);
 HV handWrist();                 // where the wrist joint is, in hand space
@@ -84,7 +87,7 @@ HandFrame handFrame(const Design& d, const HandHold& h, int side);   // side: +1
 // Which way the elbow points for this hold, in the body's frame (forward, up, right): down and out to the side, back a
 // little; a hand cradling a fore-end keeps its elbow down under the gun (not winged out); the firing hand of a gun in the
 // shoulder raises its elbow out to the side, about level with the shoulder.
-void elbowPole(const HandHold& h, int side, double out[3], bool shouldered = false);
+void elbowPole(const HandHold& h, int side, double out[3], bool shouldered = false, int stance = 0);   // stance: core stance.hpp STANCE_*
 inline HV handToGun(const HandFrame& f, HV p) {
     return {f.o.x + f.X.x * p.x + f.Y.x * p.y + f.Z.x * p.z, f.o.y + f.X.y * p.x + f.Y.y * p.y + f.Z.y * p.z, f.o.z + f.X.z * p.x + f.Y.z * p.y + f.Z.z * p.z};
 }
