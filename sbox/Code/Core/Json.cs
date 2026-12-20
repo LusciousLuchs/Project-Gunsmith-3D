@@ -118,19 +118,23 @@ public sealed class Json : IEnumerable<Json> {
 		T.Int => i, T.UInt => (long)u, T.Float => (long)f,
 		_ => throw new JsonError("type must be number, but is " + typeName())
 	};
+	// (int, unsigned and float also take true/false as 1/0, as nlohmann's do; double, int64 and uint64 don't)
 	public int getInt() => type switch {
-		T.Int => (int)i, T.UInt => (int)u, T.Float => (int)f,
+		T.Int => (int)i, T.UInt => (int)u, T.Float => (int)f, T.Bool => b ? 1 : 0,
 		_ => throw new JsonError("type must be number, but is " + typeName())
 	};
 	public uint getUInt() => type switch {
-		T.Int => (uint)i, T.UInt => (uint)u, T.Float => (uint)(long)f,
+		T.Int => (uint)i, T.UInt => (uint)u, T.Float => (uint)(long)f, T.Bool => b ? 1u : 0u,
 		_ => throw new JsonError("type must be number, but is " + typeName())
 	};
 	public ulong getULong() => type switch {
 		T.Int => (ulong)i, T.UInt => u, T.Float => (ulong)(long)f,
 		_ => throw new JsonError("type must be number, but is " + typeName())
 	};
-	public float getFloat() => (float)getDouble();
+	public float getFloat() => type switch {
+		T.Int => i, T.UInt => u, T.Float => (float)f, T.Bool => b ? 1f : 0f,
+		_ => throw new JsonError("type must be number, but is " + typeName())
+	};
 	public bool getBool() => type == T.Bool ? b : throw new JsonError("type must be boolean, but is " + typeName());
 	public string getString() => type == T.String ? s : throw new JsonError("type must be string, but is " + typeName());
 	public X get<X>() {
@@ -147,10 +151,10 @@ public sealed class Json : IEnumerable<Json> {
 		else throw new JsonError("get<" + typeof(X).Name + "> isn't supported");
 		return (X)o;
 	}
-	// j.value(key, def): the value if it's there (throws on a wrong type, as nlohmann's does)
+	// j.value(key, def): the value if it's there (throws on a wrong type, null included, as nlohmann's does)
 	public X value<X>(string key, X def) {
 		var v = find(key);
-		if (v == null || v.is_null() && typeof(X) != typeof(Json)) return def;
+		if (v == null) return def;
 		return v.get<X>();
 	}
 

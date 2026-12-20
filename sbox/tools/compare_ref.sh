@@ -14,4 +14,14 @@ for kind in $kinds; do
     else diff=$((diff+1)); echo "DIFF $kind $key: $(diff <(echo "$out") "$f" | head -3 | tr '\n' ' ')"; fi
   done
 done
+# blueprints saved by the game (older formats too): loaded and saved again must give what the C++ gives
+if [[ "$kinds" == *json* ]]; then
+  for f in ref/blueprints/*.in.json; do
+    [ -e "$f" ] || continue
+    out=$(timeout 600 dotnet run -c Release --no-build -- ref json "$f" 2>&1)
+    exp="${f%.in.json}.out.json"
+    if [ "$out" == "$(cat "$exp")" ]; then same=$((same+1)); echo "SAME blueprint $(basename "$f")"
+    else diff=$((diff+1)); echo "DIFF blueprint $(basename "$f"): $(diff <(echo "$out") "$exp" | head -3 | tr '\n' ' ')"; fi
+  done
+fi
 echo "$same same, $diff different"
