@@ -7,7 +7,7 @@
 namespace PolyGun;
 
 public static partial class actlessons {
-	public record class ActionLesson : ICloneable<ActionLesson> {
+	public partial record class ActionLesson : ICloneable<ActionLesson> {
 		public string key = "";
 		public string title = "";
 		public List<string> stages = new();

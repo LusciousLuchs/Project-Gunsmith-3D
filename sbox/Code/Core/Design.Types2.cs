@@ -2,7 +2,7 @@
 // weapons, NPC guns, sights, reference pictures, layers and the Design itself. Part 1 is Design.Types.cs.
 namespace PolyGun;
 
-public record class JointDef : ICloneable<JointDef> {
+public partial record class JointDef : ICloneable<JointDef> {
 	public string type = "";               // pin weld track spring cam lug latch magwell
 	public string a = "", b = "world";
 	public V2 p, pa, pb;
@@ -52,7 +52,7 @@ public record class JointDef : ICloneable<JointDef> {
 
 // A further chamber, with its own bore, breech face and muzzle (doubles, volley guns, a cylinder's chambers). The gun's
 // first chamber is the BreechDef itself; these all take the same cartridge.
-public record class ChamberDef : ICloneable<ChamberDef> {
+public partial record class ChamberDef : ICloneable<ChamberDef> {
 	public string breech = "", chamber = "world";   // the part whose face closes it, and the part it's cut in
 	public V2 face, muzzle;
 	public bool hasMuzzle = false;
@@ -69,7 +69,7 @@ public record class ChamberDef : ICloneable<ChamberDef> {
 // A gas port: a hole drilled into a bore. Once the bullet has passed it, gas from behind the bullet fills a cylinder and
 // pushes a piston, a part the player drew (a short-stroke tappet, a long-stroke rod welded to the carrier, or the carrier
 // itself, fed by a tube: direct impingement), until the piston has moved its stroke and the gas escapes.
-public struct GasPortDef {
+public partial struct GasPortDef {
 	public int chamber = 0;              // which bore (0 the first, then BreechDef::more)
 	public double at = 100;              // mm from the breech face, along the bore
 	public double portDia = 2.5;         // mm: a bigger hole fills the cylinder faster (more push)
@@ -85,14 +85,14 @@ public struct GasPortDef {
 // don't collide). It turns when the `indexBy` part (a hammer, a trigger) has moved `stroke` (degrees if it pivots on a
 // pin, else mm; 0 = 20 degrees or 5 mm) and comes back; with none, every trigger pull turns it before it fires (double
 // action). Loading swings it out: all chambers are emptied and filled at once (a reload), or one at a time by hand.
-public struct CylinderDef {
+public partial struct CylinderDef {
 	public bool on = false;
 	public int chambers = 6;
 	public string indexBy = "";
 	public double stroke = 0;
 	public CylinderDef() { }
 }
-public record class BreechDef : ICloneable<BreechDef> {
+public partial record class BreechDef : ICloneable<BreechDef> {
 	public bool on = false;
 	public string breech = "", chamber = "world";
 	public bool hasFace = false, hasMuzzle = false;
@@ -161,7 +161,7 @@ public record class BreechDef : ICloneable<BreechDef> {
 	}
 }
 // (0.10.17) A shot with a vent behind it: what reaches the gun and the projectile.
-public struct VentShot {
+public partial struct VentShot {
 	public double push = 0;      // N*s the gun takes back (< 0: an over-sized vent pushes it forward)
 	public double velK = 1;      // the projectile's speed against the round's own
 	public double vented = 0;    // share of the propellant's gas that went out the back (0..1)
@@ -169,7 +169,7 @@ public struct VentShot {
 	public VentShot() { }
 }
 // (0.10.17) An explosion's reach: lethal radius (m) and damage at its centre, from the fill
-public struct Blast {
+public partial struct Blast {
 	public double radius = 0, damage = 0, pierce = 0;   // pierce: share of armour it ignores
 	public Blast() { }
 }
@@ -196,7 +196,7 @@ public static partial class G {
 // How the shooter holds the gun, posed on the bench (Test bench > Pose). The hands and the stock's butt are points on
 // parts (they move with them); each hold (aim, hip, lowered) places the body against the gun. Older blueprints with grip
 // markers load them as the hands and butt.
-public record class DigitPose : ICloneable<DigitPose> {
+public partial record class DigitPose : ICloneable<DigitPose> {
 	public double[] bend = { 0, 0, 0 };   // degrees at each joint from the base: + curls toward the palm
 	public double spread = 0;             // degrees sideways at the base (+ toward the little finger; the thumb: away from the palm)
 	public double oppose = 0;             // the thumb only: degrees it swings round in front of the palm to meet the fingers
@@ -207,7 +207,7 @@ public record class DigitPose : ICloneable<DigitPose> {
 		return c;
 	}
 }
-public record class HandHold : ICloneable<HandHold> {
+public partial record class HandHold : ICloneable<HandHold> {
 	public bool digitsSet = false;        // false: a preset that suits the hand (core/hand.cpp)
 	public DigitPose[] digits = arrayOf(DIGIT_COUNT, () => new DigitPose());
 	public bool on = false;
@@ -233,7 +233,7 @@ public record class HandHold : ICloneable<HandHold> {
 		return c;
 	}
 }
-public record class BodyHold : ICloneable<BodyHold> {
+public partial record class BodyHold : ICloneable<BodyHold> {
 	public bool set = false;      // false: worked out from the gun (holdOf)
 	public V2 eye;                // the aiming eye, in the gun's coordinates (mm)
 	public double eyeZ = 0;       // across the gun, mm: + is the gun's right side
@@ -248,7 +248,7 @@ public record class BodyHold : ICloneable<BodyHold> {
 		return c;
 	}
 }
-public record class Pose : ICloneable<Pose> {
+public partial record class Pose : ICloneable<Pose> {
 	public HandHold firing = new HandHold(), support = new HandHold(), butt = new HandHold();
 	public BodyHold[] hold = arrayOf(HOLD_COUNT, () => new BodyHold());
 
@@ -266,7 +266,7 @@ public record class Pose : ICloneable<Pose> {
 // are then. The hands start and end in the aiming hold and move smoothly through the keys. From a key that grips,
 // that hand holds the part it's on and pulls it along (through the physics) until a later key lets go. A key can
 // also drop the magazine or put a fresh one in. A slot with no keys isn't animated: the plain action happens instead.
-public record class AnimKey : ICloneable<AnimKey> {
+public partial record class AnimKey : ICloneable<AnimKey> {
 	public double t = 0;                        // seconds from the start
 	public HandHold firing = new HandHold(), support = new HandHold();
 	public bool gripF = false, gripS = false;   // from here, the hand holds its part and moves it
@@ -289,7 +289,7 @@ public record class AnimKey : ICloneable<AnimKey> {
 		return c;
 	}
 }
-public record class Animation : ICloneable<Animation> {   // kept in time order
+public partial record class Animation : ICloneable<Animation> {   // kept in time order
 	public List<AnimKey> keys = new();
 
 	Animation ICloneable<Animation>.Clone() {
@@ -298,7 +298,7 @@ public record class Animation : ICloneable<Animation> {   // kept in time order
 		return c;
 	}
 }
-public record class AnimHands : ICloneable<AnimHands> {
+public partial record class AnimHands : ICloneable<AnimHands> {
 	public HandHold firing = new HandHold(), support = new HandHold(); public bool gripF = false, gripS = false; public double turn = -1; public double[] gun = { 0, 0, 0, 0, 0, 0 };
 	// a hand going onto or off the gun (or between two places off it): the hand above is the nearer key's (what the
 	// physics uses); for drawing, it moves from `from` toward `to` by `u` (-1: not moving between the two)
@@ -321,7 +321,7 @@ public record class AnimHands : ICloneable<AnimHands> {
 // take one. (NpcGunDef, below.)
 // An attachment (the attachment designer): drawn with the same tools as a gun, saved apart (Attachments folder), and
 // fitted to a gun's mounts later. Its job says what it does on a gun; its mount says how it goes on.
-public struct ReticleMark {          // one stroke of a reticle, in milliradians from the centre (x right, y up)
+public partial struct ReticleMark {          // one stroke of a reticle, in milliradians from the centre (x right, y up)
 	public int kind = 0;             // 0 a line (x0, y0 to x1, y1), 1 a dot at (x0, y0), 2 a ring about (x0, y0), radius x1
 	public double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
 	public double size = 0.3;        // line width, dot size, ring thickness (mrad)
@@ -331,7 +331,7 @@ public struct ReticleMark {          // one stroke of a reticle, in milliradians
 		this.kind = kind; this.x0 = x0; this.y0 = y0; this.x1 = x1; this.y1 = y1; this.size = size;
 	}
 }
-public record class OpticDef : ICloneable<OpticDef> {
+public partial record class OpticDef : ICloneable<OpticDef> {
 	public string kind = "reflex";   // reflex (a lit dot on a window, no magnification), scope (magnified, in a tube)
 	public double mag = 1, magMax = 0;    // magnification; magMax above mag: variable, from mag to magMax
 	public bool lensSet = false;     // false: the lenses are worked out from its shape (the ends, at mid height)
@@ -349,7 +349,7 @@ public record class OpticDef : ICloneable<OpticDef> {
 		return c;
 	}
 }
-public record class AttachDef : ICloneable<AttachDef> {
+public partial record class AttachDef : ICloneable<AttachDef> {
 	public bool on = false;
 	public string job = "other";     // optic grip bipod tripod bayonet light laser muzzle adapter stock magazine other
 	public string mount = "Picatinny";   // "Picatinny": clamps on a rail; anything else: fits attachment points of that kind
@@ -377,7 +377,7 @@ public record class AttachDef : ICloneable<AttachDef> {
 // gun's requirements (no cartridge, breech, feeding or fire control); the parts are its looks. It shoots out of the
 // muzzle point along the line from the breech face point, from a battery that plugs into its socket (swapped with R) or
 // a power source inside it that recharges by itself. Kept in its own folder; fired on the range and the bench.
-public struct EnergyDef {
+public partial struct EnergyDef {
 	public bool on = false;
 	public string kind = "bolt";     // plasma (slow glowing balls), bolt (fast laser bolts), beam (a held laser), scatter (a
 	                                 // spread of bolts)
@@ -404,7 +404,7 @@ public struct EnergyDef {
 	public EnergyDef() { }
 }
 
-public struct NpcGunDef {
+public partial struct NpcGunDef {
 	public bool on = false;
 	public double rpm = 300;      // shots a minute while the NPC holds the trigger
 	public int burst = 1;         // shots per pull (1: single shots)
@@ -417,7 +417,7 @@ public struct NpcGunDef {
 // set across the gun by `z` (a Bren's sights sit off to the left of its top magazine). Aiming puts the eye on this line
 // (the pose's aim hold and the range), and the range sights the gun in so the bullets meet the line at `zeroM`.
 // Off: as before (the eye just over the top of the gun, or where the pose put it).
-public struct SightDef {
+public partial struct SightDef {
 	public bool on = false;
 	public V2 rear, front;          // design mm: the rear notch or aperture, and the tip of the front post
 	public double z = 0;            // across the gun, mm (+ the gun's right side, - its left)
@@ -427,7 +427,7 @@ public struct SightDef {
 }
 // A reference picture (0.8.62, the owner's: modelling real guns): a photo or drawing of the real gun laid behind the
 // designer's side view (or under its top view), scaled to the gun's real size, to trace over. Looks only, for editing.
-public struct RefPicture {
+public partial struct RefPicture {
 	public bool on = false;
 	public string file = "";        // in the user folder's References
 	public double x = 0, y = 0;     // the picture's top-left corner: side view design mm (x, y); top view (x, z)
@@ -442,13 +442,13 @@ public struct RefPicture {
 // A mirror plane (0.10.9, the owner's friend: "a set of axes you can assign by coordinate and then mirror over"): parts
 // are mirrored over it. axis 0: x = at (front to back), 1: y = at (design y, + down: top to bottom), 2: z = at (side to
 // side). JSON `mirrorPlanes` only when any.
-public struct MirrorPlane {
+public partial struct MirrorPlane {
 	public int axis = 2; public double at = 0; public bool shown = true;
 	public MirrorPlane() { }
 }
 // An editor layer: parts grouped so you can hide or lock some while you work on others (the internals while you shape
 // the receiver round them). Layers are only for editing: the bench, the physics and the range always use every part.
-public struct EdLayer {
+public partial struct EdLayer {
 	public int id = 0; public string name = "Main"; public bool visible = true, locked = false, faint = false;   // (faint: shown see-through, can't be picked)
 	public EdLayer() { }
 	// C++'s aggregate initialisation EdLayer{id, name, visible, locked[, faint]}
@@ -456,7 +456,7 @@ public struct EdLayer {
 		this.id = id; this.name = name; this.visible = visible; this.locked = locked; this.faint = faint;
 	}
 }
-public record class Design : ICloneable<Design> {
+public partial record class Design : ICloneable<Design> {
 	public string name = "Untitled action";
 	public double speed = 0.02;                 // slow-motion speed for shots
 	public double friction = 0.12;              // contact friction coefficient
@@ -500,13 +500,13 @@ public record class Design : ICloneable<Design> {
 }
 
 // A mark as lines to draw (design mm), each point with its surface direction (markLines).
-public struct MarkPt {
+public partial struct MarkPt {
 	public P3d p, n;
 	public MarkPt(P3d p, P3d n) { this.p = p; this.n = n; }
 }
 // (0.9.38, the owner's: "tell me why a mechanism is unstable") a problem found in how the parts are joined
 // (mechanismProblems, liveProblems): plain words; part/joint name what to select (-1: none)
-public struct MechProblem {
+public partial struct MechProblem {
 	public string text = ""; public int part = -1, joint = -1; public bool serious = false;
 	public MechProblem() { }
 	// C++'s aggregate initialisation {text, part, joint, serious}
@@ -514,7 +514,7 @@ public struct MechProblem {
 		this.text = text; this.part = part; this.joint = joint; this.serious = serious;
 	}
 }
-public struct PresetInfo {
+public partial struct PresetInfo {
 	public string key = "", label = "";
 	public PresetInfo() { }
 	public PresetInfo(string key, string label) { this.key = key; this.label = label; }

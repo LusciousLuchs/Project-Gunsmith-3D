@@ -4,7 +4,7 @@
 namespace PolyGun;
 
 // A cartridge, described by the dimensions needed to draw it, feed it and work out its recoil.
-public record class Cartridge : ICloneable<Cartridge> {
+public partial record class Cartridge : ICloneable<Cartridge> {
 	public string name = "9x19mm";
 	public double caseLen = 19.15, rimDia = 9.96, rimThick = 1.27, baseDia = 9.93;
 	public double shoulderDia = 9.65, shoulderAt = 19.15, neckDia = 9.65;   // shoulderAt = caseLen for straight cases
@@ -80,7 +80,7 @@ public record class Cartridge : ICloneable<Cartridge> {
 }
 
 // Procedural magazine settings (the magazine maker).
-public record class MagGen : ICloneable<MagGen> {
+public partial record class MagGen : ICloneable<MagGen> {
 	public bool on = false;
 	public int stack = 2;              // 1 single stack, 2 double stack
 	public double curve = 0;           // degrees the magazine bends forward over its length (banana mags)
@@ -102,7 +102,7 @@ public record class MagGen : ICloneable<MagGen> {
 }
 
 // A carve: a cutter of some shape pushed into a part from any direction, to some depth. Subtractive only.
-public struct CarveDef {
+public partial struct CarveDef {
 	public string shape = "circle";       // circle, half (half circle), rect, tri, cove (a square corner less the circle through it: rounds an edge over)
 	public V2 at;                         // where the cutter enters, side view (design mm)
 	public double atZ = 0;                // ...and at what depth, relative to the part's centre (mm, + = near side)
@@ -116,7 +116,7 @@ public struct CarveDef {
 
 // A barrel (the Barrel tool): a round part with a chamber cut at its breech end for one cartridge, and a bore through
 // to the muzzle. Its ends come from its own shape; the firing system takes its chamber and muzzle from it.
-public record class BarrelDef : ICloneable<BarrelDef> {
+public partial record class BarrelDef : ICloneable<BarrelDef> {
 	public bool on = false;
 	public Cartridge cart = new Cartridge();   // what its chamber is cut for
 	public bool rifled = true;           // false: smoothbore
@@ -147,7 +147,7 @@ public record class BarrelDef : ICloneable<BarrelDef> {
 }
 
 // A point in 3D (design mm: x forward, y down, z depth). C++ builds one as P3d{x, y, z}: here new P3d(x, y, z).
-public struct P3d {
+public partial struct P3d {
 	public double x, y, z;
 	public P3d(double x, double y, double z) { this.x = x; this.y = y; this.z = z; }
 }
@@ -155,7 +155,7 @@ public struct P3d {
 // as BodyDef::z) and its faces as loops of corner numbers, each turning counter-clockwise seen from outside. When set,
 // it is the part's shape: the display draws it, the physics cuts it into slabs through its depth, and the outline
 // (pts, z, thick) is kept up to date from it (meshSync).
-public record class MeshDef : ICloneable<MeshDef> {
+public partial record class MeshDef : ICloneable<MeshDef> {
 	public List<P3d> v = new();
 	public List<List<int>> f = new();
 
@@ -169,7 +169,7 @@ public record class MeshDef : ICloneable<MeshDef> {
 // An engraving on a part's surface (the Engrave tool): a line drawn freehand, or a line of text. Looks only: it never
 // changes how the part moves or collides. Points are in design mm like the outline (x, y down, z depth), lying on the
 // surface; n is the surface's outward direction at each point. Text: pts[0] is its middle, `right` the way it reads.
-public record class MarkDef : ICloneable<MarkDef> {
+public partial record class MarkDef : ICloneable<MarkDef> {
 	public List<P3d> pts = new(), n = new();
 	public string text = "";                   // "" = a drawn line
 	public double size = 4;                    // text: capital height (mm)
@@ -186,14 +186,14 @@ public record class MarkDef : ICloneable<MarkDef> {
 }
 // Mounts for attachments. The gun has the mounts (rails and attachment points, made in the gun designer); attachments
 // are designed and saved apart, and fitted to a gun's mounts outside the designer.
-public struct RailDef {      // this part is a Picatinny rail (MIL-STD-1913): attachments clamp anywhere along it, slot to slot
+public partial struct RailDef {      // this part is a Picatinny rail (MIL-STD-1913): attachments clamp anywhere along it, slot to slot
 	public bool on = false;
 	public V2 a, b;          // end to end along its mounting face, side view (design mm)
 	public int face = 0;     // which way the mounting face looks: 0 up, 1 down, 2 the gun's right side (+z), 3 its left (-z)
 	public string @base = "";   // the part it sits on (welded to it)
 	public RailDef() { }
 }
-public struct MountDef {     // an attachment point on a part's surface: it takes attachments with the same type
+public partial struct MountDef {     // an attachment point on a part's surface: it takes attachments with the same type
 	public string type = "Custom";
 	public V2 at; public double atZ = 0;   // where: design mm, z from the part's middle (+ toward the gun's right side)
 	public double nx = 0, ny = -1, nz = 0;   // out of the surface (y points down)
@@ -202,7 +202,7 @@ public struct MountDef {     // an attachment point on a part's surface: it take
 }
 // What a part is made of: how heavy (density), how it slides on other parts (friction, against steel = 1), its usual
 // colour, and (career mode) what it costs and how long it takes to shape against steel
-public struct MaterialInfo {
+public partial struct MaterialInfo {
 	public string id = "", name = ""; public double density; public double friction; public string color = ""; public double costPerKg; public double hoursK; public string tip = "";
 	public bool space = false;   // space: a space-age material, offered for energy weapons (heat.cpp has their heat numbers)
 	public MaterialInfo() { }
@@ -213,7 +213,7 @@ public struct MaterialInfo {
 	}
 }
 
-public record class BodyDef : ICloneable<BodyDef> {
+public partial record class BodyDef : ICloneable<BodyDef> {
 	public string id = "", name = "";
 	public bool @fixed = false;
 	public string layer = "none";          // "none", "A", "B", "C"
@@ -249,7 +249,7 @@ public record class BodyDef : ICloneable<BodyDef> {
 	// Simplified, as the physics works in the side view: at home it's an ordinary part; swung out (past 1 degree) it is
 	// held where it was in the side view and stops colliding there, while its swing is stopped by any part its turned
 	// shape would run into (JSON swing only when on)
-	public struct Swing {
+	public partial struct Swing {
 		public bool on = false;
 		public V2 at = new V2(0, 0);    // a point on the hinge line (design mm)
 		public double dir = 0;          // the hinge line's direction in the side view (degrees, 0 = along the gun)
@@ -266,7 +266,7 @@ public record class BodyDef : ICloneable<BodyDef> {
 	                                       // (the designer puts it in the layer you're working on). Editing only: no physics
 	public bool counter = false;           // an ammo counter display: the rounds (or charge) left shown on its faces (looks only)
 	public uint counterColor = 0x40E0FFFF; // RGBA of its digits
-	public struct CounterLook {            // (0.9.28, the owner's: "ammo counters need to be more configurable, a lot more")
+	public partial struct CounterLook {            // (0.9.28, the owner's: "ammo counters need to be more configurable, a lot more")
 		public string face = "sides";      // sides (both), near, far, top, bottom, back, front
 		public string show = "rounds";     // rounds, both (12/30), percent, bar, heat
 		public int digits = 0;             // at least this many (leading zeros)
@@ -302,7 +302,7 @@ public record class BodyDef : ICloneable<BodyDef> {
 	// (0.9.7) a turning bolt's locking lugs, designed: they're drawn on it and they lock it. A lug has to turn through its
 	// own width to leave its seat, so wide lugs need a long turn (more than the throw: it never opens); their size against
 	// the cartridge's push decides whether they hold (too small: they shear on the shot). JSON "lugs" only when on.
-	public struct Lugs {
+	public partial struct Lugs {
 		public bool on = false;
 		public int count = 2;                  // spaced evenly round the bolt
 		public double length = 9, height = 3;  // mm along the bolt, mm standing out from it
@@ -370,7 +370,7 @@ public record class BodyDef : ICloneable<BodyDef> {
 	// the edge from corner i to i+1, < 0 = `wall`, 0 = no wall there: that side is open), and it runs through the
 	// depth between the near and far walls (`sides` mm thick; < 0 = `wall`, 0 = open right through). The physics treats
 	// the inside as empty space, like a cut; not for round or leaned parts. JSON `hollow` only when on.
-	public record class Hollow : ICloneable<Hollow> {
+	public partial record class Hollow : ICloneable<Hollow> {
 		public bool on = false; public double wall = 2; public double sides = -1; public List<double> edges = new();
 		Hollow ICloneable<Hollow>.Clone() {
 			var c = this with { };

@@ -11,16 +11,16 @@ namespace PolyGun;
 
 public static partial class muzzle {
 
-	public struct CapSize {
+	public partial struct CapSize {
 		public string id; public string name; public double dia; public double seconds; public double misfire;
 		public CapSize(string id, string name, double dia, double seconds, double misfire) { this.id = id; this.name = name; this.dia = dia; this.seconds = seconds; this.misfire = misfire; }
 	}
-	public struct Caliber {
+	public partial struct Caliber {
 		public string name; public double mm;
 		public Caliber(string name, double mm) { this.name = name; this.mm = mm; }
 	}
 
-	public struct Fit {
+	public partial struct Fit {
 		public double over = 0;        // mm the ball (with its patch) is bigger than the bore (< 0: windage, it rattles)
 		public bool goes = true;       // it can be started down the bore at all
 		public double rams = 1;        // how much longer it takes to ram (tight is slow)

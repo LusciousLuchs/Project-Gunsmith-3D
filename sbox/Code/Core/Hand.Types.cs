@@ -7,13 +7,13 @@
 // palm (the way the fingers curl); z along the knuckles, from the index finger toward the little finger.
 namespace PolyGun;
 
-public struct HV {
+public partial struct HV {
 	public double x, y, z;
 	public HV(double x, double y, double z) { this.x = x; this.y = y; this.z = z; }   // {x, y, z}
 	public override string ToString() => sprintf("(%g, %g, %g)", x, y, z);
 }
 
-public struct HandBone {
+public partial struct HandBone {
 	public string name = "";        // thumb_01, index_02, ..., palm_index (the palm's long bones), wrist
 	public int digit = -1, seg = 0; // DIGIT_THUMB .. DIGIT_PINKY (-1: the palm), and which joint from the base (0..2)
 	public HV a, b, up;             // start (the joint), end, and the bone's up (the back of the finger)
@@ -24,7 +24,7 @@ public struct HandBone {
 // The hand's skin as one smooth surface (hand space, mm): the palm and every finger blended where they meet, each
 // finger tapering to a rounded tip, the fingers kept apart from each other. Triangles wound outward; `digit` says which
 // digit each corner belongs to (-1 the palm), for highlighting one. Built in a few milliseconds; cache it by pose.
-public record class HandSurface : ICloneable<HandSurface> {
+public partial record class HandSurface : ICloneable<HandSurface> {
 	public List<float> v = new(), n = new();
 	public List<uint> idx = new();
 	public List<sbyte> digit = new();
@@ -41,7 +41,7 @@ public record class HandSurface : ICloneable<HandSurface> {
 // The hand's frame where a HandHold puts it: the palm against the side of whatever is held there, the knuckles along
 // the grip line (index finger at its upper / forward end), the fingers reaching across, curling over the far side.
 // A point in hand space p sits at o + X p.x + Y p.y + Z p.z (design mm: y runs down, z toward the gun's right).
-public struct HandFrame { public bool on; public HV o, X, Y, Z; }
+public partial struct HandFrame { public bool on; public HV o, X, Y, Z; }
 
 public static partial class G {
 	// inline HV handToGun(const HandFrame& f, HV p)

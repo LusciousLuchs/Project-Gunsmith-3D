@@ -9,7 +9,7 @@
 // No graphics here.
 namespace PolyGun;
 
-public struct AutoAnimReport {
+public partial struct AutoAnimReport {
 	public bool ok = false;          // made, and it did its job in the physics
 	public string note = "";         // what it did, or why it couldn't (plain words for the player)
 	public int clipsBefore = 0;      // bits of hand inside the gun over the whole animation, the plain way (where there is one)
@@ -23,7 +23,7 @@ public struct AutoAnimReport {
 
 // (0.10.0) the body the animations are checked against: the shoulders (forward, up, right of the aiming eye, mm) and the
 // arms' lengths, [0] the firing (right) arm, [1] the support arm. The mannequin's unless the app sets the player's own.
-public record class AnimBody : ICloneable<AnimBody> {
+public partial record class AnimBody : ICloneable<AnimBody> {
 	public double[][] shoulder = { new double[] { -140, -215, 153 }, new double[] { -140, -215, -217 } };
 	public double[] upper = { 320, 320 }, fore = { 290, 290 };
 	AnimBody ICloneable<AnimBody>.Clone() {

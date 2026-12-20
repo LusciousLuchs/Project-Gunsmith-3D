@@ -14,7 +14,7 @@ namespace PolyGun;
 
 public static partial class ammo {
 
-	public struct Powder {
+	public partial struct Powder {
 		public string id; public string name; public string blurb;
 		public double strength;   // energy from the same charge against modern smokeless (black powder much less)
 		public double durK;       // how long its push lasts against the gun's usual pressure time (slow powders push longer)
@@ -32,7 +32,7 @@ public static partial class ammo {
 		}
 	}
 
-	public struct CaseMat {
+	public partial struct CaseMat {
 		public string id; public string name; public string blurb;
 		public double stick;      // how hard it grips the chamber once fired (brass springs back: 1)
 		public double strength;   // how much it holds against brass

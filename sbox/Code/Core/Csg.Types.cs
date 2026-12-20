@@ -5,7 +5,7 @@ namespace PolyGun;
 
 public static partial class csg {
 
-	public struct P3 {
+	public partial struct P3 {
 		public double x, y, z;
 		public P3(double x, double y, double z) { this.x = x; this.y = y; this.z = z; }   // {x, y, z}
 		public static P3 operator +(P3 a, P3 o) => new P3(a.x + o.x, a.y + o.y, a.z + o.z);
@@ -14,12 +14,12 @@ public static partial class csg {
 		public override string ToString() => sprintf("(%g, %g, %g)", x, y, z);
 	}
 
-	public struct Vert {                            // position and shading normal
+	public partial struct Vert {                            // position and shading normal
 		public P3 p, n;
 		public Vert(P3 p, P3 n) { this.p = p; this.n = n; }   // {p, n}
 	}
 
-	public record class Poly : ICloneable<Poly> {   // convex, planar; plane pn.x = pw (outward pn)
+	public partial record class Poly : ICloneable<Poly> {   // convex, planar; plane pn.x = pw (outward pn)
 		public List<Vert> v = new();
 		public P3 pn;
 		public double pw = 0;

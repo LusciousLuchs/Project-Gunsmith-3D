@@ -13,7 +13,7 @@ public static partial class G {
 	public const int STANCE_STAND = 0, STANCE_KNEEL = 1, STANCE_SIT = 2, STANCE_PRONE = 3, STANCE_COUNT = 4;
 }
 
-public record class Stance : ICloneable<Stance> {
+public partial record class Stance : ICloneable<Stance> {
 	public int kind = STANCE_STAND;
 	public double lean = 0;    // the chest tipped forward from the hips (degrees)
 	public double neck = 0;    // the neck bent forward (degrees)
@@ -38,7 +38,7 @@ public record class Stance : ICloneable<Stance> {
 }
 
 // What the gun asks of the body. Points are in the body's frame: mm from the aiming eye, forward, up and right.
-public record class StanceAim : ICloneable<StanceAim> {
+public partial record class StanceAim : ICloneable<StanceAim> {
 	public bool butt = false;                                     // a stock to bed into the shoulder
 	public double[] buttA = { 0, 0, 0 }, buttB = { 0, 0, 0 };    // the butt plate: the pocket may sit anywhere on this line
 	public double yaw = 0;                                        // the body turned against the gun (the hold's, degrees)

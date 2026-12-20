@@ -7,7 +7,7 @@
 // crack; a short barrel with a lot of energy behind it adds blast. Nothing here knows what kind of gun it is.
 namespace PolyGun;
 
-public struct ShotMix {
+public partial struct ShotMix {
 	public float pistolGain = 0, pistolPitch = 1;   // the .380 recordings
 	public float rifleGain = 0, riflePitch = 1;     // the AR-15 recordings
 	public float crackGain = 0;                     // the supersonic crack, layered on
@@ -18,7 +18,7 @@ public struct ShotMix {
 	public ShotMix() { }
 }
 
-public struct ActionMix {
+public partial struct ActionMix {
 	public float gain = 0.8f, pitch = 1;
 	public ActionMix() { }
 	public ActionMix(float gain, float pitch) { this.gain = gain; this.pitch = pitch; }

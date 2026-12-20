@@ -12,13 +12,13 @@
 namespace PolyGun;
 
 public static partial class heat {
-	public struct MatHeat {   // J/(kg K), W/(m K), how much hotter than steel it melts (1)
+	public partial struct MatHeat {   // J/(kg K), W/(m K), how much hotter than steel it melts (1)
 		public double cp; public double cond; public double melt;
 		public MatHeat(double cp, double cond, double melt) { this.cp = cp; this.cond = cond; this.melt = melt; }   // {cp, cond, melt}
 	}
 
 	// energy weapons --------------------------------------------------------------------------------------------------
-	public struct Energy {
+	public partial struct Energy {
 		public double eff = 0.4;          // share of the energy that becomes the shot
 		public double perShot = 0;        // heat % a shot (a beam: a second of it)
 		public double capacity = 0;       // J per % of heat (the whole gun)
@@ -28,14 +28,14 @@ public static partial class heat {
 		public double coolSeconds = 0;    // from 100% down to 40%
 		public Energy() { }
 	}
-	public struct State {
+	public partial struct State {
 		public double heat = 0; public bool venting = false, melted = false; public uint rng = 0x9E3779B9u;
 		public State() { }
 	}
 	public enum Shot { Fires, Blocked, Fizzles }
 
 	// a railgun --------------------------------------------------------------------------------------------------------
-	public struct Rail {
+	public partial struct Rail {
 		public double lengthMm = 0;       // the rails: breech face to muzzle
 		public int coils = 0;             // parts marked magnet
 		public double superFrac = 0;      // the share of them that superconduct
@@ -47,6 +47,6 @@ public static partial class heat {
 	}
 
 	// guns --------------------------------------------------------------------------------------------------------------
-	public struct Barrel { public double perShot; public double cool; public double massKg; }   // C a shot, share shed a second
+	public partial struct Barrel { public double perShot; public double cool; public double massKg; }   // C a shot, share shed a second
 	public const double AMBIENT = 20, HOT = 350, FAILS = 500, RUINED = 750;
 }

@@ -28,7 +28,7 @@ public static partial class sim {
 		public List<V2> lp = new(), samples = new();   // local polygon and boundary samples (m)
 		// parts with many corners: which edges can be near a point (a grid over the part) and which edges cross each
 		// horizontal band (for inside tests), so a contact looks at a few edges instead of all of them. Built by resample.
-		public record class Accel : ICloneable<Accel> {
+		public partial record class Accel : ICloneable<Accel> {
 			public int n = 0;                       // lp.size() it was built for (0 = none)
 			public double x0 = 0, y0 = 0, cell = 1, band = 1, y0band = 0;
 			public double[] lb = new double[4];     // the outline's own box (local)
@@ -208,7 +208,7 @@ public static partial class sim {
 	}
 
 	// A control (trigger, button, lever) pushed by a key in Test mode.
-	public struct Pusher {
+	public partial struct Pusher {
 		public Body b = null;
 		public V2 l;                     // local point (m)
 		public double dx = -1, dy = 0;   // world push direction
@@ -231,7 +231,7 @@ public static partial class sim {
 	// What can go wrong when a gun cycles. Physical feeding lets these happen for real.
 	public enum Malf { None, FailureToFeed, DoubleFeed, Stovepipe, FailureToEject, FailureToReturn, LightStrike, FailureToCock, LugsSheared, Overheated,
 	                   SplitCase, CaseRupture, PiercedPrimer, Squib, Burst, Cracked, Count }   // (0.10.31: the round or the gun gave way, ammo.hpp)
-	public struct Event {
+	public partial struct Event {
 		public Ev kind; public double t;
 		public Event(Ev kind, double t) { this.kind = kind; this.t = t; }   // {Ev::Click, S.t}
 	}
@@ -279,7 +279,7 @@ public static partial class sim {
 		public Body CH = null;
 		public V2 faceB, faceC, muzC;
 		public bool hasFace = false, hasMuzzle = false;
-		public struct Hand {
+		public partial struct Hand {
 			public bool on; public Body b; public V2 l, t;
 			public bool zSet; public double tz;   // (zSet: the hand also moves it across the gun, to depth tz (m) at its grip)
 		}
@@ -300,7 +300,7 @@ public static partial class sim {
 		public bool clipSeated = false;
 		public double stripClock = -1;
 		public bool animTurning = false;          // it's turning a part (the bolt-turning grip is the animation's)
-		public struct RollHand {                  // (an unnamed struct in C++) arm: lever (m) limiting the torque; 0 = no limit
+		public partial struct RollHand {                  // (an unnamed struct in C++) arm: lever (m) limiting the torque; 0 = no limit
 			public bool on; public Body b; public double t, arm;
 			public RollHand(bool on, Body b, double t, double arm) { this.on = on; this.b = b; this.t = t; this.arm = arm; }   // {true, B, B->rmax, 0}
 		}
@@ -346,7 +346,7 @@ public static partial class sim {
 		public bool boltFree = false;             // let go by the trigger: it fires when it closes on a round
 		public double homeT = -1;                 // when it got home with nothing to fire (a moment's grace for the round to seat)
 		// gas ports (BreechDef::gas): the gas in each piston's cylinder since its bore last fired
-		public struct GasRun {
+		public partial struct GasRun {
 			public Body P = null; public double pc = 0, vol = 0, shot = -1e9, impulse = 0; public V2 start; public bool vented = false;
 			public GasRun() { }
 		}
@@ -377,7 +377,7 @@ public static partial class sim {
 		// Several chambers. Each has its own breech face, bore and state. The chamber being worked on is in the fields
 		// above (BR, CH, faceB ... gripped); useChamber() swaps another one in. Chamber 0 is the gun's first, and the one
 		// the magazine feeds. With one chamber nothing is ever swapped and everything behaves as it always has.
-		public record class Chamber : ICloneable<Chamber> {
+		public partial record class Chamber : ICloneable<Chamber> {
 			public Body BR = null; public Body CH = null;
 			public V2 faceB, faceC, muzC;
 			public bool hasFace = false, hasMuzzle = false;
@@ -408,15 +408,15 @@ public static partial class sim {
 		// what's down its bore (powder under the ball, powder poured on top of a ball that went down dry, balls, rammed),
 		// and the last shot it fired. Caps: one per chamber that a cap fires (and per cylinder chamber, after the others).
 		// A muzzle-loaded chamber's `chambered` is "there's powder in it to go off".
-		public struct Charge { public double grains = 0, over = 0; public int balls = 0; public bool rammed = true; public Charge() { } }
-		public struct Fired { public double v, mass; public int balls; }
+		public partial struct Charge { public double grains = 0, over = 0; public int balls = 0; public bool rammed = true; public Charge() { } }
+		public partial struct Fired { public double v, mass; public int balls; }
 		public List<bool> muzzleCh = new();       // (std::vector<char> flags in C++)
 		public List<Charge> charge = new();
 		public List<Fired> fired = new();
 		public List<bool> capped = new();         // (std::vector<char> flags in C++)
 		public bool handCocked = false;           // the built-in hammer is cocked by the thumb (B), not by the action (a muzzle loader)
 		public double shotPower = 1;              // this shot's push against the cartridge's (a muzzle load's own charge)
-		public struct LoadStep {
+		public partial struct LoadStep {
 			public int kind, chamber; public double dur, grains;
 			public LoadStep(int kind, int chamber, double dur, double grains) { this.kind = kind; this.chamber = chamber; this.dur = dur; this.grains = grains; }   // {s, k, stepTime(...), gr}
 		}
@@ -507,9 +507,9 @@ public static partial class sim {
 
 	// Cheats, for fun: not realistic. Every gun built while one is on uses it (bench, range, reliability tests, career);
 	// reports say so.
-	public struct Cheats { public bool autoFeed, bruteForce; }
+	public partial struct Cheats { public bool autoFeed, bruteForce; }
 
-	public struct BoreLine {
+	public partial struct BoreLine {
 		public bool ok = false; public V2 face, dir; public double faceS = 0, faceLat = 0;
 		public BoreLine() { }
 	}

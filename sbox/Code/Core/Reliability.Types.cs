@@ -6,7 +6,7 @@ namespace PolyGun;
 
 public static partial class sim {
 
-	public struct ReliabilityOptions {
+	public partial struct ReliabilityOptions {
 		public int rounds = 50;              // rounds to fire
 		public uint seed = 1;                // the same seed gives the same run
 		public double powerSpread = 0.05;    // ammunition power, +- this fraction (1 standard deviation)
@@ -16,14 +16,14 @@ public static partial class sim {
 		public ReliabilityOptions() { }
 	}
 
-	public struct ReliabilityEvent {
+	public partial struct ReliabilityEvent {
 		public int shot;                     // after this many rounds fired
 		public Malf malf;
 		public double power, limp;           // the round and the hold when it happened
 		public ReliabilityEvent(int shot, Malf malf, double power, double limp) { this.shot = shot; this.malf = malf; this.power = power; this.limp = limp; }
 	}
 
-	public record class ReliabilityReport : ICloneable<ReliabilityReport> {
+	public partial record class ReliabilityReport : ICloneable<ReliabilityReport> {
 		public bool manual = false;          // the action is worked by hand (bolt, single shot)
 		public bool singleLoad = false;      // rounds go in one at a time by hand
 		public int fired = 0;                // rounds that went off

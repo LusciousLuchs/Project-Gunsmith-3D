@@ -5,7 +5,7 @@
 namespace PolyGun;
 
 public static partial class fit {
-	public struct P3 {
+	public partial struct P3 {
 		public double x = 0, y = 0, z = 0;
 		public P3() { }
 		public P3(double x, double y, double z) { this.x = x; this.y = y; this.z = z; }
@@ -42,7 +42,7 @@ public static partial class fit {
 		}
 	}
 
-	public record class Item : ICloneable<Item> {   // an attachment fitted to the gun
+	public partial record class Item : ICloneable<Item> {   // an attachment fitted to the gun
 		public string file = "";            // its name in the Attachments folder
 		public Design att = new Design();
 		public string site = "";            // Site::key()
@@ -59,7 +59,7 @@ public static partial class fit {
 	}
 
 	// Loadouts: which attachments go where on which gun, saved apart from the gun (its blueprint is never changed)
-	public struct LoadoutEntry {
+	public partial struct LoadoutEntry {
 		public string file = "", site = "";
 		public double along = 0;
 		public bool on = true;
