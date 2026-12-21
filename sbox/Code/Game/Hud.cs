@@ -95,6 +95,7 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		title = bar.AddChild(new Label("", "title"));
 
 		card = AddChild(new Panel(this, "card"));
+		AddChild(new LayerStrip(w));   // (the layers at a glance, beside the card)
 		partBody = card.AddChild(new Panel(card, "im"));
 
 		benchCard = AddChild(new Panel(this, "card"));

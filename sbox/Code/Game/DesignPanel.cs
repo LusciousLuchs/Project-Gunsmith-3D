@@ -35,6 +35,7 @@ public sealed class DesignPanel {
 		if (im.Input("Gun##gunname", ref nm, "The design's name", "The design's name.")) { D.name = nm; w.doc.Touch(); }
 		if (w.mode == Mode.Build) ModeStrip(im);
 		if (w.tut != null && w.tut.wantTab >= 0) { tab = w.tut.wantTab; w.tut.wantTab = -1; }   // (a lesson's step opens its tab)
+		if (PartPanel.wantTab >= 0) { tab = PartPanel.wantTab; PartPanel.wantTab = -1; }   // (a button in the part's card opens another tab)
 		im.Tabs("design", D.attach.on ? ATABS : D.energy.on ? ETABS : TABS, ref tab);
 		switch (tab) {
 			case 0: PartTab(im); break;
@@ -119,14 +120,12 @@ public sealed class DesignPanel {
 		ToolPanels.Draw(w, im);   // (the tool in hand's own settings, as panel_build.cpp's tool panels)
 		if (w.sel >= 0 && w.selMore.Count > 0) PickedCard(im);
 		if (w.sel >= 0) {
-			im.BeginRow("partbtns");
-			if (im.Button("Delete", "Deletes this part (and its joints).")) { w.selMore.Clear(); w.DeleteSelected(); im.EndRow(); return; }
-			im.EndRow();
-			part.Draw(im);
+			part.Draw(im);   // (Duplicate and Delete at its foot, as the original's)
 			return;
 		}
 		if (w.selJoint >= 0) { joint.Draw(im); return; }
 		im.Heading("Nothing selected");
 		im.Muted("Click a part or a joint in the view, or pick one from the Parts tab.");
+		PartPanel.HeldSummary(im, D);
 	}
 }

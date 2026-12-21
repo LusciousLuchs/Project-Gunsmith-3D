@@ -7,6 +7,8 @@ namespace PolyGun;
 public sealed class OutlinePanel : PanelTab {
 	public OutlinePanel(Workshop w) : base(w) { }
 	static string filter = "";
+	static int renaming = -1;
+	static string rbuf = "";
 
 	static string JT_LABEL(string t) => JointPanel.JT_LABEL(t);
 	static string bname(Design D, string id) {
@@ -29,15 +31,27 @@ public sealed class OutlinePanel : PanelTab {
 
 	protected override void Body(Im im) {
 		im.Input("Filter", ref filter, "Filter");
+		if (im.Section("Mirror planes", D.mirrorPlanes.Count > 0)) edited |= MirrorPlanes.Editor(im, w);   // (0.10.9)
+		if (renaming >= 0 && (renaming >= D.bodies.Count || w.sel != renaming)) renaming = -1;
 		if (im.Section("Parts")) {
 			for (int i = 0; i < D.bodies.Count; i++) {
 				var b = D.bodies[i];
 				if (!Match(b.name)) continue;
+				if (renaming == i) {   // renaming in place
+					if (im.InputDone("##rename" + i, ref rbuf)) {
+						string t = rbuf.Trim();
+						if (t != "" && b.name != t) { b.name = t; b.nameAuto = false; edited = true; }
+						renaming = -1;
+					}
+					continue;
+				}
 				bool off = !partPickable(D, b);   // (in a hidden, locked or faint editor layer: listed, not pickable)
 				string tag = b.@fixed ? "frame" : b.magazine ? "magazine" : b.rollOn ? "turns" : !string.IsNullOrEmpty(b.weld) ? "welded" : b.layer == "none" ? "not solid" : "";
 				string label = "\u25CF  " + b.name + (tag != "" ? "   \u00B7 " + tag : "") + "###p" + i;
-				if (im.Selectable(label, w.sel == i && w.selJoint < 0, "Click to pick it out in the view. Rename it in the Part tab.", off)) {
+				bool was = w.sel == i && w.selJoint < 0;
+				if (im.Selectable(label, was, "Click to pick it out in the view. Click it again to rename it.", off)) {
 					if (off) w.Toast("That part's layer is hidden or locked: show or unlock it in the Layers tab.");
+					else if (was) { renaming = i; rbuf = b.name; }   // (the original renames on a double-click; panels here take single clicks)
 					else { w.sel = i; w.selJoint = -1; }
 				}
 			}

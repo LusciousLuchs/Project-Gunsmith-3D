@@ -203,8 +203,8 @@ public static class ToolPanels {
 		im.Muted("Click a part's surface to put an attachment point there. Attachments made for the same kind fit it.");
 		var kinds = new List<(string value, string text)>();
 		foreach (var t in mounts.commonMountTypes()) kinds.Add((t, t));
-		im.Combo("Kind##mountkind", ref w.mountType, kinds, "Attachments fit points of the same kind. Pick a common one or type your own\n(a maker's own mount, say): the attachment designer will offer the same names.");
-		im.Input("Your own##mountown", ref w.mountType, "A kind of your own");
+		im.Combo("Kind##mountkind", ref PartPanel.mountType, kinds, "Attachments fit points of the same kind. Pick a common one or type your own\n(a maker's own mount, say): the attachment designer will offer the same names.");
+		im.Input("Your own##mountown", ref PartPanel.mountType, "A kind of your own");
 	}
 
 	// ---------------------------------------------------------------- the Operation tab's point buttons

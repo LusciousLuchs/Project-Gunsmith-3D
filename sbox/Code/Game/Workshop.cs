@@ -159,6 +159,7 @@ public sealed partial class Workshop : Component {
 		if (mode != Mode.Pose) DrawJoints();
 		Round3DUpdate();
 		BenchDraw();   // (Workshop.Bench.cs: bolt handles, attachments, energy shots, the fitting bench, the travel graph)
+		PanelDraw();   // (Workshop.PanelDraw.cs: mirror planes, ammo counters)
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
 		ViewFrame();   // (Workshop.View.cs)

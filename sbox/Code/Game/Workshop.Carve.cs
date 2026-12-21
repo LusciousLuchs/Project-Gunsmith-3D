@@ -15,10 +15,10 @@ namespace PolyGun;
 public sealed partial class Workshop {
 	public double holeH = 6;                  // a cut's height across (not circles; holeSize is its width)
 	Vector2 holeAnchor;                       // where the hole's first click was (a later click sizes it from there)
-	public int selCarve = -1;                 // the selected part's picked cut
+	public int selCarve { get => PartPanel.selCarve; set => PartPanel.selCarve = value; }   // the selected part's picked cut (shared with its card's list)
 	public bool cutPick;                      // "Pick cuts in the view": a press on a cut picks it, with any tool
-	public string mountType = "Bayonet lug";  // the kind of attachment point the Mount tool puts down
-	public int selMount = -1;                 // the selected part's picked attachment point
+	public string mountType { get => PartPanel.mountType; set => PartPanel.mountType = value; }   // the kind of attachment point the Mount tool puts down
+	public int selMount { get => PartPanel.selMount; set => PartPanel.selMount = value; }   // the selected part's picked attachment point
 	int holeStage;                            // 0 pressed (a drag sizes it), 1 sized by moving the mouse, 2 turned by it
 	CarveDef holeSized;
 	double holeAng0;
