@@ -30,6 +30,7 @@ public sealed class Doc {
 		version++;
 	}
 	public void NewGun() { Replace(loadPreset("blank"), ""); }
+	public void NewAttachment() { var d = new Design(); d.name = "New attachment"; d.attach.on = true; d.attach.job = "optic"; Replace(d, ""); }   // (New > A new attachment)
 
 	// ---------------------------------------------------------------- opening and saving
 	public static string DirOf(Design d) => d.attach.on ? ATTACHMENTS : d.energy.on ? ENERGY : BLUEPRINTS;

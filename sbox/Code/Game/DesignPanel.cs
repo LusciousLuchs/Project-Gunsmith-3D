@@ -14,7 +14,7 @@ public sealed class DesignPanel {
 	readonly JointPanel joint;
 	readonly OperationPanel operation;
 	public int tab = 0;
-	static readonly string[] TABS = { "Part", "Look", "Operation", "Parts", "Layers" }, ETABS = { "Part", "Look", "Energy", "Parts", "Layers" };
+	static readonly string[] TABS = { "Part", "Look", "Operation", "Parts", "Layers" }, ETABS = { "Part", "Look", "Energy", "Parts", "Layers" }, ATABS = { "Part", "Look", "Attachment", "Parts", "Layers" };
 
 	public DesignPanel(Workshop w) {
 		this.w = w;
@@ -34,7 +34,7 @@ public sealed class DesignPanel {
 		string nm = D.name;
 		if (im.Input("Gun##gunname", ref nm, "The design's name", "The design's name.")) { D.name = nm; w.doc.Touch(); }
 		if (w.mode == Mode.Build) ModeStrip(im);
-		im.Tabs("design", D.energy.on ? ETABS : TABS, ref tab);
+		im.Tabs("design", D.attach.on ? ATABS : D.energy.on ? ETABS : TABS, ref tab);
 		switch (tab) {
 			case 0: PartTab(im); break;
 			case 1: look.Draw(im); break;
