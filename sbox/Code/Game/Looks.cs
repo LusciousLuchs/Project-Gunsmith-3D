@@ -1,7 +1,9 @@
 // How a part looks: what it's made of (how metallic and how rough: gfx.cpp setSurfaceFor), the finish picture laid on
 // it (the original's built-in finishes, copied into textures/finishes, or the player's own from Textures in the data
 // folder), see-through parts and glowing ones. One material per look, copied at run time from three plain ones
-// (materials/polygun/part, part_clear, part_glow); the part's colour is the renderer's tint, as before.
+// (materials/polygun/part, part_clear, part_glow); the part's colour is the renderer's tint, as before. The finish's
+// relief and the part's roughness go in through its Normal texture (Relief.cs): s&box raises the texture's blue to the
+// material's RoughnessScaleFactor, so that's an exponent here, not a scale.
 // Not yet: the rust and grime pictures (wornTexture): a worn part only goes rough and dull here.
 using Sandbox;
 
@@ -108,23 +110,35 @@ public static class Looks {
 		int kind = b.glows && !b.magazine ? 2 : b.opacity < 0.99 ? 1 : 0;
 		var (metal, rough) = Surface(b.material, b.wear);
 		string pic = b.texture ?? "";
-		string key = sprintf("%d|%.2f|%.2f|%s", kind, metal, rough, pic);
+		double bump = pic == "" ? 0 : Math.Round(b.bump, 2);
+		string key = sprintf("%d|%.2f|%.2f|%s|%.2f", kind, metal, rough, pic, bump);
 		if (made.TryGetValue(key, out var m)) return m;
-		var bm = Base(kind);
-		m = null;
-		if (bm != null) {
-			try {
-				m = bm.CreateCopy();
-				if (m != null) {
-					m.Set("g_flMetalness", metal);
-					m.Set("g_flRoughnessScaleFactor", rough);
-					var t = Picture(pic);
-					if (t != null) m.Set("Color", t);
-				}
-			} catch (Exception) { m = bm; }
-		}
+		m = Make(kind, metal, rough, pic, bump);
 		made[key] = m;
 		return m;
+	}
+	// a plain shiny surface with no picture (the rounds' brass and lead, a shotshell's hull)
+	public static Material Shine(float metal, float rough) {
+		string key = sprintf("s|%.2f|%.2f", metal, rough);
+		if (made.TryGetValue(key, out var m)) return m;
+		m = Make(0, metal, rough, "", 0);
+		made[key] = m;
+		return m;
+	}
+	static Material Make(int kind, float metal, float rough, string pic, double bump) {
+		var bm = Base(kind);
+		if (bm == null) return null;
+		try {
+			var m = bm.CreateCopy();
+			if (m == null) return bm;
+			m.Set("g_flMetalness", metal);
+			m.Set("g_flRoughnessScaleFactor", Relief.Exponent(rough));
+			var t = Picture(pic);
+			if (t != null) m.Set("Color", t);
+			var n = Relief.For(t != null ? pic : "", bump, rough);
+			if (n != null) m.Set("Normal", n);
+			return m;
+		} catch (Exception) { return bm; }
 	}
 	// the tint: the part's colour, its glow colour when it glows, and how solid it looks in the alpha
 	public static Color Tint(BodyDef b) {

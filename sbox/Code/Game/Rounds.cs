@@ -108,4 +108,13 @@ public static class Rounds {
 		return lead ? Color.FromBytes(128, 130, 136) : Color.FromBytes(184, 102, 62);
 	}
 	public static Color HullColor(Cartridge c) { var h = Models.Rgba(c.hullColor); return new Color(h.r, h.g, h.b, 1); }
+	// how shiny each piece is (render.cpp drawCartridgeAt: brass 1 / 0.3): a metal case and jacket, a dull paper or
+	// lead one, painted shells and plastic hulls not metal at all
+	public static Material CaseLook(Cartridge c) => !c.burnsAway() ? Looks.Shine(1f, 0.3f) : Looks.Shine(0f, 0.8f);
+	public static Material BulletLook(Cartridge c) {
+		if (c.bodyColor != 0 || c.explosive()) return Looks.Shine(0.2f, 0.5f);
+		bool lead = c.kind == "paper" || c.kind == "muzzle";
+		return lead ? Looks.Shine(0.8f, 0.55f) : Looks.Shine(1f, 0.32f);
+	}
+	public static Material HullLook(Cartridge c) => Looks.Shine(0f, 0.45f);
 }

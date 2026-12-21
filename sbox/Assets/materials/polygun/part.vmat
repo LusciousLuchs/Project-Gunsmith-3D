@@ -1,15 +1,16 @@
 // A gun part: lit, solid. Its colour is the renderer's tint; how metallic and rough it is, and its finish picture, are
-// set on a copy of this material at run time (Looks.cs)
+// set on a copy of this material at run time (Looks.cs). The shader raises the packed roughness (0.2 here, and in the
+// Normal texture Relief.cs makes) to RoughnessScaleFactor, so that's an exponent: 0.3715 gives 0.55.
 "Layer0"
 {
 	"shader"		"shaders/standard.shader"
 	"g_flModelTintAmount"		"1.000000"
 	"g_vColorTint"		"[1.000000 1.000000 1.000000 0.000000]"
 	"g_flMetalness"		"0.000000"
-	"g_flRoughnessScaleFactor"		"0.550000"
+	"g_flRoughnessScaleFactor"		"0.371457"
 	"g_bFogEnabled"		"1"
 	"TextureColor"		"[1.000000 1.000000 1.000000 1.000000]"
 	"TextureAmbientOcclusion"		"[1.000000 1.000000 1.000000 0.000000]"
-	"TextureRoughness"		"[1.000000 1.000000 1.000000 0.000000]"
+	"TextureRoughness"		"[0.200000 0.200000 0.200000 0.000000]"
 	"TextureNormal"		"[0.501961 0.501961 1.000000 0.000000]"
 }

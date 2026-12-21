@@ -144,7 +144,24 @@ the base of each tab: set `edited`, and it commits (one undo step) unless a numb
 Layers (`LayersPanel`). Parts look like their material (`Looks.cs`: setSurfaceFor's metalness and roughness, the
 built-in finishes copied from `assets/textures` into `Assets/textures/finishes`, the player's pictures from the
 Textures folder) through three base materials in `materials/polygun` (plain, see-through, glowing) copied per look.
-Not yet: rust and scratch pictures (wornTexture), relief and parallax.
+s&box's standard shader reads one Normal texture: a hemi-octahedral normal in rg, roughness in b raised to
+`RoughnessScaleFactor` (an exponent, not a scale: the first port set it to the roughness over a packed 1, so every
+part drew fully rough). `Relief.cs` makes that texture at run time per picture, Relief slider and roughness: the level
+texel's blue is `Relief.BASE` 0.2 and the material's exponent `Relief.Exponent(r)` = ln r / ln 0.2 (0..2 for r >= 0.04),
+so a part's roughness comes out exactly; the bumps from `textures/finishes/<id>_h.png` (copied from assets/textures;
+the owner's three and player pictures from brightness, blurred, stretched, as usertex.cpp) at the RELIEF depths of
+embed_textures.py x bump/0.5, hollows rougher by 0.3 min(1, 2 bump) (the original's hR); every mip level packed here.
+`Models.UvTangent` gives each corner its tangent along u, w = -1 where cross(normal, tangent) runs along v: the shader
+turns the map's y against the bitangent ("positive Y down"), so the map's y runs down the picture. GameRun's `looks`
+group checks it the way the shader reads it (bumps raised with the picture either way round, roughness exact). The
+height pictures and these materials are listed in the project's Resources (they're loaded by name). The workshop:
+s&box's `skybox_workshop` sky (reflections and the backdrop), ACES tone mapping without auto exposure, and SSAO at a
+1 inch reach (`Workshop.MakeSurroundings`). Rounds are metal (`Rounds.CaseLook` and friends). Not yet: rust and
+scratch pictures (wornTexture), parallax (the standard shader has none).
+
+Frame rate: GameRun's "1700 frames a second" check is the s&box editor's uncapped rate (`fps_max` 0 by default) with
+the slow motion after each shot, so tiny frames still cycle the gun; the physics runs in whole fixed substeps, so the
+rate doesn't change what a gun does. Players cap it with s&box's own setting (`fps_max`, vsync).
 
 Career mode's core (`Code/Core/Career*.cs`, `Places.cs`) is career.cpp and places.cpp as they are; `ref career <seed>`
 plays 60 days by a fixed script and must print exactly what `polyref career <seed>` prints (`Tests/ref/career_*.txt`).

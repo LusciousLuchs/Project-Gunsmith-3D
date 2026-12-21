@@ -83,12 +83,12 @@ public sealed class GunView {
 	}
 
 	// ---------------------------------------------------------------- rounds
-	void Piece(PartModel pm, Color c, Vector3 at, Rotation rot, sim.Body sb) {
+	void Piece(PartModel pm, Color c, Material look, Vector3 at, Rotation rot, sim.Body sb) {
 		if (pm?.model == null) return;
 		var go = Take(out var r);
 		if (r.Model != pm.model) r.Model = pm.model;
 		r.Tint = c;
-		if (r.MaterialOverride != null) r.MaterialOverride = null;   // (a pooled renderer may have drawn a part before)
+		if (r.MaterialOverride != look) r.MaterialOverride = look;   // (a pooled renderer may have drawn a part before)
 		go.LocalPosition = at;
 		go.LocalRotation = rot;
 		shown.Add(new Shown { tmpl = -1, sb = sb, go = go, pm = pm });
@@ -99,9 +99,9 @@ public sealed class GunView {
 		var up = MathF.Abs(dir.z) < 0.95f ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0);
 		var rot = Rotation.LookAt(dir, up);
 		Color Shade(Color k) => bright == 1 ? k : new Color(MathF.Min(1, k.r * bright), MathF.Min(1, k.g * bright), MathF.Min(1, k.b * bright), 1);
-		if (!(c.burnsAway() && caseOnly)) Piece(rm.@case, Shade(Rounds.CaseColor(c)), at, rot, sb);
-		if (!caseOnly && rm.bullet != null) Piece(rm.bullet, Shade(Rounds.BulletColor(c)), at, rot, sb);
-		if (rm.hull != null) Piece(caseOnly ? rm.hullFired : rm.hull, Shade(Rounds.HullColor(c)), at, rot, sb);
+		if (!(c.burnsAway() && caseOnly)) Piece(rm.@case, Shade(Rounds.CaseColor(c)), Rounds.CaseLook(c), at, rot, sb);
+		if (!caseOnly && rm.bullet != null) Piece(rm.bullet, Shade(Rounds.BulletColor(c)), Rounds.BulletLook(c), at, rot, sb);
+		if (rm.hull != null) Piece(caseOnly ? rm.hullFired : rm.hull, Shade(Rounds.HullColor(c)), Rounds.HullLook(c), at, rot, sb);
 	}
 	// a round in a chamber: its head at the face, pointing toward the muzzle, carried by the part (design ids)
 	void Chambered(sim.Sim S, string bodyId, V2 face, bool caseOnly, Cartridge cart, V2? muzzle) {

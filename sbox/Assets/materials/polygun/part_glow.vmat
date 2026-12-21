@@ -8,6 +8,6 @@
 	"g_bFogEnabled"		"0"
 	"TextureColor"		"[1.000000 1.000000 1.000000 1.000000]"
 	"TextureAmbientOcclusion"		"[1.000000 1.000000 1.000000 0.000000]"
-	"TextureRoughness"		"[1.000000 1.000000 1.000000 0.000000]"
+	"TextureRoughness"		"[0.200000 0.200000 0.200000 0.000000]"
 	"TextureNormal"		"[0.501961 0.501961 1.000000 0.000000]"
 }

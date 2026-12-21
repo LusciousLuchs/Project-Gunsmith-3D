@@ -121,7 +121,7 @@ namespace Sandbox {
 		public string ReadAllText(string path) => null;
 		public Span<byte> ReadAllBytes(string path) => default;
 	}
-	public static class FileSystem { public static BaseFileSystem Data => null; }
+	public static class FileSystem { public static BaseFileSystem Data => null; public static BaseFileSystem Mounted => null; }
 
 	public class Material {
 		public static Material Load(string filename) => null;
@@ -133,9 +133,18 @@ namespace Sandbox {
 	public partial class Texture {
 		public static Texture Load(string path_or_url, bool warnOnMissing = true) => null;
 		public static Texture LoadFromFileSystem(string filepath, BaseFileSystem filesystem, bool warnOnMissing = true) => null;
+		public static Texture2DBuilder Create(int width, int height, ImageFormat format = ImageFormat.RGBA8888) => new();
 	}
 	public struct Vertex {
-		public Vertex(in Vector3 position, in Vector3 normal, in Vector3 tangent, in Vector4 texCoord0) { }
+		public Vector3 Position;
+		public Color32 Color;
+		public Vector3 Normal;
+		public Vector4 TexCoord0;
+		public Vector4 TexCoord1;
+		public Vector4 Tangent;
+		public Vertex(in Vector3 position, in Vector3 normal, in Vector3 tangent, in Vector4 texCoord0) : this() {
+			Position = position; Normal = normal; TexCoord0 = texCoord0; Tangent = new Vector4(tangent.x, tangent.y, tangent.z, -1.0f);
+		}
 	}
 	public class Mesh {
 		public Mesh(Material material = null) { }
@@ -212,6 +221,35 @@ namespace Sandbox {
 	public partial class SoundHandle { public float Volume { get; set; } public float Pitch { get; set; } public float SpacialBlend { get; set; } public bool IsPlaying => false; public void Stop(float fadeTime = 0) { } }
 	public static partial class Sound { public static SoundHandle PlayFile(SoundFile soundFile, float volume = 1, float pitch = 1, float delay = 0, float fadeInTime = 0) => null; }
 	public class ScreenPanel : Component { public UI.Panel GetPanel() => null; }
+	// the workshop's surroundings (Scene/Components/Render/SkyBox2D.cs, PostProcessing/BasePostProcess.cs,
+	// PostProcessing/Effects/Tonemapping.cs, AmbientOcclusion.cs)
+	public class SkyBox2D : Component { public Color Tint { get; set; } = Color.White; public bool SkyIndirectLighting { get; set; } = true; public Material SkyMaterial { get; set; } }
+	public abstract class BasePostProcess : Component { }
+	public abstract class BasePostProcess<T> : BasePostProcess where T : BasePostProcess { }
+	public class Tonemapping : BasePostProcess<Tonemapping> {
+		public enum TonemappingMode { HableFilmic = 1, ACES, ReinhardJodie, Linear, AgX }
+		public TonemappingMode Mode { get; set; } = TonemappingMode.HableFilmic;
+		public bool AutoExposureEnabled { get; set; } = true;
+		public float ExposureCompensation { get; set; } = 0.0f;
+	}
+	public sealed class AmbientOcclusion : BasePostProcess<AmbientOcclusion> { public float Intensity { get; set; } = 1.0f; public int Radius { get; set; } = 128; }
+	// textures made in code and pictures read from files (Sandbox.Graphics/Textures/Builder, Bitmap; Sandbox.System Color32)
+	public enum ImageFormat : int { None = -3, Default = -2, RGBA8888 = 0 }
+	public partial struct Texture2DBuilder {
+		public Texture2DBuilder() { }
+		public Texture2DBuilder WithName(string name) => this;
+		public Texture2DBuilder WithMips() => this;
+		public Texture2DBuilder WithData(byte[] data) => this;
+		public Texture Finish() => null;
+	}
+	public struct Color32 { public byte r; public byte g; public byte b; public byte a; }
+	public sealed partial class Bitmap : IDisposable {
+		public static Bitmap CreateFromBytes(byte[] data) => null;
+		public int Width { get; private set; }
+		public int Height { get; private set; }
+		public Color32[] GetPixels32() => null;
+		public void Dispose() { }
+	}
 }
 
 namespace Sandbox.UI {

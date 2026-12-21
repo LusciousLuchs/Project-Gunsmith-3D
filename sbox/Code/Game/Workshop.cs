@@ -81,6 +81,30 @@ public sealed partial class Workshop : Component {
 		var f = fill.AddComponent<DirectionalLight>();
 		f.LightColor = new Color(0.28f, 0.32f, 0.40f);
 		f.Shadows = false;
+		MakeSurroundings();
+	}
+
+	// What makes metal look like metal and corners look solid (s&box's own pieces, set up as its sample scenes do): a
+	// sky for shiny parts to reflect (also the backdrop), tone mapping, and shading in corners (the original's 25 mm
+	// reach: one inch here). Each is left out quietly if s&box won't make it.
+	public const string SKY = "materials/skybox/skybox_workshop.vmat";
+	void MakeSurroundings() {
+		try {
+			var sky = new GameObject(GameObject, true, "Sky");
+			var sb = sky.AddComponent<SkyBox2D>();
+			var m = Material.Load(SKY);
+			if (sb != null && m != null) sb.SkyMaterial = m;
+		} catch (Exception) { }
+		var cam = Cam?.GameObject;
+		if (cam == null) return;
+		try {
+			var tm = cam.GetComponent<Tonemapping>() ?? cam.AddComponent<Tonemapping>();
+			if (tm != null) { tm.Mode = Tonemapping.TonemappingMode.ACES; tm.AutoExposureEnabled = false; tm.ExposureCompensation = 0; }
+		} catch (Exception) { }
+		try {
+			var ao = cam.GetComponent<AmbientOcclusion>() ?? cam.AddComponent<AmbientOcclusion>();
+			if (ao != null) { ao.Radius = 1; ao.Intensity = 0.8f; }
+		} catch (Exception) { }
 	}
 
 	public void Toast(string t) { toastText = t ?? ""; toastT = MathF.Min(8f, 2.5f + toastText.Length / 40f); }
