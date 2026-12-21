@@ -1051,7 +1051,7 @@ public sealed partial class Workshop {
 		if (Ctrl && Input.Keyboard.Pressed("v")) { PasteClipboard(); return; }
 		if (Input.Keyboard.Pressed("del") || (!Ctrl && Input.Keyboard.Pressed("backspace"))) { DeleteSel(); return; }
 		if (PartSel) {
-			double st = GRID * (Shift ? 10 : 1), dx = 0, dy = 0;
+			double st = Prefs.Nudge * (Shift ? 10 : 1), dx = 0, dy = 0;
 			if (Input.Keyboard.Pressed("leftarrow")) dx = -st;
 			if (Input.Keyboard.Pressed("rightarrow")) dx = st;
 			if (Input.Keyboard.Pressed("uparrow")) dy = -st;

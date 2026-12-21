@@ -34,6 +34,7 @@ public sealed class DesignPanel {
 		string nm = D.name;
 		if (im.Input("Gun##gunname", ref nm, "The design's name", "The design's name.")) { D.name = nm; w.doc.Touch(); }
 		if (w.mode == Mode.Build) ModeStrip(im);
+		if (w.tut != null && w.tut.wantTab >= 0) { tab = w.tut.wantTab; w.tut.wantTab = -1; }   // (a lesson's step opens its tab)
 		im.Tabs("design", D.energy.on ? ETABS : TABS, ref tab);
 		switch (tab) {
 			case 0: PartTab(im); break;

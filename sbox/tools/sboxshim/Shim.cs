@@ -204,7 +204,7 @@ namespace Sandbox {
 		public ShadowRenderType RenderType { get; set; }
 		public enum ShadowRenderType { On, Off, ShadowsOnly }
 	}
-	public class CameraComponent : Component {
+	public partial class CameraComponent : Component {
 		public float FieldOfView { get; set; } = 60;
 		public float ZNear { get; set; } = 10;
 		public float ZFar { get; set; } = 10000;

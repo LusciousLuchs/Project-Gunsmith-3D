@@ -48,6 +48,7 @@ public sealed partial class Workshop : Component {
 		Current = this;
 		files = new DataFiles();
 		setUserCartridgesDir("Rounds");
+		ViewStart();   // (Workshop.View.cs: the settings)
 		Mouse.Visibility = MouseVisibility.Visible;
 		doc = new Doc { toast = Toast };
 		bench = new Bench(Toast);
@@ -157,12 +158,13 @@ public sealed partial class Workshop : Component {
 		if (mode != Mode.Pose) DrawJoints();
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
+		ViewFrame();   // (Workshop.View.cs)
 		autosaveT += Time.Delta;
-		if (autosaveT > 5) { autosaveT = 0; if (doc.dirty) Autosave(); }
+		if (autosaveT > AutosaveEvery) { autosaveT = 0; if (doc.dirty) Autosave(); }
 	}
 
 	void Autosave() {
-		if (doc == null || !doc.dirty) return;
+		if (doc == null || !doc.dirty || Prefs.autosave == 3) return;
 		files.write(AUTOSAVE, designToJson(doc.design));
 		files.write("autosave.name", doc.fileName);
 	}
@@ -180,7 +182,8 @@ public sealed partial class Workshop : Component {
 		if (Ctrl && Input.Keyboard.Pressed("y")) { Redo(); return; }
 		if (Input.Keyboard.Pressed("tab")) SetMode(mode == Mode.Build ? Mode.Test : Mode.Build);
 		if (Input.Keyboard.Pressed("f")) { if (mode == Mode.Pose) PoseCamera(); else FitView(); }
-		if (Input.Keyboard.Pressed("v")) SideView();
+		if (Input.Keyboard.Pressed("v")) VKey();
+		if (ViewKeys()) return;   // (Workshop.View.cs: number pad, X-ray, cutaway)
 		if (mode == Mode.Pose) { if (Input.Keyboard.Pressed("escape") && rig != null) rig.posePicked = -1; return; }
 		if (mode == Mode.Test) {
 			if (Input.Keyboard.Pressed("space")) bench.FirePressed();
@@ -218,8 +221,8 @@ public sealed partial class Workshop : Component {
 		if (button == 0 && enterHold) return;   // (Enter finished a drag while the button was still down)
 		pressAt = last = Mouse.Position;
 		dragLive = false;
-		if (button == 1) { dragKind = 1; return; }
-		if (button == 2) { dragKind = 2; return; }
+		if (RefPressed(button)) return;   // (Workshop.Refs.cs: a reference picture's step)
+		if (button == 1 || button == 2) { dragKind = OrbitOrPan(button); return; }
 		if (!RayAt(Mouse.Position, out var ray)) { dragKind = 0; return; }
 		if (mode == Mode.Pose) { PosePressed(ray); return; }
 		if (mode == Mode.Test) {
@@ -259,12 +262,12 @@ public sealed partial class Workshop : Component {
 		if (dragKind == 5 && button == 0) { ToolReleased(); dragKind = 0; }
 		if (dragKind == 6 && button == 0) { JointReleased(); dragKind = 0; }
 		if (dragKind == 7 && button == 0) PoseReleased();
-		if ((dragKind == 1 && button == 1) || (dragKind == 2 && button == 2) || ((dragKind == 3 || dragKind == 4) && button == 0)) dragKind = 0;
+		if ((dragKind == 1 && button == OrbitBtn) || (dragKind == 2 && button == PanBtn) || ((dragKind == 3 || dragKind == 4) && button == 0)) dragKind = 0;
 	}
 	public void ViewWheel(float w) {
 		if (mode == Mode.Pose && dragKind == 0 && PoseWheel(w)) return;
 		if (dragKind == 4 && bench.Holding) { bench.Across(w * 2); return; }   // across the gun, 2 mm a click
-		dist *= MathF.Pow(0.88f, w);
+		dist *= MathF.Pow(0.88f, ZoomSteps(w));
 		dist = Math.Clamp(dist, 0.5f, 400f);
 	}
 
@@ -368,6 +371,7 @@ public sealed partial class Workshop : Component {
 		cam.WorldPosition = target - rot.Forward * dist;
 		cam.ZNear = MathF.Max(0.05f, dist * 0.02f);
 		cam.ZFar = MathF.Max(500f, dist * 40f);
+		OrthoApply(cam, rot);
 		if (keyLight != null) keyLight.WorldRotation = Rotation.From(pitch + 35, yaw + 25, 0);   // the key light follows the view, from above and to the left
 	}
 	public void SideView() { yaw = 90; pitch = 0; if (mode == Mode.Pose && rig != null) target = Space.FromDraw(rig.gunMidWorld().x, rig.gunMidWorld().y, rig.gunMidWorld().z); }
