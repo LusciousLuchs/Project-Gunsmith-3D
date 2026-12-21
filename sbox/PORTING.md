@@ -163,6 +163,19 @@ Frame rate: GameRun's "1700 frames a second" check is the s&box editor's uncappe
 the slow motion after each shot, so tiny frames still cycle the gun; the physics runs in whole fixed substeps, so the
 rate doesn't change what a gun does. Players cap it with s&box's own setting (`fps_max`, vsync).
 
+Holes (the first shake-down in s&box: 1.6 s freezes and a slow first load): part models are built on the main thread
+(`GunView.Models_`, cached per part by `Models.PartKey`), and the BSP cut split every face of a part along every
+plane of each hole: the revolver's cylinder 3.4 s, 39,700 triangles. `csg.subtract` now cuts only A's surface inside
+B's box (each polygon clipped at the box's faces, 0.01 mm out; the rest comes through unchanged; nothing in the box:
+one inside test by ray parity, a sealed hollow's walls turned in). Not in the C++. Using whole polygons that merely
+reached the box was wrong: a polygon running out of the box past other surface misjudged B's faces (a slanted hole at
+a block's corner, 0.04%). GameRun's `cuts` group compares it with the whole cut (`csg.nearOnly` false): volume, area
+and area facing each way on every example part with cuts and 120 random parts (blocks, L shapes, rounded, wedged,
+hollow sealed and open, rods; every hole shape, straight, from the sides, slanted, through or part way, on edges),
+worst difference 1e-7; 900 more by `GAMERUN_CUTSEED`/`GAMERUN_CUTN`: none differ. Cylinder 3.4 s -> 0.08 s (12,472
+triangles), example parts 3.8 s -> 0.08 s all told; 40 holes in a slide 61 ms (`GAMERUN_TIMES=1`). Not yet: building
+models on a worker thread (the original's `cutJob`); with these times it hasn't been needed.
+
 Career mode's core (`Code/Core/Career*.cs`, `Places.cs`) is career.cpp and places.cpp as they are; `ref career <seed>`
 plays 60 days by a fixed script and must print exactly what `polyref career <seed>` prints (`Tests/ref/career_*.txt`).
 The s&box side: `CareerFiles` (careermode.cpp: careers under `Career/<name>/career.json`, the last played order in

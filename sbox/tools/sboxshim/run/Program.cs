@@ -31,6 +31,7 @@ static partial class Run {
 	static partial void CareerChecks();      // (CareerChecks.cs: career mode's screens and shop)
 	static partial void PoseChecks();        // (PoseChecks.cs: Pose and animations on the mannequin)
 	static partial void LookChecks();        // (LookChecks.cs: how parts look: roughness, relief, tangents)
+	static partial void CutChecks();         // (CutChecks.cs: holes cut only where they are give the whole cut's shape)
 	static int fails;
 	static void CHECK(bool ok, string what) { if (!ok) fails++; Console.WriteLine((ok ? "ok:   " : "FAIL: ") + what); }
 
@@ -40,13 +41,14 @@ static partial class Run {
 		Directory.CreateDirectory(tmp);
 		files = new DiskFiles(tmp);
 		var toasts = new List<string>();
-		string only = Environment.GetEnvironmentVariable("GAMERUN_ONLY") ?? "";   // (one group of checks: pose, career, joint, operation, looks)
+		string only = Environment.GetEnvironmentVariable("GAMERUN_ONLY") ?? "";   // (one group of checks: pose, career, joint, operation, looks, cuts)
 		if (only != "") {
 			if (only == "pose") PoseChecks();
 			else if (only == "career") CareerChecks();
 			else if (only == "joint") JointChecks();
 			else if (only == "operation") OperationChecks();
 			else if (only == "looks") LookChecks();
+			else if (only == "cuts") CutChecks();
 			Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");
 			return fails == 0 ? 0 : 1;
 		}
@@ -158,6 +160,7 @@ static partial class Run {
 		CareerChecks();
 		PoseChecks();
 		LookChecks();
+		CutChecks();
 
 		try { Directory.Delete(tmp, true); } catch (Exception) { }
 		Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");

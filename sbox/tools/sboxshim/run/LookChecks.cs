@@ -121,5 +121,53 @@ static partial class Run {
 		float lo = 1, hi = 0; foreach (var x in bh) { lo = MathF.Min(lo, x); hi = MathF.Max(hi, x); }
 		CHECK(lo < 0.02f && hi > 0.98f, sprintf("a picture's brightness stretched to heights %.2f..%.2f", lo, hi));
 		CHECK(Relief.SizeFor(1024, 700) == 512 && Relief.SizeFor(300, 200) == 128, "pictures go to a square power of two, 512 at most");
+
+		// 7. (measured, not checked) how long a gun's parts take to build, and a finish's relief texture
+		if (Environment.GetEnvironmentVariable("GAMERUN_TIMES") != null) {
+			foreach (var f in Directory.GetFiles("../../../Tests/ref", "*.json")) {
+				if (!Doc.Parse(File.ReadAllText(f), out var g, out _)) continue;
+				var sw = System.Diagnostics.Stopwatch.StartNew();
+				double worstMs = 0; string worstName = "";
+				foreach (var b in g.bodies) {
+					var one = System.Diagnostics.Stopwatch.StartNew();
+					partmesh.buildPartMesh(b, g);
+					if (one.Elapsed.TotalMilliseconds > worstMs) { worstMs = one.Elapsed.TotalMilliseconds; worstName = b.name; }
+				}
+				Console.WriteLine($"   {Path.GetFileName(f),-24} {g.bodies.Count,3} parts {sw.Elapsed.TotalMilliseconds,8:0} ms, slowest {worstName} {worstMs:0} ms");
+			}
+			if (Doc.Parse(File.ReadAllText("../../../Tests/ref/revolver.json"), out var rv, out _)) {
+				var cy = rv.bodies.Find(b => b.name.StartsWith("Cylinder"));
+				var dd = cy.Clone();
+				var cc = centroidOf(dd);
+				var sw = System.Diagnostics.Stopwatch.StartNew();
+				var mb = partmesh.partBase(dd, cc);
+				double tb = sw.Elapsed.TotalMilliseconds; sw.Restart();
+				var cut = partmesh.partCutters(dd, cc, rv);
+				double tc = sw.Elapsed.TotalMilliseconds; sw.Restart();
+				int polys = 0; foreach (var c in cut) polys += c.Count;
+				var ct = partmesh.carveTris(mb.v, mb.n, cut);
+				Console.WriteLine($"   cylinder: base {mb.vertexCount / 3} triangles {tb:0} ms, {cut.Count} cutters ({polys} faces) {tc:0} ms, cut {sw.Elapsed.TotalMilliseconds:0} ms -> {ct.v.Count / 9} triangles");
+			}
+			if (Doc.Parse(File.ReadAllText("../../../Tests/ref/blowback.json"), out var bb, out _)) {   // 40 holes in the slide
+				var sl = bb.bodies.Find(b => b.name.StartsWith("Slide")) ?? bb.bodies[0];
+				var r2 = new Random(3);
+				double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+				foreach (var p in sl.pts) { x0 = Math.Min(x0, p.x); x1 = Math.Max(x1, p.x); y0 = Math.Min(y0, p.y); y1 = Math.Max(y1, p.y); }
+				for (int i = 0; i < 40; i++) {
+					var cv = new CarveDef(); cv.shape = i % 3 == 0 ? "rect" : "circle"; cv.w = cv.h = 2 + r2.NextDouble() * 3;
+					cv.at = new V2(x0 + (x1 - x0) * r2.NextDouble(), y0 + (y1 - y0) * r2.NextDouble()); cv.atZ = sl.thick / 2; cv.dz = -1; cv.depth = 0;
+					sl.carves.Add(cv);
+				}
+				var sw = System.Diagnostics.Stopwatch.StartNew();
+				var mm = partmesh.buildPartMesh(sl, bb);
+				Console.WriteLine($"   {sl.name} with 40 holes: {sw.Elapsed.TotalMilliseconds:0} ms, {mm.vertexCount / 3} triangles");
+			}
+			var hh = new float[512 * 512];
+			var rnd = new Random(1);
+			for (int i = 0; i < hh.Length; i++) hh[i] = (float)rnd.NextDouble();
+			var s2 = System.Diagnostics.Stopwatch.StartNew();
+			Relief.Pack(hh, 512, 0.01f, 0.4f, 0.15f);
+			Console.WriteLine($"   relief texture 512: {s2.Elapsed.TotalMilliseconds:0} ms");
+		}
 	}
 }
