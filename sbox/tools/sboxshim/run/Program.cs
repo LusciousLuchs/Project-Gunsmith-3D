@@ -28,6 +28,8 @@ sealed class DiskFiles : IFiles {
 static partial class Run {
 	static partial void OperationChecks();   // (OperationChecks.cs: the Operation tab)
 	static partial void JointChecks();       // (JointChecks.cs: the joint panel)
+	static partial void CareerChecks();      // (CareerChecks.cs: career mode's screens and shop)
+	static partial void PoseChecks();        // (PoseChecks.cs: Pose and animations on the mannequin)
 	static int fails;
 	static void CHECK(bool ok, string what) { if (!ok) fails++; Console.WriteLine((ok ? "ok:   " : "FAIL: ") + what); }
 
@@ -142,6 +144,8 @@ static partial class Run {
 		PanelChecks();
 		OperationChecks();
 		JointChecks();
+		CareerChecks();
+		PoseChecks();
 
 		try { Directory.Delete(tmp, true); } catch (Exception) { }
 		Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");
