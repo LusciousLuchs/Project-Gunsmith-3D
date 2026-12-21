@@ -76,9 +76,7 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 
 		bar = AddChild(new Panel(this, "bar"));
 		if (CareerMode.ReturnScene != null) bar.AddChild(new Button("Back to the shop", () => CareerMode.BackToShop()));
-		bar.AddChild(new Button("Open", () => open.Show()));
-		bar.AddChild(new Button("Save", () => w.doc.Save()));
-		bar.AddChild(new Button("New", () => { w.doc.NewGun(); w.Loaded(); w.Toast("A new gun."); }));
+		FilesUi.BarButtons(bar, w, () => open.Show());   // Save, Save as..., Open, Parts, New, Rounds (FilesPanel.cs)
 		bar.AddChild(new Panel(bar, "sep"));
 		buildBtn = bar.AddChild(new Button("Designer", () => w.SetMode(Mode.Build)));
 		testBtn = bar.AddChild(new Button("Test bench", () => w.SetMode(Mode.Test)));
@@ -143,6 +141,7 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		toastText = toastBox.AddChild(new Label("", "msg"));
 
 		open = AddChild(new OpenScreen(w));
+		AddChild(new FilesUi(w));   // the Save as, Parts and New lists, the cartridge designer, the 3D round designer's panel
 	}
 
 	static void Set(Label l, string s) { if (l.Text != s) l.Text = s; }
@@ -300,10 +299,10 @@ public sealed class OpenScreen : Panel {
 		box.AddChild(new Label("Open a gun", "h1"));
 		where = box.AddChild(new Label("", "note"));
 		var top = box.AddChild(new Panel(box, "row"));
-		top.AddChild(new Button("A new gun", () => { w.doc.NewGun(); w.Loaded(); Hide(); w.Toast("A new gun."); }));
+		top.AddChild(new Button("A new gun", () => { FileOps.NewGun(w); Hide(); }));
 		top.AddChild(new Button("Look again", () => Fill()));
 		top.AddChild(new Button("Close", () => Hide()));
-		list = box.AddChild(new Panel(box, "col"));
+		list = box.AddChild(new BlueprintBrowser(w, Hide, () => Showing));   // (FilesPanel.cs)
 		box.AddChild(new Label("Or paste a blueprint", "h2"));
 		box.AddChild(new Label("Open a blueprint (.json) from the original game in a text editor, copy all of it and paste it here.", "note"));
 		paste = box.AddChild(new TextEntry());
@@ -323,22 +322,7 @@ public sealed class OpenScreen : Panel {
 		where.Text = "Your guns from the original PolyGun open here as they are. Copy the .json files from Documents\\OAB Foundry\\Gunsmith\\User\\Blueprints into "
 			+ (string.IsNullOrEmpty(disk) ? "this game's Blueprints folder" : disk)
 			+ " (energy weapons into \"Energy weapons\", attachments into \"Attachments\" beside it), then press Look again. Reference pictures and your own finish pictures come over the same way, into References and Textures.";
-		list.DeleteChildren(true);
-		int n = 0;
-		foreach (var (dir, label) in new[] { (Doc.BLUEPRINTS, "Your guns"), (Doc.ENERGY, "Energy weapons"), (Doc.ATTACHMENTS, "Attachments") }) {
-			var names = Doc.List(dir);
-			if (names.Count == 0) continue;
-			list.AddChild(new Label(label, "h2"));
-			var row = list.AddChild(new Panel(list, "files"));
-			foreach (var f in names) {
-				string file = f;
-				row.AddChild(new Button(file.EndsWith(".json") ? file.Substring(0, file.Length - 5) : file, () => {
-					if (w.doc.Open(dir, file)) { w.Loaded(); Hide(); }
-				}));
-				n++;
-			}
-		}
-		if (n == 0) list.AddChild(new Label("No blueprints here yet.", "note"));
+		((BlueprintBrowser)list).Refresh();
 	}
 
 	void OpenPasted(bool keep) {

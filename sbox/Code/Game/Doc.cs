@@ -30,6 +30,8 @@ public sealed class Doc {
 		version++;
 	}
 	public void NewGun() { Replace(loadPreset("blank"), ""); }
+	// another design in its place as one step Undo brings back (panel_build.cpp loadDesign: opening, New...)
+	public void Load(Design d, string file, string label) { hist.Add(lastSnap); histLabel.Add(label); future.Clear(); futureLabel.Clear(); design = d; syncBarrels(design); fileName = file ?? ""; lastSnap = designToJson(design); dirty = false; version++; }
 
 	// ---------------------------------------------------------------- opening and saving
 	public static string DirOf(Design d) => d.attach.on ? ATTACHMENTS : d.energy.on ? ENERGY : BLUEPRINTS;

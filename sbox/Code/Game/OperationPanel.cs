@@ -1,7 +1,6 @@
 // The Operation tab (panel_build.cpp firingTab, with magazineTab/magazineEditor under Feeding, boltTab as its Bolt
 // section, and energyTab for an energy weapon): how the gun fires, feeds, locks and is loaded. Numbers are in mm.
-// Left out from the original for now: the cartridge designer buttons (not in this version), drawing a magazine's round
-// path in the view, and the placing tools (breech face, muzzle, striker tip): those points are typed here instead.
+// Left out from the original for now: drawing a magazine's round path in the view, and the placing tools (breech face, muzzle, striker tip): those points are typed here instead.
 using Sandbox;
 
 namespace PolyGun;
@@ -10,7 +9,7 @@ public sealed class OperationPanel : PanelTab {
 	public OperationPanel(Workshop w) : base(w) { }
 	static string magPickId = "", boltPickId = "";   // the magazine and bolt last shown (several in one gun)
 	static int extraRounds = 10;                       // an extended magazine's extra rounds
-	static List<Cartridge> userCarts;                  // the player's own cartridges (read again now and then)
+	internal static List<Cartridge> userCarts;         // the player's own cartridges (read again now and then)
 	static int userCartsAge;
 	bool stop;                                         // the gun was changed through and through this frame: draw no more
 
@@ -319,6 +318,7 @@ public sealed class OperationPanel : PanelTab {
 		if (im.Section("Cartridge")) {
 			if (barrels) im.Muted("The first barrel's. Each barrel's own is under Barrels; a magazine feeds this one.");
 			if (cartPick(im, "Cartridge###cartmain", br.cart, false, null, out var pc, "The round it fires: the built-in ones, then your own (the Rounds folder).") && pc != null) firstCartridge(pc);
+			CartDesign.OperationButtons(im, w);
 			im.Muted(sprintf("%.2f g at %.0f m/s, %.0f J", br.cart.payloadMass(), br.cart.velocity, br.cart.energy()));
 			{   // (0.10.17) a vent behind the chamber: a recoilless gun, a rocket tube open at the back
 				Cartridge c = br.cart;

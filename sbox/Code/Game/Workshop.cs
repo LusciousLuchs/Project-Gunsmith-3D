@@ -155,6 +155,7 @@ public sealed partial class Workshop : Component {
 		GizmoDraw();
 		if (mode == Mode.Build) SelectDraw();
 		if (mode != Mode.Pose) DrawJoints();
+		Round3DUpdate();
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
 		autosaveT += Time.Delta;
@@ -220,6 +221,7 @@ public sealed partial class Workshop : Component {
 		dragLive = false;
 		if (button == 1) { dragKind = 1; return; }
 		if (button == 2) { dragKind = 2; return; }
+		if (round3d && Round3DPressed(button)) return;   // (Workshop.Round3D.cs)
 		if (!RayAt(Mouse.Position, out var ray)) { dragKind = 0; return; }
 		if (mode == Mode.Pose) { PosePressed(ray); return; }
 		if (mode == Mode.Test) {
@@ -250,6 +252,7 @@ public sealed partial class Workshop : Component {
 		held[button] = false;
 		if (button == 0) enterHold = false;
 		if (dragKind == 8 && button == 0) GizmoReleased();
+		if (dragKind == 13 && button == 0) Round3DReleased();
 		if (dragKind == 3 && button == 0) MoveReleased();
 		if (dragKind == 9 && button == 0) HandleReleased();
 		if (dragKind == 10 && button == 0) SelArrowsReleased();
@@ -327,6 +330,9 @@ public sealed partial class Workshop : Component {
 			case 8:   // an arrow, a ring or the scale box's handle
 				GizmoDrag();
 				break;
+			case 13:   // the 3D round designer: a handle, or turning the round
+				Round3DDrag(delta);
+				break;
 		}
 		if (dragKind == 0) Hover();
 	}
@@ -372,6 +378,7 @@ public sealed partial class Workshop : Component {
 	}
 	public void SideView() { yaw = 90; pitch = 0; if (mode == Mode.Pose && rig != null) target = Space.FromDraw(rig.gunMidWorld().x, rig.gunMidWorld().y, rig.gunMidWorld().z); }
 	public void FitView() {
+		if (round3d) { Round3DFit(); return; }
 		var d = doc.design;
 		double x0 = 1e30, y0 = 1e30, x1 = -1e30, y1 = -1e30, z0 = 1e30, z1 = -1e30;
 		foreach (var b in d.bodies) {

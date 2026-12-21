@@ -263,7 +263,7 @@ namespace Sandbox.UI {
 		public MouseButtons MouseButton { get; set; }
 		public void StopPropagation() { }
 	}
-	public class Panel {
+	public partial class Panel {
 		public Panel() { }
 		public Panel(Panel parent) : this() { }
 		public Panel(Panel parent, string classnames) : this(parent) { }
