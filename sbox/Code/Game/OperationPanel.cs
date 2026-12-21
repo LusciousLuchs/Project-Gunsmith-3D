@@ -216,13 +216,14 @@ public sealed class OperationPanel : PanelTab {
 			}
 		}
 		if (!br.on) {
-			im.Muted("No firing system yet. Add one, then type where the cartridge head sits against the breech (Breech and barrel).");
+			im.Muted("No firing system yet. Add one, then click where the cartridge head sits against the breech.");
 			if (im.Button("Add a firing system", null, true, true)) {
 				var nb = new BreechDef(); nb.on = true;
 				foreach (var b in D.bodies) { if (!b.@fixed && empty(nb.breech)) nb.breech = b.id; if (b.@fixed && nb.chamber == "world") nb.chamber = b.id; }
 				D.breech = nb;
 				Commit();
-				w.Toast("Now type where the cartridge head sits against the breech: Breech face, under Breech and barrel.");
+				w.PlaceTool(Tool.Face);
+				w.Toast("Now click where the cartridge head sits against the breech.");
 				stop = true;
 			}
 			return;
@@ -274,6 +275,7 @@ public sealed class OperationPanel : PanelTab {
 			pBody(im, "Chamber###chamber", ref br.chamber, true, "The barrel, or whatever holds the chamber.");
 			if (PointRow(im, "Breech face", "face", ref br.face, "Where the cartridge head sits against the breech: along the gun, and up (mm).")) br.hasFace = true;
 			if (PointRow(im, "Muzzle", "muzzle", ref br.muzzle, "The end of the bore: along the gun, and up (mm).")) br.hasMuzzle = true;
+			ToolPanels.PlaceButtons(im, w, -1);   // (or click them in the view)
 		}
 		if (!barrels && im.Section("Chambers", br.more.Count > 0)) {
 			im.Muted(br.more.Count == 0 ? "One chamber. Add more for a double, a volley gun, a pepperbox: each gets its own breech face and muzzle."
@@ -293,6 +295,7 @@ public sealed class OperationPanel : PanelTab {
 				pBody(im, "Chamber###chm" + k, ref c.chamber, true);
 				PointRow(im, "Breech face", "mface" + k, ref c.face, "Where this chamber's cartridge head sits against its breech: along the gun, and up (mm).");
 				if (PointRow(im, "Muzzle", "mmuz" + k, ref c.muzzle, "The end of this chamber's bore: along the gun, and up (mm).")) c.hasMuzzle = true;
+				ToolPanels.PlaceButtons(im, w, k);
 				if (im.Check("Loaded at the start###mload" + k, ref c.loaded)) edited = true;
 				if (im.Button("Remove this chamber###mrem" + k, null, false, true)) drop = k;
 			}
@@ -306,7 +309,8 @@ public sealed class OperationPanel : PanelTab {
 				c.hasMuzzle = br.hasMuzzle; c.muzzle = new V2(m0.x + off.x, m0.y + off.y);
 				br.more.Add(c);
 				edited = true;
-				w.Toast(sprintf("Chamber %d is just below the last one: type where its breech face and muzzle are.", br.more.Count + 1));
+				w.PlaceTool(Tool.Face, br.more.Count - 1);
+				w.Toast("Click where the new chamber's cartridge head sits against its breech.");
 			}
 			if (br.more.Count > 0) {
 				int fo = br.fireOrder == "together" ? 1 : 0;
@@ -487,6 +491,7 @@ public sealed class OperationPanel : PanelTab {
 				if (empty(br.striker)) im.Warn("Choose the striker or firing pin part.");
 				if (im.Num("Needs speed", ref br.igniteSpeed, 0.1, "%.1f m/s", "The tip must reach the primer at least this fast.", 0)) edited = true;
 				PointRow(im, "The tip", "tip", ref br.strikerTip, "Where the striker's tip is: along the gun, and up (mm).");
+				if (im.Button("Place the tip", "Click the tip of the striker or firing pin in the view.", w.tool == Tool.StrikerTip, true)) w.PlaceTool(Tool.StrikerTip);
 				im.Muted("Semi or full-auto is up to your parts: the sear, disconnector and trigger you draw. For an open bolt, draw a sear that holds the bolt back and a firing pin welded into the bolt face: it fires as the bolt slams home.");
 			}
 		}
@@ -692,6 +697,7 @@ public sealed class OperationPanel : PanelTab {
 			}
 			if (b.roundPath.Count >= 2) im.Muted(sprintf("Round path: %d points. The first is where rounds are fed from.", b.roundPath.Count));
 			else im.Muted(st == 1 ? "Laid out along the magazine automatically, from its mouth." : "Laid out automatically.");
+			ToolPanels.RoundPathButton(im, w, b);
 			if (b.roundPath.Count > 0 && im.Button("Automatic###autopath", "Forget the round path: the rounds are laid out automatically.")) { b.roundPath.Clear(); edited = true; }
 			if (st == 0) {   // a belt instead of a spring
 				int by = empty(b.feedPawl) ? 0 : 1;
@@ -707,7 +713,7 @@ public sealed class OperationPanel : PanelTab {
 				if (by == 1) {
 					pBody(im, "Pawl###pawl", ref b.feedPawl, false, "The part whose stroke moves the belt: the bolt itself, or an arm you draw and link to it.");
 					if (im.Num("Pawl stroke", ref b.pawlStroke, 0.5, "%.1f mm", "How far the pawl must travel from where it rests to catch the next link.\nLonger than the part can actually travel, and the belt never moves.", 0.5, 500)) edited = true;
-					if (b.roundPath.Count < 2) im.Warn("A belt needs a round path: its first point is where the round lies in the tray (drawing one isn't in this version yet).");
+					if (b.roundPath.Count < 2) im.Warn("Draw the round path: its first point is where the round lies in the tray.");
 				}
 			}
 			{

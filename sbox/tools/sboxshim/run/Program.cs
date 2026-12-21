@@ -37,6 +37,7 @@ static partial class Run {
 	static partial void FileChecks();        // (FileChecks.cs: rounds, files and the parts library)
 	static partial void ViewChecks();        // (ViewChecks.cs: the view, snapping, units, settings, reference pictures, tutorials)
 	static partial void BenchChecks();       // (BenchChecks.cs: the test bench, Wiggle, attachments and fitting)
+	static partial void ToolChecks();        // (ToolChecks.cs: outline, knife, mirror, rail, measure, holes, push typing, 3D vertices, engraving, mounts)
 	static int fails;
 	static void CHECK(bool ok, string what) { if (!ok) fails++; Console.WriteLine((ok ? "ok:   " : "FAIL: ") + what); }
 
@@ -59,6 +60,7 @@ static partial class Run {
 			else if (only == "files") FileChecks();
 			else if (only == "view") ViewChecks();
 			else if (only == "bench") BenchChecks();
+			else if (only == "tools") ToolChecks();
 			Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");
 			return fails == 0 ? 0 : 1;
 		}
@@ -176,6 +178,7 @@ static partial class Run {
 		FileChecks();
 		ViewChecks();
 		BenchChecks();
+		ToolChecks();
 
 		try { Directory.Delete(tmp, true); } catch (Exception) { }
 		Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");

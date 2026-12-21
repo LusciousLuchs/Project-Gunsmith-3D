@@ -271,6 +271,7 @@ public sealed partial class Workshop {
 			int n = d.pts.Count;
 			if (selMode == 1) for (int v = 0; v < n; v++) AddHandle(0, sel, v, LeanW(sel, d.pts[v].x, d.pts[v].y, z));
 			if (selMode == 2) for (int v = 0; v < n; v++) { V2 a = d.pts[v], b = d.pts[(v + 1) % n]; AddHandle(7, sel, v, LeanW(sel, (a.x + b.x) / 2, (a.y + b.y) / 2, z)); }
+			SideEdgeHandles();   // (kind 16: Workshop.PushExtras.cs)
 		}
 		if (selJoint >= 0 && selJoint < D.joints.Count && D.joints[selJoint].type == "track" && D.joints[selJoint].path.Count >= 2) {
 			var j = D.joints[selJoint];
@@ -448,6 +449,7 @@ public sealed partial class Workshop {
 	}
 
 	void HandlePressed(Handle h, Vector2 m) {
+		if (h.kind == 16) { SideEdgePressed(h); return; }   // (a side edge split: Workshop.PushExtras.cs)
 		var D = doc.design;
 		bool own = h.kind == 0 || h.kind == 7;
 		if (own) {

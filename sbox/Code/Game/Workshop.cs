@@ -180,6 +180,7 @@ public sealed partial class Workshop : Component {
 		if (dragKind == 3 || dragKind == 6 || dragKind == 9) { DragKeys(); return; }   // (X/Y/Z, a typed distance)
 		if (dragKind == 10) { SelArrowsKeys(); return; }
 		if (dragKind == 12) { MultiKeys(); return; }
+		if (dragKind == 5 && ToolDragKeys()) return;   // (a typed push, Esc: Workshop.Draft.cs)
 		if (Ctrl && Input.Keyboard.Pressed("s")) { doc.Save(); return; }
 		if (Ctrl && Input.Keyboard.Pressed("z")) { Undo(); return; }
 		if (Ctrl && Input.Keyboard.Pressed("y")) { Redo(); return; }
@@ -198,6 +199,7 @@ public sealed partial class Workshop : Component {
 			if (Input.Keyboard.Pressed("p")) bench.running = !bench.running;
 			if (Input.Keyboard.Pressed("backspace")) Restart();
 		} else {
+			if (dragKind == 0 && ExtraToolKeys()) return;   // (Enter, G, the tools' own keys: Workshop.Draft.cs)
 			if (dragKind == 0) EditKeys();   // (copy, paste, delete, nudge, a typed distance after a move)
 			if (Input.Keyboard.Pressed("escape") && moveTyped == "") {   // a half-done tool, then the picked corners, back to Move, then nothing
 				bool busy = push != null || shaping || holing || jHas || trackPath.Count > 0 || weldFirst >= 0;
@@ -242,6 +244,7 @@ public sealed partial class Workshop : Component {
 		}
 		if (mode == Mode.Build && AttachHandlesPressed()) return;   // (Workshop.Attach.cs: an attachment's sight line and mount spot)
 		if (mode == Mode.Build && GizmoPressed()) return;
+		if (mode == Mode.Build && (CutPickPressed() || ExtraPressFirst())) return;   // (a cut picked in the view, a depth corner, a follow-extrude's click)
 		if (tool != Tool.Move && ToolPressed(ray)) return;
 		if (tool == Tool.Move) { SelectPressed(ray); return; }   // (Workshop.Select.cs)
 		// Rotate and Scale: a press off the rings or the box picks a part, and a drag moves it

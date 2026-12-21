@@ -4,7 +4,8 @@ using Sandbox;
 
 namespace PolyGun;
 
-public enum Tool { Move, Push, Block, Circle, Barrel, Holes, Pin, Track, Spring, Weld, Rotate, Scale }
+public enum Tool { Move, Push, Block, Circle, Barrel, Holes, Pin, Track, Spring, Weld, Rotate, Scale,
+	Outline, Measure, Mesh, Knife, Mirror, Engrave, Rail, Mount, Face, Muzzle, CtrlPt, StrikerTip, RoundPath }   // (the rest: Workshop.Draft.cs)
 
 public sealed partial class Workshop {
 	public Tool tool = Tool.Move;
@@ -27,7 +28,6 @@ public sealed partial class Workshop {
 	Building.Face hoverFace = Building.Face.None;
 	bool shaping;
 	V2 shapeStart, shapeNow;
-	CarveDef hole;
 	bool holing;
 	int holeBody = -1;
 	string jA = "";                                 // a spring's or track's first part ("world": nothing)
@@ -59,6 +59,7 @@ public sealed partial class Workshop {
 		jHas = false;
 		trackPath.Clear();
 		weldFirst = -1;
+		ExtraCancel();
 		liveText = "";
 	}
 	public string PartName(int i) => i >= 0 && i < doc.design.bodies.Count ? (string.IsNullOrEmpty(doc.design.bodies[i].name) ? "the part" : doc.design.bodies[i].name) : "the ground";
@@ -103,20 +104,7 @@ public sealed partial class Workshop {
 				dragKind = 5;
 				return true;
 			}
-			case Tool.Holes: {
-				var h = view.Pick(ray, out float t, out Vector3 nW, Pickable);
-				if (h == null) { Toast("Press on a part where the hole goes, and drag to size it."); return true; }
-				var at = ray.Position + ray.Forward * t;
-				var p = Space.ToDesign(at);
-				var n = DirD(nW);
-				sel = holeBody = h.tmpl;
-				var d = D.bodies[h.tmpl];
-				hole = Building.Hole(d, p.x, p.y, p.z, n.x, n.y, n.z, holeShape, holeSize, holeSize, holeThrough ? 0 : holeDepth, 7 / PxPerMM(at), out string what);
-				holing = true;
-				liveText = what != null ? "Lined up with " + what : "";
-				dragKind = 5;
-				return true;
-			}
+			case Tool.Holes: return CarvePressed(ray);   // (Workshop.Carve.cs)
 			case Tool.Pin: {
 				var h = view.Pick(ray, out float t, Pickable);
 				if (h == null) { Toast("Click where the pin goes, on the parts it holds together."); return true; }
@@ -186,11 +174,12 @@ public sealed partial class Workshop {
 				return true;
 			}
 		}
-		return false;
+		return ExtraToolPressed(ray);   // (the other tools: Workshop.Draft.cs)
 	}
 
 	// ---------------------------------------------------------------- dragging
 	void ToolDrag() {
+		if (ExtraToolDrag()) return;
 		var D = doc.design;
 		var m = Mouse.Position;
 		if (push != null) {
@@ -213,6 +202,7 @@ public sealed partial class Workshop {
 				amount = Math.Round(amount / GRID) * GRID;
 				amount = push.Snap(D, amount, 5 / pxmm, out what);
 			}
+			PushTyped(ref amount, ref what);   // (a typed number: Workshop.PushExtras.cs)
 			pushed = amount;
 			push.Apply(D, amount);
 			doc.version++;
@@ -226,22 +216,11 @@ public sealed partial class Workshop {
 				: tool == Tool.Barrel ? $"{Math.Sqrt(L * L + H * H):0.#} mm long" : $"{L:0.#} x {H:0.#} mm";
 			return;
 		}
-		if (holing && dragLive && Cam != null && holeBody >= 0 && holeBody < D.bodies.Count) {
-			var d = D.bodies[holeBody];
-			var ray = Cam.ScreenPixelToRay(m);
-			var o = Space.FromDesign(hole.at.x, hole.at.y, d.z + hole.atZ);
-			var nw = DirW(hole.dx, hole.dy, hole.dz);
-			float dn = Vector3.Dot(ray.Forward, nw);
-			if (MathF.Abs(dn) < 1e-5f) return;
-			float t = Vector3.Dot(o - ray.Position, nw) / dn;
-			var q = Space.ToDesign(ray.Position + ray.Forward * t);
-			Building.SizeHole(ref hole, q.x - hole.at.x, q.y - hole.at.y, q.z - (d.z + hole.atZ), Alt);
-			liveText = hole.shape == "circle" ? $"{hole.w:0.#} mm across" : $"{hole.w:0.#} x {hole.h:0.#} mm";
-		}
 	}
 
 	// ---------------------------------------------------------------- the release
 	void ToolReleased() {
+		if (ExtraToolReleased()) return;
 		var D = doc.design;
 		liveText = "";
 		if (push != null) {
@@ -253,7 +232,9 @@ public sealed partial class Workshop {
 			sel = P.face.body;
 			if (tool == Tool.Move && selMode == 3) { selVsPart = D.bodies[sel].id; selFaces.Clear(); selFaces.Add(P.face); }   // (Faces: the pushed face stays picked)
 			doc.nextLabel = P.Label(D, pushed);
+			string pushBefore = doc.LastSnap;
 			doc.Commit(sel);
+			RememberPush(pushBefore, P);
 			Toast(P.Label(D, pushed));
 			return;
 		}
@@ -280,19 +261,11 @@ public sealed partial class Workshop {
 			tool = Tool.Move;   // (as the original: back to Move; Push/pull reshapes it)
 			return;
 		}
-		if (holing) {
-			if (holeBody >= 0 && holeBody < D.bodies.Count) {
-				var d = D.bodies[holeBody];
-				d.carves.Add(hole);
-				doc.Commit(sel);
-				Toast((hole.shape == "circle" ? $"A {hole.w:0.#} mm hole" : $"A {hole.w:0.#} x {hole.h:0.#} mm hole") + (hole.depth <= 0 ? ", right through " : $", {hole.depth:0.#} mm deep, in ") + PartName(holeBody) + ".");
-			}
-			holing = false; holeBody = -1;
-		}
 	}
 
 	// ---------------------------------------------------------------- drawing what's under way
 	void ToolHover(Ray ray) {
+		ExtraToolHover(ray);
 		hoverFace = Building.Face.None;
 		bool facesMode = tool == Tool.Move && selMode == 3 && PartSel;   // (Faces: only the selected part's)
 		if (tool != Tool.Push && !facesMode) return;
@@ -312,6 +285,7 @@ public sealed partial class Workshop {
 	}
 
 	void ToolDraw() {
+		ExtraToolDraw();   // (Workshop.Draft.cs: the other tools, engravings)
 		if (mode != Mode.Build) return;
 		var D = doc.design;
 		if (tool == Tool.Push || (tool == Tool.Move && selMode == 3)) {
@@ -331,7 +305,6 @@ public sealed partial class Workshop {
 				Loop(new List<(double, double, double)> { (a.x, a.y, 0), (b.x, b.y, 0) }, Draft, false);
 			} else Loop(new List<(double, double, double)> { (a.x, a.y, 0), (b.x, a.y, 0), (b.x, b.y, 0), (a.x, b.y, 0) }, Draft);
 		}
-		if (holing && holeBody >= 0 && holeBody < D.bodies.Count) Loop(Building.HoleLoop(D.bodies[holeBody], hole), Draft);
 		if ((jHas && tool == Tool.Spring) || (trackPath.Count > 0 && tool == Tool.Track)) {
 			var l = new List<(double, double, double)>();
 			if (tool == Tool.Spring) l.Add((jP.x, jP.y, jZ));
@@ -341,7 +314,7 @@ public sealed partial class Workshop {
 		}
 	}
 
-	public string ToolHint() => tool switch {
+	public string ToolHint() => ExtraHint() ?? tool switch {
 		Tool.Push => "Drag a face to push or pull it (Ctrl or Shift: pull out a new piece; Alt: off the grid)   Click: pick a part",
 		Tool.Block => "Drag out a block in the side view",
 		Tool.Circle => circleLong ? "Drag out a rod's side view: it's round along the longer side" : "Drag out from the middle: a round plate",
