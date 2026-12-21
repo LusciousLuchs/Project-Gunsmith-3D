@@ -15,6 +15,8 @@ public sealed class Doc {
 	public bool dirty;
 	string lastSnap;
 	readonly List<string> hist = new(), future = new();
+	readonly List<string> histLabel = new(), futureLabel = new();   // what each step did, in words (the History list)
+	public string nextLabel;         // set just before a Commit to name the step (else it's worked out from the change)
 	public Action<string> toast = _ => { };
 
 	public Doc() { lastSnap = designToJson(design); }
@@ -22,7 +24,7 @@ public sealed class Doc {
 	public void Replace(Design d, string file) {
 		design = d;
 		fileName = file ?? "";
-		hist.Clear(); future.Clear();
+		hist.Clear(); future.Clear(); histLabel.Clear(); futureLabel.Clear();
 		lastSnap = designToJson(design);
 		dirty = false;
 		version++;
@@ -93,9 +95,12 @@ public sealed class Doc {
 			for (int k = 0; same && k < b.pts.Count; k++) same = Math.Abs(b.pts[k].x - b.gen.pts0[k].x) < 0.02 && Math.Abs(b.pts[k].y - b.gen.pts0[k].y) < 0.02;
 			if (!same) { freezeMagazine(b, design.breech.cart); toast("Reshaped by hand: the magazine keeps this shape, and its rounds keep their place."); }
 		}
+		string label = !string.IsNullOrEmpty(nextLabel) ? nextLabel : StepLabel(lastSnap, design);
+		nextLabel = null;
 		hist.Add(lastSnap);
-		if (hist.Count > 120) hist.RemoveAt(0);
-		future.Clear();
+		histLabel.Add(label);
+		if (hist.Count > 120) { hist.RemoveAt(0); histLabel.RemoveAt(0); }
+		future.Clear(); futureLabel.Clear();
 		lastSnap = designToJson(design);
 		dirty = true;
 		version++;
@@ -105,21 +110,85 @@ public sealed class Doc {
 	public void Undo() {
 		if (hist.Count == 0) return;
 		future.Add(lastSnap);
+		futureLabel.Add(histLabel.Count > 0 ? histLabel[^1] : "");
 		var d = new Design();
 		if (designFromJson(hist[^1], ref d)) design = d;
 		hist.RemoveAt(hist.Count - 1);
+		if (histLabel.Count > 0) histLabel.RemoveAt(histLabel.Count - 1);
 		lastSnap = designToJson(design);
 		version++;
 	}
 	public void Redo() {
 		if (future.Count == 0) return;
 		hist.Add(lastSnap);
+		histLabel.Add(futureLabel.Count > 0 ? futureLabel[^1] : "");
 		var d = new Design();
 		if (designFromJson(future[^1], ref d)) design = d;
 		future.RemoveAt(future.Count - 1);
+		if (futureLabel.Count > 0) futureLabel.RemoveAt(futureLabel.Count - 1);
 		lastSnap = designToJson(design);
 		version++;
 	}
+	// the History list (oldest first): what each step did, and the undone steps waiting to be redone (the next one last)
+	public IReadOnlyList<string> HistLabels => histLabel;
+	public IReadOnlyList<string> FutureLabels => futureLabel;
+	public string LastSnap => lastSnap;
+	// back to `before` without keeping the step for redo (a move made exact by a typed number replaces it)
+	public bool ReplaceLastStep(string before) {
+		var d = new Design();
+		if (!designFromJson(before, ref d)) return false;
+		if (hist.Count > 0 && hist[^1] == before) { hist.RemoveAt(hist.Count - 1); if (histLabel.Count > 0) histLabel.RemoveAt(histLabel.Count - 1); }
+		design = d;
+		lastSnap = before;
+		version++;
+		return true;
+	}
+
+	// What a step did, in words, from the design before it and after (app.cpp stepLabel): for the History list when
+	// nothing named it
+	static string PartWord(BodyDef b) => string.IsNullOrEmpty(b.name) ? "a part" : b.name;
+	public static string StepLabel(string beforeJson, Design now) {
+		var was = new Design();
+		if (!designFromJson(beforeJson, ref was)) return "Changed the gun";
+		var P = was.bodies; var N = now.bodies;
+		if (N.Count > P.Count) {
+			foreach (var b in N) if (!P.Exists(o => o.id == b.id)) return "Added " + PartWord(b) + (N.Count - P.Count > 1 ? " (and more)" : "");
+			return "Added parts";
+		}
+		if (N.Count < P.Count) {
+			foreach (var o in P) if (!N.Exists(b => b.id == o.id)) return "Removed " + PartWord(o) + (P.Count - N.Count > 1 ? " (and more)" : "");
+			return "Removed parts";
+		}
+		int moved = 0; string movedName = "";
+		for (int i = 0; i < N.Count; i++) {
+			BodyDef o = P[i], b = N[i];
+			if (o.pts.Count != b.pts.Count) return "Reshaped " + PartWord(b);
+			bool same = true, shifted = b.pts.Count > 0;
+			double dx = b.pts.Count == 0 ? 0 : b.pts[0].x - o.pts[0].x, dy = b.pts.Count == 0 ? 0 : b.pts[0].y - o.pts[0].y;
+			for (int k = 0; k < b.pts.Count; k++) {
+				if (Math.Abs(b.pts[k].x - o.pts[k].x) > 1e-6 || Math.Abs(b.pts[k].y - o.pts[k].y) > 1e-6) same = false;
+				if (Math.Abs(b.pts[k].x - o.pts[k].x - dx) > 1e-6 || Math.Abs(b.pts[k].y - o.pts[k].y - dy) > 1e-6) shifted = false;
+			}
+			if (!same && shifted) { if (moved++ == 0) movedName = PartWord(b); continue; }
+			if (!same) return "Reshaped " + PartWord(b);
+			if (Math.Abs(o.z - b.z) > 1e-9 && Math.Abs(o.thick - b.thick) < 1e-9) { if (moved++ == 0) movedName = PartWord(b); continue; }
+			if (Math.Abs(o.thick - b.thick) > 1e-9) return "Changed the thickness of " + PartWord(b);
+			if (o.carves.Count != b.carves.Count) return (b.carves.Count > o.carves.Count ? "Cut into " : "Filled a cut in ") + PartWord(b);
+			if (o.color != b.color || o.material != b.material || o.texture != b.texture) return "Changed the look of " + PartWord(b);
+			if (o.name != b.name) return "Renamed " + PartWord(b);
+			if (o.round != b.round || o.mesh.v.Count != b.mesh.v.Count || o.tiltX != b.tiltX || o.tiltY != b.tiltY) return "Reshaped " + PartWord(b);
+		}
+		if (moved > 0) return "Moved " + movedName + (moved > 1 ? " (and its piece)" : "");
+		if (now.joints.Count > was.joints.Count) return "Added a " + now.joints[^1].type;
+		if (now.joints.Count < was.joints.Count) return "Removed a joint";
+		for (int i = 0; i < now.joints.Count; i++) {
+			JointDef o = was.joints[i], j = now.joints[i];
+			if (o.p.x != j.p.x || o.p.y != j.p.y || o.pa.x != j.pa.x || o.pa.y != j.pa.y || o.pb.x != j.pb.x || o.pb.y != j.pb.y || o.path.Count != j.path.Count) return "Moved a " + j.type;
+			if (o.k != j.k || o.rest != j.rest) return "Changed a " + j.type;
+		}
+		return "Changed a setting";
+	}
+
 	// back to the design as last committed (a drag given up)
 	public void Revert() {
 		var d = new Design();

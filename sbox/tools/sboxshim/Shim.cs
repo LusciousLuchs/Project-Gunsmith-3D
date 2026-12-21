@@ -14,6 +14,8 @@ public struct Vector2 {
 	public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.x - b.x, a.y - b.y);
 	public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.x + b.x, a.y + b.y);
 	public static Vector2 operator *(Vector2 a, float f) => new(a.x * f, a.y * f);
+	public static Vector2 operator -(Vector2 a) => new(-a.x, -a.y);
+	public static readonly Vector2 Zero = new(0, 0);
 }
 public struct Vector3 {
 	public float x { get; set; }
@@ -98,12 +100,14 @@ namespace Sandbox {
 		public static float Width => Size.x;
 		public static float Height => Size.y;
 	}
-	public static class Time { public static float Delta { get; set; } }
+	public static class Time { public static float Delta { get; set; } public static float Now { get; set; } }
 	public static partial class Input {
 		public static class Keyboard {
-			public static bool Down(string keyName) => false;
-			public static bool Pressed(string keyName) => false;
-			public static bool Released(string keyName) => false;
+			// (checks hold keys down or press them for one frame through these sets)
+			public static readonly System.Collections.Generic.HashSet<string> HeldKeys = new(), PressedKeys = new(), ReleasedKeys = new();
+			public static bool Down(string keyName) => HeldKeys.Contains(keyName);
+			public static bool Pressed(string keyName) => PressedKeys.Contains(keyName);
+			public static bool Released(string keyName) => ReleasedKeys.Contains(keyName);
 		}
 	}
 
@@ -155,7 +159,7 @@ namespace Sandbox {
 	public class Model { public static ModelBuilder Builder => new(); }
 	public class ModelBuilder {
 		public ModelBuilder AddMesh(Mesh mesh) => this;
-		public Model Create() => null;
+		public Model Create() => new Model();   // (checks: something to pick; nothing is drawn)
 	}
 
 	public class Scene : GameObject { public CameraComponent Camera { get; set; } public Scene() : base(null, true, "Scene") { } }
@@ -176,8 +180,8 @@ namespace Sandbox {
 		public Vector3 LocalPosition { get; set; }
 		public Rotation LocalRotation { get; set; }
 		public Vector3 LocalScale { get; set; }
-		public Vector3 WorldPosition { get; set; }
-		public Rotation WorldRotation { get; set; }
+		public Vector3 WorldPosition { get => LocalPosition; set => LocalPosition = value; }   // (checks: no parents that move)
+		public Rotation WorldRotation { get => LocalRotation; set => LocalRotation = value; }
 		public ComponentList Components { get; private set; }
 		public DebugOverlaySystem DebugOverlay => DebugOverlaySystem.Stub;
 		public T AddComponent<T>(bool startEnabled = true) where T : Component, new() => new T();
@@ -253,6 +257,7 @@ namespace Sandbox {
 }
 
 namespace Sandbox.UI {
+	public static class Clipboard { public static string Last; public static void SetText(string text) { Last = text; } }
 	public struct StyleSheetCollection { public void Parse(string stylesheet, bool inheritVariables = true) { } }
 	public class MousePanelEvent {
 		public MouseButtons MouseButton { get; set; }

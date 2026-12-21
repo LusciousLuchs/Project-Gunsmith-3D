@@ -175,6 +175,26 @@ public sealed class GunView {
 		if (l > 1e-9f) normal = normal / l;
 		return best;
 	}
+	// Everything drawn under a ray, nearest first (one entry per part: its nearest hit)
+	public List<(Shown s, float dist)> PickAll(Ray ray, Func<Shown, bool> ok = null) {
+		var o2 = new List<(Shown, float)>();
+		foreach (var s in shown) {
+			if (ok != null && !ok(s)) continue;
+			var inv = s.go.WorldRotation.Inverse;
+			var o = inv * (ray.Position - s.go.WorldPosition);
+			var dir = inv * ray.Forward;
+			if (!HitsBox(o, dir, s.pm.lo, s.pm.hi, float.MaxValue)) continue;
+			float near = float.MaxValue;
+			var T = s.pm.tris;
+			for (int i = 0; i + 2 < T.Count; i += 3) {
+				float t = HitTri(o, dir, T[i], T[i + 1], T[i + 2]);
+				if (t > 0 && t < near) near = t;
+			}
+			if (near < float.MaxValue) o2.Add((s, near));
+		}
+		o2.Sort((a, b) => a.Item2.CompareTo(b.Item2));
+		return o2;
+	}
 	static bool HitsBox(Vector3 o, Vector3 d, Vector3 lo, Vector3 hi, float far) {
 		float t0 = 0, t1 = far;
 		for (int a = 0; a < 3; a++) {

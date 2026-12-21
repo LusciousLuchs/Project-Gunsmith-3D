@@ -205,6 +205,22 @@ of grey boxes. The designer opened from the career writes the gun as the designe
 `scenes/designer.scene`; its bar's *Back to the shop* comes back. Not yet: customers walking as people, the minigames
 (the machine screen does a step at 0.7), the range demonstration, guns drawn on displays.
 
+Picking and handles (the owner's: "I want a full editor and career mode port"; batch A): `Workshop.Select.cs` is
+editor.cpp's buildInput, pointGet/pointSet, snapMove, snapCorners, snapJointPoint, deleteSel/duplicateSel, pieces.cpp's
+copy and paste, and faces.cpp's several-face push; `Workshop.SelectDraw.cs` is overlay.cpp's handles and
+sizelabels.cpp, drawn on the screen with `DebugOverlay` (a screen point is put on the camera ray just past the near
+plane). The panel's strip above the tabs picks Part / Points / Edges / Faces (`selMode`); several parts (`selMore`) get
+`DesignPanel`'s picked card; the dock adds History (`Doc` keeps a label per step: `nextLabel`, else `StepLabel` diffs
+the two blueprints, as app.cpp's stepLabel) and Sizes. dragKind 9 a handle, 10 the picked corners' or point's arrows,
+11 a box, 12 several faces. The order a press is taken in is the original's, except that a joint's own dots come before
+the breech face, sights and the rest (the port keeps joints in `Workshop.Joints.cs`), and the picked track's square and
+ring come before the track's line. A click just outside the selected part's edge in Points or Edges counts as on it (a
+double-click on an edge drawn there used to deselect it on the first click). The system clipboard gets a copied piece
+(`Sandbox.UI.Clipboard.SetText`), but s&box gives no way to read it back, so pasting uses the copy kept in the game.
+GameRun's `select` group (`SelectChecks.cs`) works it all through a pretend camera, keyboard (`Input.Keyboard.HeldKeys`/
+`PressedKeys` in the shim) and the gun as built (the shim's `ModelBuilder` now hands back a model to pick): 32 checks.
+Not yet: splitting a side edge (comes with the 3D vertices tool), the gas port's dots.
+
 Pose (`Code/Core/PoseRig.cs`, `Workshop.Pose.cs`, `PosePanel.cs`; the owner's: a generic posable mannequin, not the
 character maker): pose.cpp's mannequin and handles. `PoseRig` is the core: the upper-body mannequin (torso, head with ear
 defenders, two-bone IK arms that turn red when short, the skinned hand from `handSurface`), its dots (hands and their

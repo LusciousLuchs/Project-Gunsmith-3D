@@ -10,7 +10,10 @@ public sealed class Hud : Panel {
 	readonly Workshop w;
 	readonly ViewPanel viewPanel;
 	readonly Panel bar, card, benchCard, hint, toastBox, rail, opts, liveBox, dock;
-	readonly Button undoBtn, redoBtn, moveBtn, rotBtn, scaleBtn, arrowsBtn;
+	readonly Button undoBtn, redoBtn, moveBtn, rotBtn, scaleBtn, arrowsBtn, histBtn, sizesBtn;
+	readonly Panel histPop, histBody;
+	readonly Im histIm = new();
+	bool histOpen;
 	readonly Label title, benchText, hintText, toastText, liveText;
 	readonly Panel partBody;
 	readonly Im im = new();
@@ -43,6 +46,8 @@ ViewPanel { position: absolute; left: 0; top: 0; width: 100%; height: 100%; poin
 .toast { position: absolute; bottom: 92px; left: 0; right: 0; justify-content: center; }
 .dock { position: absolute; left: 10px; bottom: 10px; padding: 6px; background-color: #1b1e24e8; border-radius: 8px; flex-direction: row; align-items: center; gap: 3px; pointer-events: all; }
 .dock .button { padding: 5px 10px; }
+.histbody { flex-direction: column; gap: 4px; }
+.histpop { position: absolute; left: 10px; bottom: 58px; width: 340px; max-height: 60%; overflow: scroll; padding: 10px; background-color: #1b1e24f2; border-radius: 6px; border-left: 3px solid #ee7a20; flex-direction: column; gap: 4px; pointer-events: all; }
 .toast .msg { padding: 8px 16px; background-color: #1b1e24f2; border-radius: 6px; border-left: 3px solid #ee7a20; max-width: 900px; }
 .hidden { display: none; }
 .rail { position: absolute; left: 10px; top: 56px; width: 112px; padding: 8px; background-color: #1b1e24e8; border-radius: 6px; flex-direction: column; gap: 4px; pointer-events: all; }
@@ -111,6 +116,8 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		dock = AddChild(new Panel(this, "dock"));
 		undoBtn = dock.AddChild(new Button("Undo", () => w.Undo())); undoBtn.Tooltip = "Undo (Ctrl+Z)";
 		redoBtn = dock.AddChild(new Button("Redo", () => w.Redo())); redoBtn.Tooltip = "Redo (Ctrl+Y)";
+		histBtn = dock.AddChild(new Button("History", () => histOpen = !histOpen));
+		histBtn.Tooltip = "Every change you've made, oldest at the top: click one to go back (or forward) to just after it.";
 		dock.AddChild(new Panel(dock, "sep"));
 		moveBtn = dock.AddChild(new Button("Move", () => w.SetTool(Tool.Move)));
 		moveBtn.Tooltip = "Move: pick parts and drag them about. The selected part's arrows move it only along, up or across.";
@@ -121,6 +128,10 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		dock.AddChild(new Panel(dock, "sep"));
 		arrowsBtn = dock.AddChild(new Button("Arrows", () => w.editArrows = !w.editArrows));
 		arrowsBtn.Tooltip = "Move arrows on the selected part: drag one to slide it that way only. Click to switch them off or on.";
+		sizesBtn = dock.AddChild(new Button("Sizes", () => w.sizeLabels = !w.sizeLabels));
+		sizesBtn.Tooltip = "Sizes: a selected part shows each edge's length and its thickness beside it. Click to switch them off or on.";
+		histPop = AddChild(new Panel(this, "histpop"));
+		histBody = histPop.AddChild(new Panel(histPop, "histbody"));
 
 		opts = AddChild(new Panel(this, "opts"));
 		liveBox = AddChild(new Panel(this, "live"));
@@ -191,6 +202,14 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		undoBtn.SetClass("disabled", !w.doc.CanUndo); redoBtn.SetClass("disabled", !w.doc.CanRedo);
 		moveBtn.SetClass("on", w.tool == Tool.Move); rotBtn.SetClass("on", w.tool == Tool.Rotate); scaleBtn.SetClass("on", w.tool == Tool.Scale);
 		arrowsBtn.SetClass("on", w.editArrows);
+		sizesBtn.SetClass("on", w.sizeLabels); sizesBtn.SetClass("hidden", !build);
+		histBtn.SetClass("on", histOpen);
+		histPop.SetClass("hidden", !histOpen || w.mode == Mode.Test);
+		if (histOpen && w.mode != Mode.Test) {
+			histIm.Begin(histBody);
+			HistoryList(histIm);
+			histIm.End();
+		}
 		foreach (var (t, b) in toolBtns) b.SetClass("on", w.tool == t);
 		if (optsFor != w.tool) Options();
 		opts.SetClass("hidden", !build || optBtns.Count == 0);
@@ -204,6 +223,29 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 			: "Space: fire   R: reload   B: work the action   L: a loose round   Drag parts and rounds with the left button (wheel: across)   Backspace: restart   Tab: designer");
 		toastBox.SetClass("hidden", w.toastT <= 0 || string.IsNullOrEmpty(w.toastText));
 		Set(toastText, w.toastText);
+	}
+
+	// the history (toolbar.cpp historyPopup): where you started, every step since (the one you're at marked), and the
+	// undone ones after it; a click goes back or forward to just after that step
+	void HistoryList(Im im) {
+		var past = w.doc.HistLabels;
+		var fut = w.doc.FutureLabels;
+		im.Heading("History (oldest at the top)");
+		int goTo = int.MinValue;   // how many steps to go: - back, + forward
+		if (im.Selectable("Where you started##h0", past.Count == 0, "Back to before the first change.")) goTo = -past.Count;
+		for (int k = 0; k < past.Count; k++) {
+			bool now = k == past.Count - 1;
+			string t = (string.IsNullOrEmpty(past[k]) ? "A change" : past[k]) + (now ? "   (now)" : "");
+			if (im.Selectable(t + "##hp" + k, now)) goTo = k - (past.Count - 1);
+		}
+		for (int k = 0; k < fut.Count; k++) {
+			string t = "(undone) " + (string.IsNullOrEmpty(fut[fut.Count - 1 - k]) ? "A change" : fut[fut.Count - 1 - k]);
+			if (im.Selectable(t + "##hf" + k, false, "Redo up to here.", true)) goTo = k + 1;
+		}
+		if (past.Count == 0 && fut.Count == 0) im.Muted("Nothing changed yet.");
+		if (goTo == int.MinValue || goTo == 0) return;
+		for (int k = 0; k < -goTo; k++) w.Undo();
+		for (int k = 0; k < goTo; k++) w.Redo();
 	}
 
 	string BenchText() {

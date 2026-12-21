@@ -148,9 +148,12 @@ public sealed partial class Workshop : Component {
 		}
 		else if (mode == Mode.Pose) bench.Step(Time.Delta);   // (still, unless an animation plays on the gun)
 		if (mode == Mode.Pose) PoseUpdate();
-		view.Update(doc.design, doc.version, (dragKind == 3 && dragLive) || (dragKind == 8 && partA.axis >= 0), mode != Mode.Build ? bench.S : null, mode == Mode.Build, mode == Mode.Build ? sel : -1, mode == Mode.Build ? hover : -1, mode == Mode.Test ? hoverBody : null);
+		if (mode == Mode.Build) SelectTidy();
+		bool freeze = (dragKind == 3 && dragLive) || (dragKind == 8 && partA.axis >= 0) || dragKind == 9 || dragKind == 10 || dragKind == 12;
+		view.Update(doc.design, doc.version, freeze, mode != Mode.Build ? bench.S : null, mode == Mode.Build, mode == Mode.Build ? sel : -1, mode == Mode.Build ? hover : -1, mode == Mode.Test ? hoverBody : null);
 		ToolDraw();
 		GizmoDraw();
+		if (mode == Mode.Build) SelectDraw();
 		if (mode != Mode.Pose) DrawJoints();
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
@@ -167,8 +170,11 @@ public sealed partial class Workshop : Component {
 	bool Ctrl => Input.Keyboard.Down("ctrl") || Input.Keyboard.Down("rctrl");
 	bool Shift => Input.Keyboard.Down("shift") || Input.Keyboard.Down("rshift");
 
-	void Keys() {
+	public void Keys() {   // (public: checks press keys through it)
 		if (dragKind == 8) { GizmoKeys(); return; }   // (a number typed for an arrow or a ring)
+		if (dragKind == 3 || dragKind == 6 || dragKind == 9) { DragKeys(); return; }   // (X/Y/Z, a typed distance)
+		if (dragKind == 10) { SelArrowsKeys(); return; }
+		if (dragKind == 12) { MultiKeys(); return; }
 		if (Ctrl && Input.Keyboard.Pressed("s")) { doc.Save(); return; }
 		if (Ctrl && Input.Keyboard.Pressed("z")) { Undo(); return; }
 		if (Ctrl && Input.Keyboard.Pressed("y")) { Redo(); return; }
@@ -185,21 +191,24 @@ public sealed partial class Workshop : Component {
 			if (Input.Keyboard.Pressed("p")) bench.running = !bench.running;
 			if (Input.Keyboard.Pressed("backspace")) Restart();
 		} else {
-			if (Input.Keyboard.Pressed("del") && sel >= 0) DeleteSelected();
-			if (Input.Keyboard.Pressed("escape")) {   // a half-done tool first, then back to Move, then nothing picked
+			if (dragKind == 0) EditKeys();   // (copy, paste, delete, nudge, a typed distance after a move)
+			if (Input.Keyboard.Pressed("escape") && moveTyped == "") {   // a half-done tool, then the picked corners, back to Move, then nothing
 				bool busy = push != null || shaping || holing || jHas || trackPath.Count > 0 || weldFirst >= 0;
-				if (busy) CancelTool(); else if (tool != Tool.Move) tool = Tool.Move; else sel = -1;
+				if (busy) CancelTool();
+				else if (tool != Tool.Move) tool = Tool.Move;
+				else if (selVs.Count > 0 || selEdges.Count > 0 || selFaces.Count > 0 || armedKind >= 0) { selVs.Clear(); selEdges.Clear(); selFaces.Clear(); armedKind = -1; }
+				else { SelectPart(-1); selJoint = -1; }
 			}
 		}
 	}
 
 	// undo and redo: the designer and Pose (the bench runs the gun as it was built)
 	public void Undo() {
-		if (mode == Mode.Build) { CancelTool(); doc.Undo(); sel = -1; }
+		if (mode == Mode.Build) { CancelTool(); doc.Undo(); SelectPart(-1); armedKind = -1; lastMove = null; }
 		else if (mode == Mode.Pose) { doc.Undo(); if (rig != null) rig.posePicked = -1; }
 	}
 	public void Redo() {
-		if (mode == Mode.Build) { CancelTool(); doc.Redo(); sel = -1; }
+		if (mode == Mode.Build) { CancelTool(); doc.Redo(); SelectPart(-1); armedKind = -1; lastMove = null; }
 		else if (mode == Mode.Pose) { doc.Redo(); if (rig != null) rig.posePicked = -1; }
 	}
 
@@ -224,22 +233,28 @@ public sealed partial class Workshop : Component {
 		}
 		if (mode == Mode.Build && GizmoPressed()) return;
 		if (tool != Tool.Move && ToolPressed(ray)) return;
-		if (tool == Tool.Move && JointPressed()) return;
-		var h = view.Pick(ray, out float dist, s => s.tmpl >= 0 && partPickable(doc.design, doc.design.bodies[s.tmpl]));
-		if (h == null) { sel = -1; selJoint = -1; dragKind = 0; return; }
-		sel = h.tmpl;
-		selJoint = -1;
+		if (tool == Tool.Move) { SelectPressed(ray); return; }   // (Workshop.Select.cs)
+		// Rotate and Scale: a press off the rings or the box picks a part, and a drag moves it
+		var h = view.Pick(ray, out float dist, Pickable);
+		if (h == null) { SelectPart(-1); selJoint = -1; dragKind = 0; return; }
+		SelectPart(h.tmpl);
 		var at = Space.ToDesign(ray.Position + ray.Forward * dist);
 		moveZ = at.z;
 		moveFrom = new V2(at.x, at.y);
 		movePiece = doc.Piece(sel);
+		moveLast = new V2(0, 0);
+		moveMoved = false; moveTyped = ""; pressNext = -1;
 		dragKind = 3;
 	}
 	public void ViewReleased(int button) {
 		held[button] = false;
 		if (button == 0) enterHold = false;
 		if (dragKind == 8 && button == 0) GizmoReleased();
-		if (dragKind == 3 && button == 0) { if (dragLive) doc.Commit(sel); }
+		if (dragKind == 3 && button == 0) MoveReleased();
+		if (dragKind == 9 && button == 0) HandleReleased();
+		if (dragKind == 10 && button == 0) SelArrowsReleased();
+		if (dragKind == 11 && button == 0) BoxReleased();
+		if (dragKind == 12 && button == 0) MultiReleased();
 		if (dragKind == 4 && button == 0) bench.LetGo();
 		if (dragKind == 5 && button == 0) { ToolReleased(); dragKind = 0; }
 		if (dragKind == 6 && button == 0) { JointReleased(); dragKind = 0; }
@@ -283,15 +298,19 @@ public sealed partial class Workshop : Component {
 				target += rot.Left * delta.x * scale + rot.Up * delta.y * scale;
 				break;
 			}
-			case 3:   // move the picked part and what's welded to it
-				if (dragLive && MouseOnPlane(moveZ, out V2 p)) {
-					double dx = p.x - moveFrom.x, dy = p.y - moveFrom.y;
-					if (Shift) { if (Math.Abs(dx) > Math.Abs(dy)) dy = 0; else dx = 0; }   // only along or only up and down
-					if (Math.Abs(dx) > 1e-9 || Math.Abs(dy) > 1e-9) {
-						foreach (int i in movePiece) doc.MoveBody(i, dx, dy);
-						moveFrom = new V2(moveFrom.x + dx, moveFrom.y + dy);
-					}
-				}
+			case 3:   // move the picked parts and what's welded to them
+				MoveDrag(delta);
+				break;
+			case 9:   // a corner, an edge or a point (Workshop.Select.cs)
+				HandleDrag();
+				break;
+			case 10:   // the arrows on picked corners or a picked point
+				SelArrowsDrag();
+				break;
+			case 11:   // a box (drawn in SelectDraw)
+				break;
+			case 12:   // several faces pushed together
+				MultiDrag();
 				break;
 			case 4:   // pull with the hand
 				if (MouseOnPlane(grabZ, out V2 q)) bench.Pull(q);
@@ -316,9 +335,9 @@ public sealed partial class Workshop : Component {
 		hover = -1; hoverBody = null; hoverFace = Building.Face.None; hoverJoint = -1;
 		if (hud != null && !hud.MouseInView) { partA.hot = partR.hot = -1; return; }
 		if (mode == Mode.Build) GizmoHover();
-		if (Cam == null || view == null) return;
+		if ((Cam == null && projectOverride == null) || view == null) return;
 		if (mode == Mode.Pose) { PoseHover(); return; }
-		var ray = Cam.ScreenPixelToRay(Mouse.Position);
+		if (!RayAt(Mouse.Position, out var ray)) return;
 		if (mode == Mode.Test) {
 			var h = view.Pick(ray, out _, s => s.sb != null);
 			hoverBody = h?.sb;
@@ -327,6 +346,7 @@ public sealed partial class Workshop : Component {
 			hover = h?.tmpl ?? -1;
 			ToolHover(ray);
 			JointHover();
+			if (mode == Mode.Build) SelArrowsHover();
 		}
 	}
 
@@ -372,8 +392,11 @@ public sealed partial class Workshop : Component {
 		if (sel < 0 || sel >= doc.design.bodies.Count) return;
 		string id = doc.design.bodies[sel].id;
 		dropPartJoints(doc.design, id);
+		foreach (var h in new[] { doc.design.pose.firing, doc.design.pose.support, doc.design.pose.butt }) if (h.part == id) h.on = false;   // (a hand on it lets go)
+		string nm = PartName(sel);
 		doc.design.bodies.RemoveAt(sel);
-		sel = -1;
+		SelectPart(-1);
+		doc.nextLabel = "Deleted " + nm;
 		doc.Commit();
 		Toast("Part deleted (Ctrl+Z brings it back).");
 	}

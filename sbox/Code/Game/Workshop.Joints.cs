@@ -11,7 +11,7 @@ public sealed partial class Workshop {
 	public int hoverJoint = -1;
 	int jDrag = -1, jDragKind = 0, jDragI = 0;     // the joint point being dragged: joint, kind (1 p, 2 path[i], 3 pa, 4 pb)
 	double jDragZ;
-	V2 jDragOff;                                    // where the press was from the point (so it doesn't jump)
+	V2 jDragOff, jDragStart;                        // where the press was from the point (so it doesn't jump), and where it started
 
 	static readonly Color JSel = Color.FromBytes(255, 200, 60), JSteel = Color.FromBytes(196, 202, 212), JSpring = Color.FromBytes(176, 190, 208),
 		JBuckled = Color.FromBytes(235, 120, 90), JWell = Color.FromBytes(110, 220, 150), JRider = Color.FromBytes(240, 170, 60), JTrack = Color.FromBytes(150, 160, 180);
@@ -69,11 +69,11 @@ public sealed partial class Workshop {
 				l.Add((1, 0, Cur(j.a, j.p), Math.Max(FrontZ(j.a), FrontZ(j.b)) + 0.2));
 				break;
 			}
-			case "magwell":
+			case "magwell":   // its seat only with its magazine selected (dragging it moves the magazine, well and all); bends and the exit
 				if (j.path.Count >= 2) {
 					double z = FrontZ(j.a) + 0.15;
-					l.Add((2, 0, j.path[0], z));
-					l.Add((2, j.path.Count - 1, j.path[^1], z));
+					if (sel >= 0 && sel < D.bodies.Count && D.bodies[sel].id == j.a) l.Add((2, 0, j.path[0], z));
+					for (int k = 1; k < j.path.Count; k++) l.Add((2, k, j.path[k], z));
 				}
 				break;
 		}
@@ -82,7 +82,7 @@ public sealed partial class Workshop {
 	static bool Draggable(JointDef j) => j.type is "pin" or "spring" or "track" or "magwell";
 
 	// ---------------------------------------------------------------- picking (screen pixels)
-	Vector2 Px(V2 p, double z) => Cam.PointToScreenPixels(Space.FromDesign(p.x, p.y, z));
+	Vector2 Px(V2 p, double z) => Project(Space.FromDesign(p.x, p.y, z), out var s) ? s : new Vector2(-1e6f, -1e6f);
 	static float SegDist(Vector2 m, Vector2 a, Vector2 b) {
 		var ab = b - a;
 		float l2 = ab.x * ab.x + ab.y * ab.y;
@@ -92,7 +92,7 @@ public sealed partial class Workshop {
 	// the joint under the mouse: its index, and which of its points (kind 0: on its line, nothing to drag)
 	int PickJoint(Vector2 m, out int kind, out int idx) {
 		kind = 0; idx = 0;
-		if (Cam == null || mode != Mode.Build) return -1;
+		if ((Cam == null && projectOverride == null) || mode != Mode.Build) return -1;
 		var D = doc.design;
 		int best = -1;
 		float bestD = 9;
@@ -124,14 +124,17 @@ public sealed partial class Workshop {
 	bool JointPressed() {
 		int ji = PickJoint(Mouse.Position, out int kind, out int idx);
 		if (ji < 0) return false;
-		selJoint = ji;
-		sel = -1;
+		var D = doc.design;
+		bool seat = kind == 2 && idx == 0 && D.joints[ji].type == "magwell";   // (the seat: the magazine stays selected and moves)
+		if (!seat) { selJoint = ji; SelectPart(-1); }
 		jDrag = -1;
 		dragKind = 0;
-		if (kind == 0) return true;   // picked only
+		if (kind == 0) { armedKind = -1; return true; }   // picked only
 		var h = JointHandles(ji).Find(q => q.kind == kind && q.i == idx);
-		jDrag = ji; jDragKind = kind; jDragI = idx; jDragZ = h.z;
+		armedKind = kind; armedI = ji; armedV = kind == 2 ? idx : -1;   // (its arrows show once let go)
+		jDrag = ji; jDragKind = kind; jDragI = idx; jDragZ = h.z; jDragStart = h.p;
 		jDragOff = MouseOnPlane(h.z, out V2 m) ? new V2(h.p.x - m.x, h.p.y - m.y) : new V2(0, 0);
+		axisLock = 0;
 		dragKind = 6;
 		return true;
 	}
@@ -141,19 +144,41 @@ public sealed partial class Workshop {
 		if (!MouseOnPlane(jDragZ, out V2 m)) return;
 		var p = Snap(new V2(m.x + jDragOff.x, m.y + jDragOff.y), Alt);
 		var j = D.joints[jDrag];
+		V2 p0 = jDragStart;
+		if (axisLock == 1) p.y = p0.y;   // X: only along; Y: only up and down
+		if (axisLock == 2) p.x = p0.x;
+		if (axisLock == 0 && Shift) {    // Shift: in a straight line from where it started (level, upright or 45 degrees)
+			double ddx = p.x - p0.x, ddy = p.y - p0.y, q = Math.Round(Math.Atan2(ddy, ddx) / (Math.PI / 4)) * (Math.PI / 4), l = ddx * Math.Cos(q) + ddy * Math.Sin(q);
+			p = new V2(Math.Abs(Math.Cos(q)) < 1e-9 ? p0.x : p0.x + l * Math.Cos(q), Math.Abs(Math.Sin(q)) < 1e-9 ? p0.y : p0.y + l * Math.Sin(q));
+		}
+		if (j.type != "magwell") p = SnapJointPoint(jDrag, p, jDragZ);   // onto a corner, the middle or a hole of a part it holds
 		switch (jDragKind) {
 			case 1: j.p = p; break;
-			case 2: if (jDragI >= 0 && jDragI < j.path.Count) j.path[jDragI] = p; break;
+			case 2:
+				if (j.type == "magwell" && jDragI == 0 && j.path.Count > 0) {   // the seat: the magazine (and what's welded to it) moves, its well with it
+					double dx = p.x - j.path[0].x, dy = p.y - j.path[0].y;
+					int mi = D.bodyIndex(j.a);
+					if (mi >= 0 && (dx != 0 || dy != 0)) { foreach (int k in weldedWith(D, mi)) doc.MoveBody(k, dx, dy); doc.version++; }
+				} else if (jDragI >= 0 && jDragI < j.path.Count) j.path[jDragI] = p;
+				break;
 			case 3: j.pa = p; break;
 			case 4: j.pb = p; break;
 		}
+		doc.version++;
 		if (j.type == "spring" && j.kind != "leaf") liveText = $"{Math.Sqrt((j.pb.x - j.pa.x) * (j.pb.x - j.pa.x) + (j.pb.y - j.pa.y) * (j.pb.y - j.pa.y)):0.#} mm long (free length {j.rest:0.#} mm)";
 		else liveText = $"{p.x:0.#}, {p.y:0.#} mm";
 	}
 	void JointReleased() {
 		liveText = "";
-		if (dragLive && jDrag >= 0) doc.Commit(-1);
+		if (dragLive && jDrag >= 0) {
+			var D = doc.design;
+			bool seat = jDragKind == 2 && jDragI == 0 && jDrag < D.joints.Count && D.joints[jDrag].type == "magwell";
+			doc.nextLabel = seat ? "Moved " + NameOf(D.joints[jDrag].a) : jDrag < D.joints.Count ? "Moved a " + D.joints[jDrag].type + "'s point" : null;
+			doc.Commit(seat ? sel : -1);
+		}
 		jDrag = -1;
+		jointSnap = default;
+		axisLock = 0;
 	}
 
 	// ---------------------------------------------------------------- drawing

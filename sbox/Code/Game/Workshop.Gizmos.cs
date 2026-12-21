@@ -50,7 +50,7 @@ public sealed partial class Workshop {
 	}
 	Vector3 EyeW() => RayAt(Mouse.Position, out var r) ? r.Position : Vector3.Zero;
 
-	bool ArrowsShown => mode == Mode.Build && tool == Tool.Move && editArrows && PartSel && partShown(doc.design, doc.design.bodies[sel]);
+	bool ArrowsShown => mode == Mode.Build && tool == Tool.Move && selMode == 0 && editArrows && PartSel && partShown(doc.design, doc.design.bodies[sel]);
 	bool RingsShown => mode == Mode.Build && tool == Tool.Rotate && PartSel;
 	bool ScaleShown => mode == Mode.Build && tool == Tool.Scale && PartSel;
 
@@ -202,7 +202,7 @@ public sealed partial class Workshop {
 			else mm = Alt ? Math.Round(mm * 100) / 100 : Math.Round(mm / GRID) * GRID;
 			double d = mm - partAMoved;
 			if (d != 0) {
-				foreach (int k in doc.Piece(sel)) {
+				foreach (int k in PickedPieces()) {   // (every picked part's piece)
 					if (partA.axis == 0) doc.MoveBody(k, d, 0);
 					else if (partA.axis == 1) doc.MoveBody(k, 0, -d);   // (the design's y runs down)
 					else doc.design.bodies[k].z += d;

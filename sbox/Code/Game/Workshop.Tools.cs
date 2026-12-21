@@ -17,7 +17,7 @@ public sealed partial class Workshop {
 	public string liveText = "";                    // what a drag is doing (bottom right)
 
 	const double GRID = 0.5;
-	static readonly Color Lit = Color.FromBytes(255, 214, 90), Draft = Color.FromBytes(238, 122, 32), Path = Color.FromBytes(120, 200, 255);
+	static readonly Color Lit = Color.FromBytes(255, 214, 90), Draft = Color.FromBytes(238, 122, 32), Path = Color.FromBytes(120, 200, 255), PickedFace = Color.FromBytes(255, 160, 40);
 
 	// what the tool in hand is doing
 	Building.Push push;
@@ -61,7 +61,7 @@ public sealed partial class Workshop {
 		weldFirst = -1;
 		liveText = "";
 	}
-	string PartName(int i) => i >= 0 && i < doc.design.bodies.Count ? (string.IsNullOrEmpty(doc.design.bodies[i].name) ? "the part" : doc.design.bodies[i].name) : "the ground";
+	public string PartName(int i) => i >= 0 && i < doc.design.bodies.Count ? (string.IsNullOrEmpty(doc.design.bodies[i].name) ? "the part" : doc.design.bodies[i].name) : "the ground";
 	string NameOf(string id) { int i = doc.design.bodyIndex(id); return i >= 0 ? PartName(i) : "the ground"; }
 
 	// how many screen pixels a millimetre is at a point in the world
@@ -194,15 +194,15 @@ public sealed partial class Workshop {
 		var D = doc.design;
 		var m = Mouse.Position;
 		if (push != null) {
-			if (!dragLive || Cam == null) return;
+			if (!dragLive || !RayAt(m, out var vr)) return;
 			float pxmm;
 			double amount;
-			if (MathF.Abs(Vector3.Dot(pushDirW, Cam.WorldRotation.Forward)) > 0.8f) {   // the face looks at you: up is out
+			if (MathF.Abs(Vector3.Dot(pushDirW, vr.Forward)) > 0.8f) {   // the face looks at you: up is out
 				pxmm = PxPerMM(pushAt);
 				amount = -(m.y - pressAt.y) / pxmm;
 			} else {
-				var s0 = Cam.PointToScreenPixels(pushAt);
-				var sd = Cam.PointToScreenPixels(pushAt + pushDirW * Space.MM) - s0;
+				if (!Project(pushAt, out var s0) || !Project(pushAt + pushDirW * Space.MM, out var s1)) return;
+				var sd = s1 - s0;
 				float l2 = sd.x * sd.x + sd.y * sd.y;
 				if (l2 < 1e-6f) return;
 				pxmm = MathF.Sqrt(l2);
@@ -251,6 +251,8 @@ public sealed partial class Workshop {
 			bool thin = P.extruded && P.face.body < D.bodies.Count && D.bodies[P.face.body].thick <= 0.5 + 1e-9;
 			if (nothing || thin) { doc.Revert(); sel = pushFrom; return; }   // a click: only picked
 			sel = P.face.body;
+			if (tool == Tool.Move && selMode == 3) { selVsPart = D.bodies[sel].id; selFaces.Clear(); selFaces.Add(P.face); }   // (Faces: the pushed face stays picked)
+			doc.nextLabel = P.Label(D, pushed);
 			doc.Commit(sel);
 			Toast(P.Label(D, pushed));
 			return;
@@ -292,8 +294,9 @@ public sealed partial class Workshop {
 	// ---------------------------------------------------------------- drawing what's under way
 	void ToolHover(Ray ray) {
 		hoverFace = Building.Face.None;
-		if (tool != Tool.Push) return;
-		var h = view.Pick(ray, out float t, out Vector3 nW, Pickable);
+		bool facesMode = tool == Tool.Move && selMode == 3 && PartSel;   // (Faces: only the selected part's)
+		if (tool != Tool.Push && !facesMode) return;
+		var h = facesMode ? view.Pick(ray, out float t, out Vector3 nW, s => s.tmpl == sel) : view.Pick(ray, out t, out nW, Pickable);
 		if (h == null) return;
 		var p = Space.ToDesign(ray.Position + ray.Forward * t);
 		var n = DirD(nW);
@@ -311,7 +314,9 @@ public sealed partial class Workshop {
 	void ToolDraw() {
 		if (mode != Mode.Build) return;
 		var D = doc.design;
-		if (tool == Tool.Push) {
+		if (tool == Tool.Push || (tool == Tool.Move && selMode == 3)) {
+			if (tool == Tool.Move && dragKind != 12) foreach (var g in selFaces) if (g.Ok && g.body < D.bodies.Count) foreach (var l in Building.FaceLoops(D, g)) Loop(l, PickedFace);
+			if (dragKind == 12) foreach (var g in multiF) if (g.Ok && g.body < D.bodies.Count) foreach (var l in Building.FaceLoops(D, g)) Loop(l, Draft);
 			var f = push != null ? push.face : hoverFace;
 			if (f.Ok && f.body < D.bodies.Count) foreach (var l in Building.FaceLoops(D, f)) Loop(l, push != null ? Draft : Lit);
 		}
