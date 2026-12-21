@@ -198,7 +198,8 @@
           "GarageScene": "",
           "ShackScene": "",
           "RetailScene": "",
-          "WarehouseScene": ""
+          "WarehouseScene": "",
+          "CitizenModel": "models/citizen/citizen.vmdl"
         }
       ]
     },
@@ -301,8 +302,8 @@
       "Flags": 0,
       "Name": "Counter",
       "Position": "-40,130,20",
-      "Rotation": "0,0,0,1",
-      "Scale": "2.4,0.6,0.8",
+      "Rotation": "0,0,-0.7071068,0.7071068",
+      "Scale": "0.6,2.4,0.8",
       "Enabled": true,
       "NetworkMode": 2,
       "NetworkInterpolation": true,
@@ -384,6 +385,100 @@
           "__type": "PolyGun.ShopThing",
           "__guid": "795dc5d9-39b4-4f7c-b0af-1855cd2937c0",
           "Kind": "Door",
+          "Guns": "",
+          "Decor": "",
+          "InStorefront": true
+        }
+      ]
+    },
+    {
+      "__guid": "8d5a35e7-6651-42dc-a47a-603f8279cdfe",
+      "Flags": 0,
+      "Name": "Showpiece stand",
+      "Position": "60,-120,20",
+      "Rotation": "0,0,0.7071068,0.7071068",
+      "Scale": "0.5,0.5,0.8",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "b5e60c9e-b9be-4e3a-b93c-8be3a6f7bf42",
+          "BodyGroups": 18446744073709551615,
+          "CreateAttachments": false,
+          "MaterialGroup": null,
+          "MaterialOverride": null,
+          "Materials": null,
+          "Model": "models/dev/box.vmdl",
+          "RenderOptions": {
+            "GameLayer": true,
+            "OverlayLayer": false,
+            "BloomLayer": false,
+            "AfterUILayer": false
+          },
+          "RenderType": "On",
+          "Tint": "0.3,0.3,0.32,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a1fcd266-8970-434e-9238-7e3b1b334faf",
+          "Center": "0,0,0",
+          "IsTrigger": false,
+          "Scale": "50,50,50",
+          "Static": true
+        },
+        {
+          "__type": "PolyGun.ShopThing",
+          "__guid": "003b0570-6d5c-45dc-a1d3-8716cb2d8790",
+          "Kind": "DisplayPedestal",
+          "Guns": "",
+          "Decor": "",
+          "InStorefront": true
+        }
+      ]
+    },
+    {
+      "__guid": "2250f1fd-26e8-4617-bd8d-352b5f22b332",
+      "Flags": 0,
+      "Name": "Tall rifle rack",
+      "Position": "-60,-135,40",
+      "Rotation": "0,0,0.7071068,0.7071068",
+      "Scale": "0.3,1.6,1.6",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "d8522cf9-6d90-43f0-86d7-8b194a2c22ce",
+          "BodyGroups": 18446744073709551615,
+          "CreateAttachments": false,
+          "MaterialGroup": null,
+          "MaterialOverride": null,
+          "Materials": null,
+          "Model": "models/dev/box.vmdl",
+          "RenderOptions": {
+            "GameLayer": true,
+            "OverlayLayer": false,
+            "BloomLayer": false,
+            "AfterUILayer": false
+          },
+          "RenderType": "On",
+          "Tint": "0.45,0.32,0.2,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "c4901e88-be88-411c-a63d-839d671ae6c7",
+          "Center": "0,0,0",
+          "IsTrigger": false,
+          "Scale": "50,50,50",
+          "Static": true
+        },
+        {
+          "__type": "PolyGun.ShopThing",
+          "__guid": "351c51a2-6e45-4f79-998f-51d5bcce32f3",
+          "Kind": "DisplayTallRack",
           "Guns": "",
           "Decor": "",
           "InStorefront": true

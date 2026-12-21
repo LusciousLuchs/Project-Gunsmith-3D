@@ -43,8 +43,7 @@ static partial class Run {
 		cs.Open(4); Frame();
 		CHECK(im.Has("#btn:startcareer") && CareerFiles.careerSlots().Count == 0 && !CareerFiles.active, "the list of careers: empty, a Start button");
 		im.Type("#ind:Your shop's name##cname", "Test shop"); Frame();
-		im.Press("#combo:Your home garage is in##ccity"); Frame();
-		im.Press("#btn:" + places.cities()[2].name + ", " + places.cities()[2].state + "##opt2"); Frame();
+		UsMapPanel.Made["newcity"].Pick(2); Frame();   // (a click on the map's third city)
 		im.Press("#btn:startcareer"); bool still = Frame();
 		CHECK(!still && CareerFiles.active && CareerFiles.careerName() == "Test shop" && C().props.Count == 1 && C().props[0].city == 2 && files.exists("Career/Test shop/career.json"),
 		      $"started 'Test shop' in {places.cityLine(2)}: day {C().day}, {CareerScreens.usd(C().money)}, saved");
@@ -88,20 +87,23 @@ static partial class Run {
 		im.Press("#btn:Designer##des:" + GUN); Frame();
 		CHECK(designers == 1 && cs.thing < 0, "Designer opens the gun in the designer (and closes the screen)");
 
-		// 5. copies built: two started, every step done by hand at the machines (no minigame yet)
+		// 5. copies built: two started, every step done by hand at the machines (each minigame played through by its bot)
 		cs.Open(1); Frame();
 		im.Type("#num:Copies##q:" + GUN, "2"); Frame();
 		double before = C().money;
 		im.Press("#btn:Build##build:" + GUN); Frame();
 		CHECK(C().builds.Count == 1 && C().builds[0].qty == 2 && C().money < before, $"2 copies started: {CareerScreens.usd(before - C().money)} of material, " + toasts.LastOrDefault());
 		int steps = 0;
+		double scored = 0;
 		void atMachines() {   // every step of every copy on the bench, done by hand, machine by machine until none is waiting
 			for (int pass = 0; pass < 20; pass++) {
 				bool any = false;
 				foreach (var st in new[] { "station_mill", "station_lathe", "station_weld", "station_press", "station_furnace" })
 					while (CareerScreens.machinePrompt(st).Length > 0 && steps < 400) {
-						cs.Open(5, st); Frame();
-						im.Press("#btn:dostep"); Frame();
+						var m = new Minigame { botToEnd = true };
+						if (!m.Start(st, new global::Vector3(0, 0, 0), new global::Vector3(1, 0, 0))) break;
+						for (int i = 0; i < 4000 && m.on; i++) m.Update(0.1f, new Minigame.Hands());
+						scored += m.score;
 						steps++; any = true;
 					}
 				if (!any) break;
@@ -109,9 +111,9 @@ static partial class Run {
 		}
 		atMachines();
 		int stock = C().stock.TryGetValue(GUN, out int sk) ? sk : 0;
-		CHECK(stock == 2 && C().builds.Count == 0 && steps > 0, $"{steps} steps done by hand at the machines: {stock} copies in stock ({toasts.LastOrDefault()})");
+		CHECK(stock == 2 && C().builds.Count == 0 && steps > 0, $"{steps} steps played at the machines (quality {scored / Math.Max(1, steps) * 100:F0}% on average): {stock} copies in stock ({toasts.LastOrDefault()})");
 		cs.Open(5, "station_mill"); Frame();
-		CHECK(im.Has("#btn:toguns") && !im.Has("#btn:dostep"), "a machine with nothing waiting says so, and offers Your guns");
+		CHECK(im.Has("#btn:toguns") && !im.Has("#btn:startmini"), "a machine with nothing waiting says so, and offers Your guns");
 		cs.Open(1); Frame();
 		im.Press("#btn:Sell online##list:" + GUN); Frame();
 		CHECK(C().listings.Count == 1 && C().listings[0].gun == GUN && C().listings[0].price > 0, $"listed online at {CareerScreens.usd(C().listings.Count > 0 ? C().listings[0].price : 0)}");

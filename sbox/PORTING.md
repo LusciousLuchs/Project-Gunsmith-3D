@@ -238,6 +238,48 @@ the made animation key by key, as `polyref anim` does.
 Blueprints from the original game open as they are: the Open screen lists every .json in those folders and shows where
 the Blueprints folder is on disk; a blueprint's text can also be pasted in.
 
+Tools: Outline, round path, one-click points (breech face and muzzle of any chamber, push point, striker tip), Measure
+(snaps, can stay shown), Knife, live Mirror, Picatinny Rail (welded, slotted), Holes (five shapes, typed size, size then
+turn in 15 degree steps, cut dots dragged, cuts picked in the view), Mount, 3D vertices (G, E, M, J, Delete, Ctrl+A,
+arrows, rings), the engraving pen, typed Push/pull during and after (one undo step), E to pull a piece out, depth
+corners, side-edge splits, gas port dots (Workshop.Draft/Carve/MeshTool/Engrave/PushExtras.cs, panels in ToolPanels.cs).
+Not yet: depth corners on leaned parts. Checks: group `tools`.
+
+Part card: PartPanel is partial; PartPanel.Sections.cs and PartPanel.Cuts.cs hold the rest of inspectPart (Hollow,
+Shape, Motion, Barrel, Control, Advanced, Copy and keep (to Parts), Mirror, Combine, the counter's look, Is it stable?,
+Where it's held) and the rail, attachment point and cut lists. MirrorPlanes.cs is the Parts tab's plane editor,
+LayerStrip.cs the original's layerStrip. Workshop.PanelDraw.cs draws mirror planes and counters as overlay lines (live
+rounds and barrel heat on the bench); with no hover, the last plane picked lights up for 1.5 s. Renaming in the Parts
+list is a second click (Im has no double-click). Checks: group `panel`.
+
+Test bench and attachments: BenchPanel.cs is testPanel (status, heat, muzzle loading, details, speed, reliability on a
+worker and by hand (RelTest.cs), the energy card (EnergyBench.cs)); Wiggle builds the gun empty; keys K, J, N, T and the
+bolt handle (BoltHandle.cs) are in Workshop.Bench.cs. Attachments: New attachment, AttachmentPanel.cs (the Attachment
+tab and the reticle editor), the view's handles (Workshop.Attach.cs) and the fitting bench (FitBench.cs: rails and
+points, loadouts in Loadouts, the weight added on the bench). The reticle canvas and the travel graph are drawn in the
+view, progress bars as text, and holding the magazine release is a 0.3 s press. Checks: group `bench`.
+
+Rounds and files: CartDesigner.cs is the cartridge designer (the Operation tab or the top bar's Rounds), its side
+drawing a picture painted in code. Workshop.Round3D.cs is the 3D round designer (the view's camera goes to the round,
+which stands far below the gun, and comes back when it closes). FilesPanel.cs: Save as, the blueprint browser, New,
+opening as one undo step. PartsLibrary.cs: the Parts list (saved parts and mechanisms). s&box keeps no file times
+(blueprints listed A to Z) and can't open folders (it says where they are). Checks: group `files`.
+
+View, snapping and units are on the dock as in the original's bottomDock: orthographic, X-ray, cutaway, number-pad
+views, V, Fit, the magnet with a typed snap step, and mm | in with the metric length choice. Settings (Prefs.cs,
+SettingsScreen.cs) are saved to settings.json, keeping keys the port doesn't use. Reference pictures (Workshop.Refs.cs)
+load from the References folder and sit on a plane by the gun (no true "in front" drawing). Tutorials (Tutorials.cs) are
+the original's lessons, controls highlighted by matching their labels; the range lessons and Wiggle steps are left out.
+Checks: group `view`.
+
+Career on foot: customers come in at the door, queue from the counter, browse displays or wait outside, and walk out
+when served; staff stand at the stations that suit them (ShopPeople.cs: s&box citizens dressed from s&box's clothing, a
+nav agent where the map has a nav mesh, else a straight line). The counter shows Form 7140 and the ID card as papers and
+lays them on the counter in 3D (CounterPapers.cs). Displays show guns lying, hanging, racked or turning (Displays.cs,
+kept in the career's displays.txt). Machines play the mill, lathe, weld, fold and heat-treat minigames in 3D
+(Minigames.cs). New careers and properties are placed on a US map (UsMap.cs). Not yet: the range demonstration; the ID
+photo is a silhouette. Checks: group `shop`.
+
 ### Checking the s&box side here
 
 s&box itself doesn't run here, so `tools/sboxshim/Shim.cs` stands in for the parts of its interface Code/Game uses,

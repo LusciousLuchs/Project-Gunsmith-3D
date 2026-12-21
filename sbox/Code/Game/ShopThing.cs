@@ -23,6 +23,8 @@ public sealed class ShopThing : Component {
 	[Property] public string Guns { get; set; } = "";
 	// decoration: what it is (plant, poster, rug, sign, seat...): different kinds count as variety in the store's rating
 	[Property] public string Decor { get; set; } = "";
+	// the showpiece stand: its gun turns slowly
+	[Property] public bool Turns { get; set; } = true;
 	// in the storefront, where customers see it (only those count for the store's rating)
 	[Property] public bool InStorefront { get; set; } = true;
 

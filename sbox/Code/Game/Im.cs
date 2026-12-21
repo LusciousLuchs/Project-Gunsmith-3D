@@ -438,6 +438,8 @@ public sealed class Im {
 	public void EndIndent() => Pop();
 	public void BeginPictures(string id) { var n = Get("#pics:" + id, n => new Panel(null, "im-pics")); Push(n); }
 	public void EndPictures() => Pop();
+	// a panel of the caller's own (the transfer form, the ID card, the US map): made the first time, kept while it's called
+	public T Custom<T>(string id, Func<T> make) where T : Panel => (T)Get("#custom:" + id, _ => make()).p;
 	// a picture tile with its name under it (the finishes); null picture: a plain swatch of the tint
 	public bool PictureTile(string label, Texture tex, Color tint, bool on, string tip = null) {
 		var (id, text) = Split(label);
