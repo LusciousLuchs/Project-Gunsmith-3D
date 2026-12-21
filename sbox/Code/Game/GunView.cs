@@ -69,11 +69,11 @@ public sealed class GunView {
 			if (r.Model != pm.model) r.Model = pm.model;
 			var b = d.bodies[rb.tmpl];
 			Color c = Looks.Tint(b);
-			float a = c.a;
+			float a = Workshop.Current?.GhostAlpha(d, rb.tmpl, c.a, rb.sb != null && rb.sb == hoverBody) ?? c.a;   // (Workshop.View.cs: X-ray, cutaway)
 			if (rb.tmpl == sel) c = Color.Lerp(c, Accent, 0.45f);
 			else if (rb.tmpl == hover || (rb.sb != null && rb.sb == hoverBody)) c = Color.Lerp(c, Color.White, 0.25f);
 			r.Tint = new Color(c.r, c.g, c.b, a);
-			var mat = Looks.For(b);
+			var mat = a < 0.99f && b.opacity >= 0.99 ? Looks.Clear : Looks.For(b);
 			if (r.MaterialOverride != mat) r.MaterialOverride = mat;
 			Space.Place(go, rb.mat);
 			shown.Add(new Shown { tmpl = rb.tmpl, sb = rb.sb, go = go, pm = pm });

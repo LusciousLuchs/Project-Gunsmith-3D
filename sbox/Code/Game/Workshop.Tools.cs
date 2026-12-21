@@ -16,7 +16,7 @@ public sealed partial class Workshop {
 	public double holeDepth = 4, holeSize = 6;
 	public string liveText = "";                    // what a drag is doing (bottom right)
 
-	const double GRID = 0.5;
+	static double GRID => Prefs.Grid;   // (the dock's snap step; a hundredth of a mm with snap off)
 	static readonly Color Lit = Color.FromBytes(255, 214, 90), Draft = Color.FromBytes(238, 122, 32), Path = Color.FromBytes(120, 200, 255), PickedFace = Color.FromBytes(255, 160, 40);
 
 	// what the tool in hand is doing

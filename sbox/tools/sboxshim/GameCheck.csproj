@@ -19,6 +19,7 @@
     <Compile Include="Usings.cs" />
     <Compile Include="ShimCareer.cs" />
     <Compile Include="ShimFiles.cs" />
+    <Compile Include="ShimView.cs" />
     
   </ItemGroup>
 </Project>

@@ -26,7 +26,8 @@ public sealed class Hud : Panel {
 	readonly Button buildBtn, testBtn, poseBtn;
 	public readonly OpenScreen open;
 	public bool fireHeld;
-	public bool Busy => open.Showing;
+	public bool Busy => open.Showing || (views != null && views.Busy);
+	readonly ViewHud views;   // (ViewHud.cs: the dock's view end, Tutorials, Settings, reference pictures)
 	public bool MouseInView => viewPanel.HasHovered;
 
 	const string CSS = @"
@@ -142,6 +143,7 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 
 		open = AddChild(new OpenScreen(w));
 		AddChild(new FilesUi(w));   // the Save as, Parts and New lists, the cartridge designer, the 3D round designer's panel
+		views = AddChild(new ViewHud(w, this, bar, dock, hint));
 	}
 
 	static void Set(Label l, string s) { if (l.Text != s) l.Text = s; }

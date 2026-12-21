@@ -278,7 +278,7 @@ public sealed class Im {
 		var (id, text) = Split(label);
 		var n = PropRow("#num:" + id, text, tip, true);
 		var e = Entry(n);
-		bool changed = false;
+		bool changed = false, len = Units.IsLenFmt(fmt);   // (a length: shown in the dock's unit, a bare number typed in it)
 		if (n.scrubbing && disabled == 0) {
 			dragging = true;
 			if (n.scrubX != 0 && n.shown != "scrub") { n.scrubV = v; n.shown = "scrub"; }
@@ -291,12 +291,12 @@ public sealed class Im {
 		n.hadFocus = focus;
 		if (n.typed != null) {
 			string t = n.typed; n.typed = null;
-			if (Units.TryParse(t, out double nv) && disabled == 0) {
+			if (Units.TryParse(t, out double nv, len ? Units.FromDisp(1) : 1) && disabled == 0) {
 				nv = clamp(nv, lo, hi);
 				if (Math.Abs(nv - v) > 1e-12) { v = nv; changed = true; }
 			}
 		}
-		if (!focus) { string s = sprintf(fmt, v); if (e.Text != s) e.Text = s; }
+		if (!focus) { string s = (len ? Units.LenShown(fmt, v) : null) ?? sprintf(fmt, v); if (e.Text != s) e.Text = s; }
 		return changed;
 	}
 	public bool NumInt(string label, ref int v, int lo, int hi, string fmt = "%d", string tip = null) {
