@@ -105,13 +105,14 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		rail = AddChild(new Panel(this, "rail"));
 		foreach (var (t, label, group) in new[] {
 			(Tool.Move, "Move", ""), (Tool.Push, "Push/pull", ""),
-			(Tool.Block, "Block", "ADD"), (Tool.Circle, "Circle", ""), (Tool.Barrel, "Barrel", ""),
-			(Tool.Holes, "Holes", "SHAPE"),
+			(Tool.Block, "Block", "ADD"), (Tool.Outline, "Outline", ""), (Tool.Circle, "Circle", ""), (Tool.Barrel, "Barrel", ""),
+			(Tool.Holes, "Holes", "SHAPE"), (Tool.Measure, "Measure", ""),
 			(Tool.Pin, "Pin", "JOIN"), (Tool.Track, "Track", ""), (Tool.Spring, "Spring", ""), (Tool.Weld, "Weld", "") }) {
 			if (group != "") rail.AddChild(new Label(group, "group"));
 			var tt = t;
 			toolBtns.Add((t, rail.AddChild(new Button(label, () => w.SetTool(tt)))));
 		}
+		ToolPanels.RailTips(toolBtns); rail.AddChild(new MoreTools(w));   // (ToolPanels.cs: the rail's tips and More tools)
 		// the dock (bottom left, as the original's): undo and redo, and what dragging the selected part does
 		dock = AddChild(new Panel(this, "dock"));
 		undoBtn = dock.AddChild(new Button("Undo", () => w.Undo())); undoBtn.Tooltip = "Undo (Ctrl+Z)";
@@ -169,11 +170,7 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 				Opt("Thickness too", () => w.scaleDepth, () => w.scaleDepth = !w.scaleDepth);
 				break;
 			case Tool.Holes:
-				Opt("Round", () => w.holeShape == "circle", () => w.holeShape = "circle");
-				Opt("Square", () => w.holeShape == "rect", () => w.holeShape = "rect");
-				Opt("Right through", () => w.holeThrough, () => w.holeThrough = true);
-				Opt("4 mm deep", () => !w.holeThrough && w.holeDepth == 4, () => { w.holeThrough = false; w.holeDepth = 4; });
-				Opt("10 mm deep", () => !w.holeThrough && w.holeDepth == 10, () => { w.holeThrough = false; w.holeDepth = 10; });
+				ToolPanels.HoleOptions(w, Opt);
 				break;
 		}
 	}

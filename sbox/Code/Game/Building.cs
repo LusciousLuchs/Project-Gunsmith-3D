@@ -150,7 +150,7 @@ public static class Building {
 		public bool Ok => body >= 0;
 		public static Face None => new Face(-1, 0, -1);
 	}
-	public static bool Flat(BodyDef d) => !d.round && !meshShaped(d) && d.pts.Count >= 3 && !depthShaped(d) && !carve.tilted(d);
+	public static bool Flat(BodyDef d) => !d.round && !meshShaped(d) && d.pts.Count >= 3 && !carve.tilted(d);   // (shaped in depth too, as faces.cpp editable)
 	public static bool RoundPushable(BodyDef d) => d.round && !carve.tilted(d) && !meshShaped(d) && d.pts.Count >= 3 && d.roundSweep >= 359.9;
 	public static bool Pushable(BodyDef d) => Flat(d) || RoundPushable(d);
 	public static bool CircleLike(BodyDef d) {   // a flat part drawn as a circle (every edge curved): its edge pushes as one

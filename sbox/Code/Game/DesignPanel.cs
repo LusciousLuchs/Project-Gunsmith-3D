@@ -115,6 +115,7 @@ public sealed class DesignPanel {
 	}
 
 	void PartTab(Im im) {
+		ToolPanels.Draw(w, im);   // (the tool in hand's own settings, as panel_build.cpp's tool panels)
 		if (w.sel >= 0 && w.selMore.Count > 0) PickedCard(im);
 		if (w.sel >= 0) {
 			im.BeginRow("partbtns");
