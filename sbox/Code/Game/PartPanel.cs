@@ -5,7 +5,7 @@ using Sandbox;
 
 namespace PolyGun;
 
-public sealed class PartPanel {
+public sealed partial class PartPanel {
 	readonly Workshop w;
 	public PartPanel(Workshop w) { this.w = w; }
 	public static bool all;            // CFG.panelAll: every setting, else the everyday ones
@@ -123,7 +123,9 @@ public sealed class PartPanel {
 							if (im.Num("Handle length", ref b.handle, 1, "%.1f mm", "Draws a bolt handle you can grab and drag on the bench. 0 for none.", 0)) edited = true;
 						}
 					}
+					if (im.Button("More about the bolt: lugs, handle, straight pulls", null, false, true)) wantTab = 2;
 				}
+				if (b.counter) counterSettings(im, b);
 				if (!D.energy.on && b.fcg) {
 					// the fire control group: the built-in trigger, sear and hammer or striker live in this part (new guns
 					// need one, or drawn fire control), and its selector's positions
@@ -195,12 +197,13 @@ public sealed class PartPanel {
 				if (im.Num("Mass", ref b.mass, 10, "%.1f g", "0 works it out from the shape and its material.", 0)) edited = true;
 				if (b.mass <= 0) im.Muted(sprintf("Worked out from the shape: %.1f g.", autoMass));
 			}
+			copyKeepRows(im, b);
 			int partner = mirrorPartner(D, w.sel);
 			if (partner >= 0) {   // a live mirror
-				im.Accent("Mirrored with " + D.bodies[partner].name);
+				im.Accent("Mirrored with " + D.bodies[partner].name + MirrorPlanes.PlaneText(b));
 				im.Tip("Change either one and the other follows: shape, cuts, depth, thickness, tilt and look.\nHow each moves and what it's joined to stay its own.");
 				im.BeginRow("mirror");
-				if (im.Button("Select the other")) { w.sel = partner; return; }
+				if (im.Button("Select the other")) { w.SelectPart(partner); selCarve = -1; return; }
 				if (im.Button("Unlink", "Stops the mirroring, so each side can be shaped on its own.")) {
 					D.bodies[partner].mirror = ""; b.mirror = "";
 					Commit(); w.Toast("Unlinked: the two are separate parts now.");
@@ -208,10 +211,20 @@ public sealed class PartPanel {
 					return;
 				}
 				im.EndRow();
-			}
-			if (im.Button(all ? "Fewer settings" : "Every setting (round, mass, see-through, solid...)", all ? "Show only the everyday settings. The rest stay as they are." : "Show every setting for this part.", false, true)) all = !all;
+			} else if (mirrorSection(im, b)) return;   // (0.10.9) over any of the three axes, at a plane you set
+			if (all && combineSection(im, b)) return;   // parts went away: this frame's references are stale
+			if (im.Button(all ? "Fewer settings" : "Every setting (round, mass, hollow, shape...)",
+			              all ? "Show only the everyday settings. The rest stay as they are." : "Show every setting for this part: see-through, solid, thickness, round,\nposition, turning, mass, hollow, shape, surface, motion, control...", false, true)) all = !all;
 		}
 		fixShape(b);
+		hollowSection(im, b);
+		shapeSection(im, b);
+		if (w.sel < 0 || w.sel >= D.bodies.Count || !ReferenceEquals(D.bodies[w.sel], b)) return;   // (made a mesh, or changed this frame)
+		cutsSections(im, b);
+		motionAdvanced(im, b);
+		barrelSection(im, b);
+		controlSection(im, b);
+		tailSections(im, b);
 	}
 
 	// ---------------------------------------------------------------- How it moves
@@ -276,6 +289,7 @@ public sealed class PartPanel {
 			if (pr.joint < 0 && pr.part >= 0 && D.bodies[pr.part].id != b.id && im.SmallButton("Pick that part##" + pr.part)) { w.sel = pr.part; return; }
 		}
 		if (!any) im.Muted("Loose: nothing holds it yet (it will fall on the bench).");
+		if (im.Section("Is it stable? (runs the physics)", false)) LiveCheckCard(im, w);
 		// set it up in a click
 		int h = holderOf(D, me);
 		string hid = h >= 0 ? D.bodies[h].id : "world", hname = h >= 0 ? D.bodies[h].name : "the ground";
@@ -494,7 +508,9 @@ public sealed class PartPanel {
 		fixShape(b);
 		int n = b.pts.Count;
 		var which = new List<int>();
-		for (int i = 0; i < n; i++) which.Add(i);   // (picking corners comes with the Points mode)
+		foreach (int v in w.selVs) if (v >= 0 && v < n && !which.Contains(v)) which.Add(v);
+		bool some = which.Count > 0;
+		if (!some) for (int i = 0; i < n; i++) which.Add(i);
 		double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
 		foreach (var p in b.pts) { x0 = Math.Min(x0, p.x); x1 = Math.Max(x1, p.x); y0 = Math.Min(y0, p.y); y1 = Math.Max(y1, p.y); }
 		double maxR = Math.Max(0.5, Math.Min(25.0, Math.Min(x1 - x0, y1 - y0) / 2));
@@ -502,22 +518,54 @@ public sealed class PartPanel {
 			double cur = 0;
 			foreach (int v in which) cur = Math.Max(cur, b.rad[v]);
 			double r = Math.Min(cur, maxR);
-			if (im.Num("Round corners", ref r, 0.25, r <= 0 ? "Sharp" : "%.1f mm", "Rounds every corner (in the side view).", 0, maxR)) {
+			if (im.Num((some ? "Round picked" : "Round corners") + "###qround", ref r, 0.25, r <= 0 ? "Sharp" : "%.1f mm",
+			           some ? "Rounds the picked corners (in the side view). Pick none to round them all." :
+			                  "Rounds every corner (in the side view). Pick corners first (click them, Shift for more) to round only those.", 0, maxR)) {
 				double v = Math.Max(0.0, r);
 				foreach (int k in which) b.rad[k] = v;
 				if (v <= 0) foreach (int k in which) if (k < b.bulge.Count) b.bulge[k] = 0;
 				bevel = Math.Max(0.3, v);
+				w.doc.nextLabel = "Rounded corners of " + b.name;
 				edited = true;
 			}
 		}
 		double sm = b.smooth * 100;
-		if (im.Num("Soften edges", ref sm, 5, sm < 0.5 ? "Sharp" : "%.0f%%", "Rounds the edges where the sides meet the front and back faces, like a grip, a stock\nor a dehorned slide. 100% makes the part round across its thickness. Looks only.", 0, 100)) { b.smooth = sm / 100.0; edited = true; }
+		if (im.Num("Soften edges", ref sm, 5, sm < 0.5 ? "Sharp" : "%.0f%%", "Rounds the edges where the sides meet the front and back faces, like a grip, a stock\nor a dehorned slide. 100% makes the part round across its thickness. Looks only.", 0, 100)) { b.smooth = sm / 100.0; w.doc.nextLabel = "Softened " + b.name; edited = true; }
 		if (!depthShaped(b)) {
-			if (im.Button(sprintf("Bevel the corners (%.1f mm)", bevel), "Cuts the corners off flat instead of rounding them: a bevel as seen from the side.", false, true)) {
-				int k = chamferCorners(b, bevel, null);
-				if (k > 0) edited = true;
+			if (im.Button(sprintf(some ? "Bevel the picked corners (%.1f mm)" : "Bevel the corners (%.1f mm)", bevel) + "###qbevel", "Cuts the corners off flat instead of rounding them: a bevel as seen from the side.", false, true)) {
+				int k = chamferCorners(b, bevel, some ? which : null);
+				w.selVs.Clear(); w.selEdges.Clear();
+				if (k > 0) { w.doc.nextLabel = "Bevelled " + b.name; edited = true; }
 				else w.Toast(n >= MAX_CORNERS ? sprintf("No room: a part has at most %d corners.", MAX_CORNERS) : "Nothing to cut.");
 			}
+		}
+		if (some && which.Count >= 2 && !depthShaped(b)) {   // (0.10.6, "shaping should be easier") tidy the picked corners
+			double mx = 0, my = 0;
+			foreach (int v in which) { mx += b.pts[v].x; my += b.pts[v].y; }
+			mx /= which.Count; my /= which.Count;
+			im.BeginRow("qtidy");
+			if (im.Button("Level##qtidy", "Puts the picked corners at the same height (their average): a level edge.")) {
+				foreach (int v in which) b.pts[v] = new V2(b.pts[v].x, my);
+				w.doc.nextLabel = "Lined up corners of " + b.name; edited = true;
+			}
+			if (im.Button("Upright##qtidy", "Puts the picked corners one above the other (their average): an upright edge.")) {
+				foreach (int v in which) b.pts[v] = new V2(mx, b.pts[v].y);
+				w.doc.nextLabel = "Lined up corners of " + b.name; edited = true;
+			}
+			im.BeginDisabled(which.Count < 3);
+			if (im.Button("Even##qtidy", "Puts the picked corners evenly on the straight line from the first to the last (three or more).")) {
+				// spaced evenly on the straight line from the first picked corner to the last (in outline order)
+				var o = new List<int>(which);
+				o.Sort();
+				int gapAt = 0, big = -1;   // (the run may wrap round the outline's start: begin after the biggest gap)
+				for (int k = 0; k < o.Count; k++) { int g = (o[(k + 1) % o.Count] - o[k] + n) % n; if (g > big) { big = g; gapAt = (k + 1) % o.Count; } }
+				var rot = new List<int>(); for (int k = 0; k < o.Count; k++) rot.Add(o[(gapAt + k) % o.Count]);
+				V2 a = b.pts[rot[0]], e = b.pts[rot[rot.Count - 1]];
+				for (int k = 1; k + 1 < rot.Count; k++) { double t = (double)k / (rot.Count - 1); b.pts[rot[k]] = new V2(a.x + (e.x - a.x) * t, a.y + (e.y - a.y) * t); }
+				w.doc.nextLabel = "Spaced corners of " + b.name; edited = true;
+			}
+			im.EndDisabled();
+			im.EndRow();
 		}
 	}
 }

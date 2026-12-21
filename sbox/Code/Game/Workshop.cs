@@ -155,6 +155,7 @@ public sealed partial class Workshop : Component {
 		GizmoDraw();
 		if (mode == Mode.Build) SelectDraw();
 		if (mode != Mode.Pose) DrawJoints();
+		PanelDraw();   // (Workshop.PanelDraw.cs: mirror planes, ammo counters)
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
 		autosaveT += Time.Delta;

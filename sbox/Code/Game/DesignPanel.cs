@@ -34,6 +34,7 @@ public sealed class DesignPanel {
 		string nm = D.name;
 		if (im.Input("Gun##gunname", ref nm, "The design's name", "The design's name.")) { D.name = nm; w.doc.Touch(); }
 		if (w.mode == Mode.Build) ModeStrip(im);
+		if (PartPanel.wantTab >= 0) { tab = PartPanel.wantTab; PartPanel.wantTab = -1; }   // (a button in the part's card opens another tab)
 		im.Tabs("design", D.energy.on ? ETABS : TABS, ref tab);
 		switch (tab) {
 			case 0: PartTab(im); break;
@@ -126,5 +127,6 @@ public sealed class DesignPanel {
 		if (w.selJoint >= 0) { joint.Draw(im); return; }
 		im.Heading("Nothing selected");
 		im.Muted("Click a part or a joint in the view, or pick one from the Parts tab.");
+		PartPanel.HeldSummary(im, D);
 	}
 }
