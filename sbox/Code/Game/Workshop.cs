@@ -18,6 +18,7 @@ public sealed partial class Workshop : Component {
 	public BenchFx fx;
 	public Mode mode = Mode.Build;
 	public int sel = -1, hover = -1;           // the selected and hovered design part (designer)
+	public int selJoint = -1;                  // a joint picked in a panel (its own panel comes with the joint tools)
 	public sim.Body hoverBody;                  // the hovered live body (bench)
 	public string toastText = "";
 	public float toastT = 0;

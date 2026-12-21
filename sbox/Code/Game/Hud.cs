@@ -10,7 +10,11 @@ public sealed class Hud : Panel {
 	readonly Workshop w;
 	readonly ViewPanel viewPanel;
 	readonly Panel bar, card, benchCard, hint, toastBox, rail, opts, liveBox;
-	readonly Label title, cardText, benchText, hintText, toastText, liveText;
+	readonly Label title, benchText, hintText, toastText, liveText;
+	readonly Panel partBody;
+	readonly Im im = new();
+	readonly PartPanel partPanel;
+	public bool Typing => im.typing;
 	readonly List<(Tool t, Button b)> toolBtns = new();
 	Tool optsFor = (Tool)(-1);
 	readonly List<(Func<bool> on, Button b)> optBtns = new();
@@ -30,7 +34,7 @@ ViewPanel { position: absolute; left: 0; top: 0; width: 100%; height: 100%; poin
 .button.on { background-color: #ee7a20; color: #ffffff; }
 .button.disabled { opacity: 0.4; }
 .sep { width: 1px; height: 26px; background-color: #3a414e; margin: 0 6px; }
-.card { position: absolute; right: 12px; top: 56px; width: 320px; padding: 12px; background-color: #1b1e24e8; border-radius: 6px; flex-direction: column; gap: 8px; pointer-events: all; border-left: 3px solid #ee7a20; }
+.card { position: absolute; right: 12px; top: 56px; width: 360px; max-height: 88%; overflow: scroll; padding: 12px; background-color: #1b1e24e8; border-radius: 6px; flex-direction: column; gap: 8px; pointer-events: all; border-left: 3px solid #ee7a20; }
 .card .row { flex-direction: row; flex-wrap: wrap; gap: 6px; }
 .card .text { white-space: pre-line; color: #d6dae2; }
 .hint { position: absolute; left: 12px; bottom: 10px; right: 360px; color: #aab2c0; font-size: 13px; }
@@ -56,6 +60,8 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 	public Hud(Workshop w) {
 		this.w = w;
 		StyleSheet.Parse(CSS);
+		StyleSheet.Parse(Im.CSS);
+		partPanel = new PartPanel(w);
 		viewPanel = AddChild(new ViewPanel(w));
 
 		bar = AddChild(new Panel(this, "bar"));
@@ -73,10 +79,9 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		title = bar.AddChild(new Label("", "title"));
 
 		card = AddChild(new Panel(this, "card"));
-		cardText = card.AddChild(new Label("", "text"));
 		var cr = card.AddChild(new Panel(card, "row"));
-		cr.AddChild(new Button("Fixed / moves", () => ToggleFixed()));
 		cr.AddChild(new Button("Delete", () => w.DeleteSelected()));
+		partBody = card.AddChild(new Panel(card, "im"));
 
 		benchCard = AddChild(new Panel(this, "card"));
 		benchText = benchCard.AddChild(new Label("", "text"));
@@ -108,12 +113,6 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		toastText = toastBox.AddChild(new Label("", "msg"));
 
 		open = AddChild(new OpenScreen(w));
-	}
-
-	void ToggleFixed() {
-		if (w.sel < 0 || w.sel >= w.doc.design.bodies.Count) return;
-		foreach (int i in w.doc.Piece(w.sel)) w.doc.design.bodies[i].@fixed = !w.doc.design.bodies[w.sel].@fixed;
-		w.doc.Commit(w.sel);
 	}
 
 	static void Set(Label l, string s) { if (l.Text != s) l.Text = s; }
@@ -155,7 +154,9 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 
 		bool partCard = w.mode == Mode.Build && w.sel >= 0 && w.sel < d.bodies.Count;
 		card.SetClass("hidden", !partCard);
-		if (partCard) Set(cardText, PartText(d, w.sel));
+		im.Begin(partBody);
+		if (partCard) partPanel.Draw(im);
+		im.End();
 		benchCard.SetClass("hidden", w.mode != Mode.Test);
 		if (w.mode == Mode.Test) Set(benchText, BenchText());
 
@@ -172,22 +173,6 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 			: "Space: fire   R: reload   B: work the action   L: a loose round   Drag parts and rounds with the left button (wheel: across)   Backspace: restart   Tab: designer");
 		toastBox.SetClass("hidden", w.toastT <= 0 || string.IsNullOrEmpty(w.toastText));
 		Set(toastText, w.toastText);
-	}
-
-	static string PartText(Design d, int i) {
-		var b = d.bodies[i];
-		var lines = new List<string>();
-		lines.Add(string.IsNullOrEmpty(b.name) ? b.id : b.name);
-		lines.Add((b.@fixed ? "Part of the frame" : "Moves") + (string.IsNullOrEmpty(b.material) ? "   steel" : "   " + b.material));
-		var o = outlineOf(b);
-		double x0 = 1e30, x1 = -1e30, y0 = 1e30, y1 = -1e30;
-		foreach (var p in o) { x0 = Math.Min(x0, p.x); x1 = Math.Max(x1, p.x); y0 = Math.Min(y0, p.y); y1 = Math.Max(y1, p.y); }
-		if (o.Count > 0) lines.Add($"{x1 - x0:0.#} long, {y1 - y0:0.#} high, {b.thick:0.#} thick (mm)");
-		int welded = weldedWith(d, i).Count - 1;
-		if (welded > 0) lines.Add($"Welded to {welded} other part{(welded == 1 ? "" : "s")}");
-		if (b.magazine) lines.Add("A magazine");
-		if (b.barrel.on) lines.Add("A barrel (" + b.barrel.cart.name + ")");
-		return string.Join("\n", lines);
 	}
 
 	string BenchText() {

@@ -137,6 +137,7 @@ static class Run {
 		CHECK(true, "a new blank gun on the bench: nothing breaks (" + toasts.LastOrDefault() + ")");
 
 		BuildChecks();
+		PanelChecks();
 
 		try { Directory.Delete(tmp, true); } catch (Exception) { }
 		Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");
@@ -274,6 +275,49 @@ static class Run {
 		CHECK(sb.x - x0 > 0.001, $"on the bench the spring pushes the slider along its track ({x0 * 1000:0.##} -> {sb.x * 1000:0.##} mm)");
 		weldParts(G, slider.id, lever.id);
 		CHECK(weldedWith(G, si).Contains(li), "Weld: the slider and the lever are one piece");
+	}
+
+	// 6. the panels (Im.cs, PartPanel.cs): typed numbers, turning a part, and the Part tab drawn for every part of every
+	// example (the stand-in can't show it or click it, but every line that reads the gun runs)
+	static void PanelChecks() {
+		bool P(string t, double want) => Units.TryParse(t, out double v) && Math.Abs(v - want) < 1e-9;
+		CHECK(P("12.5", 12.5) && P("3/8 in", 9.525) && P("1 1/2\"", 38.1) && P("12 + 0.5", 12.5) && P("2 cm - 3 mm", 17) && P("-4", -4) && !Units.TryParse("abc", out _) && !Units.TryParse("", out _),
+		      "typed numbers: 12.5, 3/8 in, 1 1/2\", 12 + 0.5, 2 cm - 3 mm, -4; rubbish refused");
+		var doc = new Doc();
+		var blk = Build.Block(doc.design, new V2(0, 0), new V2(40, 20), 0);
+		doc.design.bodies.Add(blk); doc.Commit();
+		int bi = doc.design.bodies.Count - 1;
+		var before = copyList(doc.design.bodies[bi].pts);
+		doc.RotateBody(bi, new V2(20, 10), 90);
+		var turned = doc.design.bodies[bi];
+		var (x0, y0, x1, y1) = Box(turned);
+		CHECK(Near(x1 - x0, 20, 1e-6) && Near(y1 - y0, 40, 1e-6) && Near(turned.rotZ, -90), $"a 40 x 20 block turned 90: {x1 - x0:0.###} x {y1 - y0:0.###}, rotZ {turned.rotZ}");
+		doc.RotateBody(bi, new V2(20, 10), -90);
+		bool back = true;
+		for (int k = 0; k < before.Count; k++) back &= Near(before[k].x, doc.design.bodies[bi].pts[k].x, 1e-9) && Near(before[k].y, doc.design.bodies[bi].pts[k].y, 1e-9);
+		CHECK(back && Near(doc.design.bodies[bi].rotZ, 0), "and turned back: the same corners, rotZ 0");
+
+		var w = new Workshop { doc = new Doc() };
+		var pp = new PartPanel(w);
+		var im = new Im();
+		var root = new Sandbox.UI.Panel();
+		int drawn = 0, crashed = 0, changed = 0;
+		foreach (var key in new[] { "blowback", "tilting", "boltaction", "revolver", "pumpshotgun", "gaspistol", "belted", "derringer", "longrecoil", "straightpull", "rotbarrel", "energy", "energy:rail", "lesson:pistol", "lesson:rifle" }) {
+			w.doc.Replace(loadPreset(key), "");
+			string json = designToJson(w.doc.design);
+			int ver = w.doc.version;
+			for (int i = 0; i < w.doc.design.bodies.Count; i++)
+				foreach (bool all in new[] { false, true }) {
+					PartPanel.all = all;
+					w.sel = i;
+					try { im.Begin(root); pp.Draw(im); im.End(); drawn++; }
+					catch (Exception e) { crashed++; Console.WriteLine($"   {key} part {i} ({w.doc.design.bodies[i].name}): {e.GetType().Name} {e.Message}"); }
+				}
+			if (w.doc.version != ver || designToJson(w.doc.design) != json) { changed++; Console.WriteLine("   drawing the panel changed " + key); }
+		}
+		PartPanel.all = false;
+		CHECK(crashed == 0 && drawn > 200, $"the Part tab drawn {drawn} times (every part of 15 guns, everyday and every setting): {crashed} crashed");
+		CHECK(changed == 0, $"drawing it changes nothing in the gun ({changed} changed)");
 	}
 
 	static void Step(Bench b, Design g, double seconds, bool fire) {

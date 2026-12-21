@@ -51,6 +51,7 @@ public struct Color {
 	public static readonly Color White = new(1, 1, 1);
 	public static Color Lerp(in Color a, in Color b, float frac, bool clamped = true) => a;
 	public static Color FromBytes(int r, int g, int b, int a = 255) => new(r / 255f, g / 255f, b / 255f, a / 255f);
+	public static Color? Parse(string value) => null;
 }
 public struct Ray {
 	public Vector3 Position { get; set; }
@@ -203,7 +204,20 @@ namespace Sandbox.UI {
 		public Panel(Panel parent, string classnames) : this(parent) { }
 		public Panel Parent { get; set; }
 		public StyleSheetCollection StyleSheet;
+		public PanelStyle Style { get; private set; }
 		public bool HasHovered => false;
+		public bool HasFocus => false;
+		public bool HasActive => false;
+		public string Tooltip { get; set; }
+		public bool AcceptsFocus { get; set; }
+		public bool Focus() => false;
+		public bool Blur() => false;
+		public IEnumerable<Panel> Children => null;
+		public int ChildrenCount => 0;
+		public virtual void Delete(bool immediate = false) { }
+		public void SortChildren(Func<Panel, int> sorter) { }
+		public void AddEventListener(string eventName, Action action) { }
+		protected virtual void OnMouseMove(MousePanelEvent e) { }
 		public T AddChild<T>(T p) where T : Panel => p;
 		public void DeleteChildren(bool immediate = false) { }
 		public void AddClass(string classname) { }
@@ -214,6 +228,9 @@ namespace Sandbox.UI {
 		protected virtual void OnMouseDown(MousePanelEvent e) { }
 		protected virtual void OnMouseUp(MousePanelEvent e) { }
 	}
+	public abstract partial class BaseStyles { public Color? BackgroundColor { get; set; } }
+	public partial class Styles : BaseStyles { }
+	public sealed class PanelStyle : Styles { }
 	public class Label : Panel {
 		public Label() { }
 		public Label(string text, string classname = null) : this() { }
@@ -229,6 +246,7 @@ namespace Sandbox.UI {
 		public TextEntry() { }
 		public string Text { get; set; }
 		public bool Multiline { get; set; }
+		public string Placeholder { get; set; }
 	}
 	public static class InputFocus { public static Panel Current { get; } }
 }

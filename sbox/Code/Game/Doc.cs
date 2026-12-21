@@ -155,6 +155,45 @@ public sealed class Doc {
 			if (c.chamber == d.id && c.hasMuzzle) c.muzzle = mv(c.muzzle);
 		}
 	}
+	// A part turned in the side view about c by deg (editor.cpp rotateBody), with everything attached at points on it
+	public void RotateBody(int i, V2 c, double deg) {
+		BodyDef d = design.bodies[i];
+		d.rotZ = Math.IEEERemainder(d.rotZ - deg, 360.0);   // (0.9.39) shown as its absolute Z: + anticlockwise as you look at it
+		turnRoundAxis(d, deg);   // (a round part's axis turns with it: else it's spun about the old line, an hourglass)
+		double a = deg * 3.14159265358979 / 180, cs = Math.Cos(a), sn = Math.Sin(a);
+		V2 rot(V2 p) { double x = p.x - c.x, y = p.y - c.y; return new V2(c.x + x * cs - y * sn, c.y + x * sn + y * cs); }
+		for (int k = 0; k < d.pts.Count; k++) d.pts[k] = rot(d.pts[k]);
+		for (int k = 0; k < d.depthOff.Count; k++) { double x = d.depthOff[k].x, y = d.depthOff[k].y; d.depthOff[k] = new V2(x * cs - y * sn, x * sn + y * cs); }   // (the far face turns with it)
+		if (d.depthRef.Count > 0) d.depthRef = copyList(d.pts);
+		for (int k = 0; k < d.roundPath.Count; k++) d.roundPath[k] = rot(d.roundPath[k]);
+		if (d.swing.on) { d.swing.at = rot(d.swing.at); d.swing.dir = Math.IEEERemainder(d.swing.dir + deg, 360.0); }   // (its hinge turns with it)
+		if (d.gen.on) { d.gen.top = rot(d.gen.top); d.gen.angle -= deg; for (int k = 0; k < d.gen.pts0.Count; k++) d.gen.pts0[k] = rot(d.gen.pts0[k]); }   // a fitted magazine turned: still fitted, at its new angle
+		mounts.rotateMounts(d, c, deg);
+		for (int k = 0; k < d.carves.Count; k++) {
+			var cv = d.carves[k];
+			cv.at = rot(cv.at);
+			double dx = cv.dx * cs - cv.dy * sn, dy = cv.dx * sn + cv.dy * cs;
+			cv.dx = dx; cv.dy = dy;
+			if (Math.Abs(cv.dz) > 0.7) cv.spin += deg * (cv.dz > 0 ? 1 : -1);  // a cut from the side turns with it
+			d.carves[k] = cv;
+		}
+		foreach (var j in design.joints) {
+			if ((j.type == "pin" || j.type == "weld") && j.a == d.id) j.p = rot(j.p);
+			if (j.type == "track") { if (j.a == d.id) j.p = rot(j.p); if (j.b == d.id) for (int k = 0; k < j.path.Count; k++) j.path[k] = rot(j.path[k]); }
+			if (j.type == "magwell" && j.a == d.id) { j.p = rot(j.p); for (int k = 0; k < j.path.Count; k++) j.path[k] = rot(j.path[k]); }
+			if (j.type == "spring") { if (j.a == d.id) j.pa = rot(j.pa); if (j.b == d.id) j.pb = rot(j.pb); }
+		}
+		var br = design.breech;
+		if (br.on) { if (br.breech == d.id && br.hasFace) br.face = rot(br.face); if (br.chamber == d.id && br.hasMuzzle) br.muzzle = rot(br.muzzle); }
+		foreach (var h in new[] { design.pose.firing, design.pose.support, design.pose.butt }) if (h.on && h.part == d.id) { h.at = rot(h.at); h.angle += deg; }
+		if (br.on) foreach (var cm in br.more) {
+			if ((string.IsNullOrEmpty(cm.breech) ? br.breech : cm.breech) == d.id) cm.face = rot(cm.face);
+			if (cm.chamber == d.id && cm.hasMuzzle) cm.muzzle = rot(cm.muzzle);
+		}
+		fixShape(d);
+	}
+	// shown at once while a panel number is dragged (the models are built again); committed when it's let go
+	public void Touch() { version++; dirty = true; }
 	// a part and every part welded to it
 	public List<int> Piece(int i) {
 		var w = weldedWith(design, i);
