@@ -113,13 +113,13 @@ public sealed partial class Workshop : Component {
 	// ---------------------------------------------------------------- modes
 	public void SetMode(Mode m) {
 		if (m == mode) return;
-		if (m != Mode.Build && doc.design.attach.on) { Toast("This is an attachment: it's tried on a gun's rails and mounts, not on the test bench."); return; }
+		if (m != Mode.Build && doc.design.attach.on && !(m == Mode.Test && bench.wiggle)) { Toast("This is an attachment: it's tried on a gun's rails and mounts, not on the test bench."); return; }
 		CancelTool();
 		var was = mode;
 		mode = m;
 		dragKind = 0;
 		hoverBody = null;
-		if (m == Mode.Build) bench.Clear();
+		if (m == Mode.Build) { bench.Clear(); bench.wiggle = false; LeaveFitting(); }
 		else if (bench.S == null || was == Mode.Build) bench.Build(doc.design);   // (the bench and Pose share one gun)
 		if (was == Mode.Pose) LeavePose();
 		if (m == Mode.Pose) EnterPose();
@@ -143,6 +143,7 @@ public sealed partial class Workshop : Component {
 		MouseWork();
 		CameraUpdate();
 		if (mode == Mode.Test) {
+			BenchFrame(typing);   // (Workshop.Bench.cs: K, J, the fitting bench)
 			bool fire = !typing && Input.Keyboard.Down("space") || (hud != null && hud.fireHeld);
 			bench.Keys(doc.design, fire, !typing && Input.Keyboard.Down("m"), !typing && Input.Keyboard.Down("1"), !typing && Input.Keyboard.Down("2"), !typing && Input.Keyboard.Down("3"), !typing && Input.Keyboard.Down("4"));
 			bench.Step(Time.Delta);
@@ -157,6 +158,7 @@ public sealed partial class Workshop : Component {
 		if (mode == Mode.Build) SelectDraw();
 		if (mode != Mode.Pose) DrawJoints();
 		Round3DUpdate();
+		BenchDraw();   // (Workshop.Bench.cs: bolt handles, attachments, energy shots, the fitting bench, the travel graph)
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
 		ViewFrame();   // (Workshop.View.cs)
@@ -187,6 +189,7 @@ public sealed partial class Workshop : Component {
 		if (ViewKeys()) return;   // (Workshop.View.cs: number pad, X-ray, cutaway)
 		if (mode == Mode.Pose) { if (Input.Keyboard.Pressed("escape") && rig != null) rig.posePicked = -1; return; }
 		if (mode == Mode.Test) {
+			if (BenchKeys()) return;   // (Workshop.Bench.cs: Wiggle, the fitting bench, N, T)
 			if (Input.Keyboard.Pressed("space")) bench.FirePressed();
 			if (Input.Keyboard.Pressed("r")) bench.Reload(doc.design);
 			if (Input.Keyboard.Pressed("b")) bench.WorkAction(doc.design);
@@ -228,6 +231,7 @@ public sealed partial class Workshop : Component {
 		if (!RayAt(Mouse.Position, out var ray)) { dragKind = 0; return; }
 		if (mode == Mode.Pose) { PosePressed(ray); return; }
 		if (mode == Mode.Test) {
+			if (BenchPressed(ray)) return;   // (Workshop.Bench.cs: the fitting bench, a bolt handle)
 			var hit = view.Pick(ray, out float t, s => s.sb != null);
 			if (hit == null) { dragKind = 0; return; }
 			var w = Space.ToDesign(ray.Position + ray.Forward * t);
@@ -236,6 +240,7 @@ public sealed partial class Workshop : Component {
 			dragKind = 4;
 			return;
 		}
+		if (mode == Mode.Build && AttachHandlesPressed()) return;   // (Workshop.Attach.cs: an attachment's sight line and mount spot)
 		if (mode == Mode.Build && GizmoPressed()) return;
 		if (tool != Tool.Move && ToolPressed(ray)) return;
 		if (tool == Tool.Move) { SelectPressed(ray); return; }   // (Workshop.Select.cs)
@@ -262,6 +267,8 @@ public sealed partial class Workshop : Component {
 		if (dragKind == 11 && button == 0) BoxReleased();
 		if (dragKind == 12 && button == 0) MultiReleased();
 		if (dragKind == 4 && button == 0) bench.LetGo();
+		if (dragKind == 20 && button == 0) BoltHandleLetGo();
+		if (dragKind == 21 && button == 0) AttachHandleReleased();
 		if (dragKind == 5 && button == 0) { ToolReleased(); dragKind = 0; }
 		if (dragKind == 6 && button == 0) { JointReleased(); dragKind = 0; }
 		if (dragKind == 7 && button == 0) PoseReleased();
@@ -335,6 +342,12 @@ public sealed partial class Workshop : Component {
 				break;
 			case 13:   // the 3D round designer: a handle, or turning the round
 				Round3DDrag(delta);
+				break;
+			case 20:   // a bolt worked by its handle (Workshop.Bench.cs)
+				BoltHandleDrag();
+				break;
+			case 21:   // an attachment's sight line or mount spot (Workshop.Attach.cs)
+				AttachHandleDrag();
 				break;
 		}
 		if (dragKind == 0) Hover();

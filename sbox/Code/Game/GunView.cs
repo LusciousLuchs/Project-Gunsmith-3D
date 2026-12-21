@@ -26,6 +26,9 @@ public sealed class GunView {
 	public static readonly Color Accent = Color.FromBytes(238, 122, 32);
 
 	public GameObject Root => root;   // (Pose turns the whole gun as the hold has it)
+	public float batteryU;                              // an energy weapon's battery out of its socket in a swap (Workshop.Bench)
+	public Func<int, bool> magSwapped;                  // parts an extended magazine stands in for (drawn by AttachView)
+	public List<partmesh.RB> list = new();              // what was drawn this frame (bolt handles and attachments ride on it)
 
 	public GunView(GameObject parent) {
 		root = new GameObject(parent, true, "Gun");
@@ -61,7 +64,8 @@ public sealed class GunView {
 		Models_(d, version, freeze);
 		used = 0;
 		shown.Clear();
-		foreach (var rb in partmesh.renderList(d, S, Time.Delta, hideHidden)) {
+		list = partmesh.renderList(d, S, Time.Delta, hideHidden, batteryU, magSwapped);
+		foreach (var rb in list) {
 			if (rb.tmpl < 0 || rb.tmpl >= byPart.Length) continue;
 			var pm = byPart[rb.tmpl];
 			if (pm?.model == null) continue;

@@ -11,11 +11,12 @@ public sealed class OperationPanel : PanelTab {
 	static int extraRounds = 10;                       // an extended magazine's extra rounds
 	internal static List<Cartridge> userCarts;         // the player's own cartridges (read again now and then)
 	static int userCartsAge;
+	AttachmentPanel attachment;                        // an attachment's tab (AttachmentPanel.cs)
 	bool stop;                                         // the gun was changed through and through this frame: draw no more
 
 	protected override void Body(Im im) {
 		stop = false;
-		if (D.attach.on) { im.Muted("An attachment's settings are in its Attachment tab, which isn't in this version yet."); return; }
+		if (D.attach.on) { (attachment ??= new AttachmentPanel(w)).Draw(im); if (D.attach.job == "magazine" && im.Section("Magazine")) magazineTab(im); return; }   // (AttachmentPanel.cs)
 		if (D.energy.on) { energyTab(im); return; }
 		firingTab(im);
 	}

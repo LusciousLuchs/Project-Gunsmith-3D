@@ -14,16 +14,19 @@ public sealed class Hud : Panel {
 	readonly Panel histPop, histBody;
 	readonly Im histIm = new();
 	bool histOpen;
-	readonly Label title, benchText, hintText, toastText, liveText;
+	readonly Label title, hintText, toastText, liveText;
 	readonly Panel partBody;
 	readonly Im im = new();
 	readonly DesignPanel designPanel;
 	readonly PosePanel posePanel;
-	public bool Typing => im.typing;
+	public bool Typing => im.typing || benchIm.typing;
 	readonly List<(Tool t, Button b)> toolBtns = new();
 	Tool optsFor = (Tool)(-1);
 	readonly List<(Func<bool> on, Button b)> optBtns = new();
-	readonly Button buildBtn, testBtn, poseBtn;
+	readonly Button buildBtn, testBtn, poseBtn, wiggleBtn, fitBtn;
+	readonly Panel benchBody, benchRow;   // the bench's card: its keys' buttons, then BenchPanel.cs
+	readonly Im benchIm = new();
+	readonly BenchPanel benchPanel;
 	public readonly OpenScreen open;
 	public bool fireHeld;
 	public bool Busy => open.Showing || (views != null && views.Busy);
@@ -80,9 +83,12 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		FilesUi.BarButtons(bar, w, () => open.Show());   // Save, Save as..., Open, Parts, New, Rounds (FilesPanel.cs)
 		bar.AddChild(new Panel(bar, "sep"));
 		buildBtn = bar.AddChild(new Button("Designer", () => w.SetMode(Mode.Build)));
-		testBtn = bar.AddChild(new Button("Test bench", () => w.SetMode(Mode.Test)));
+		wiggleBtn = bar.AddChild(new Button("Wiggle", () => w.WigglePressed()));   // (Workshop.Bench.cs)
+		testBtn = bar.AddChild(new Button("Test bench", () => w.TestBenchPressed()));
 		poseBtn = bar.AddChild(new Button("Pose", () => w.SetMode(Mode.Pose)));
 		poseBtn.Tooltip = "Pose: how the gun is held (hands, the butt, the body) and its animations, on a posable mannequin.";
+		fitBtn = bar.AddChild(new Button("Attachments", () => w.FittingPressed()));
+		fitBtn.Tooltip = "Fit attachments from your Attachments folder to this gun's rails and attachment points.\nThey aren't part of the gun's blueprint: save them as a loadout.";
 		bar.AddChild(new Panel(bar, "sep"));
 		bar.AddChild(new Button("Side view", () => w.SideView()));
 		bar.AddChild(new Button("Fit", () => { if (w.mode == Mode.Pose) w.PoseCamera(); else w.FitView(); }));
@@ -92,14 +98,15 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		partBody = card.AddChild(new Panel(card, "im"));
 
 		benchCard = AddChild(new Panel(this, "card"));
-		benchText = benchCard.AddChild(new Label("", "text"));
-		var br = benchCard.AddChild(new Panel(benchCard, "row"));
+		var br = benchRow = benchCard.AddChild(new Panel(benchCard, "row"));
 		br.AddChild(new HoldButton("Fire", v => { fireHeld = v; if (v) w.bench.FirePressed(); }));
 		br.AddChild(new Button("Reload", () => w.bench.Reload(w.doc.design)));
 		br.AddChild(new Button("Work the action", () => w.bench.WorkAction(w.doc.design)));
 		br.AddChild(new Button("Loose round", () => w.bench.SpawnRound(w.doc.design)));
 		br.AddChild(new Button("Pause", () => w.bench.running = !w.bench.running));
 		br.AddChild(new Button("Restart", () => w.Restart()));
+		benchBody = benchCard.AddChild(new Panel(benchCard, "im"));
+		benchPanel = new BenchPanel(w);
 
 		rail = AddChild(new Panel(this, "rail"));
 		foreach (var (t, label, group) in new[] {
@@ -184,8 +191,17 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		var d = w.doc.design;
 		Set(title, (string.IsNullOrEmpty(w.doc.fileName) ? d.name : w.doc.fileName) + (w.doc.dirty ? "  (not saved)" : ""));
 		buildBtn.SetClass("on", w.mode == Mode.Build);
-		testBtn.SetClass("on", w.mode == Mode.Test);
 		poseBtn.SetClass("on", w.mode == Mode.Pose);
+		bool att = d.attach.on;   // the attachment designer: no test bench or pose (attachments are tried on a gun's mounts), Wiggle
+		testBtn.SetClass("on", w.mode == Mode.Test && !w.bench.wiggle && !w.bench.fitting);
+		wiggleBtn.SetClass("on", w.mode == Mode.Test && w.bench.wiggle);
+		fitBtn.SetClass("on", w.mode == Mode.Test && w.bench.fitting);
+		foreach (var b in new[] { testBtn, poseBtn, fitBtn }) b.SetClass("hidden", att);
+		string bt = att ? "Attachment designer" : "Designer";
+		if (buildBtn.Text != bt) buildBtn.Text = bt;
+		buildBtn.Tooltip = att ? "You're designing an attachment. It's saved in your Attachments folder;\nNew > A new gun (or Open) goes back to guns." : null;
+		wiggleBtn.Tooltip = att ? "Try its moving parts: drag any part and it moves as its pins, slots and springs allow.\nThe attachment designer button goes back to building."
+			: "Try the moving parts where you're building: drag any part and it moves as its pins, slots and\nsprings allow. It's empty and nothing fires: the Test bench is for that. Designer goes back to building.";
 
 		bool designCard = w.mode == Mode.Build, poseCard = w.mode == Mode.Pose;
 		card.SetClass("hidden", !designCard && !poseCard);
@@ -194,7 +210,10 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		else if (poseCard) posePanel.Draw(im);
 		im.End();
 		benchCard.SetClass("hidden", w.mode != Mode.Test);
-		if (w.mode == Mode.Test) Set(benchText, BenchText());
+		benchRow.SetClass("hidden", w.bench.wiggle || w.bench.fitting || att);
+		benchIm.Begin(benchBody);
+		if (w.mode == Mode.Test) benchPanel.Draw(benchIm);
+		benchIm.End();
 
 		bool build = w.mode == Mode.Build;
 		rail.SetClass("hidden", !build);
@@ -247,20 +266,6 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		if (goTo == int.MinValue || goTo == 0) return;
 		for (int k = 0; k < -goTo; k++) w.Undo();
 		for (int k = 0; k < goTo; k++) w.Redo();
-	}
-
-	string BenchText() {
-		var S = w.bench.S;
-		if (S == null) return "";
-		var lines = new List<string>();
-		lines.Add(w.bench.running ? "Running" : "Paused");
-		lines.Add(S.chambered ? "A round in the chamber" : S.spent ? "A fired case in the chamber" : "Chamber empty");
-		var m = sim.seatedMag(S);
-		if (m != null) lines.Add($"Magazine: {m.rounds} round{(m.rounds == 1 ? "" : "s")}");
-		else if (sim.magwell(S) != null) lines.Add("No magazine in it");
-		lines.Add($"Shots fired: {S.shots}");
-		if (!string.IsNullOrEmpty(S.wrecked)) lines.Add("Broken: " + S.wrecked);
-		return string.Join("\n", lines);
 	}
 }
 

@@ -165,6 +165,11 @@ FilesUi { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointe
 			if (FileOps.CanMakeEnergy(w.doc.design)
 				&& im.Selectable("An energy weapon made from this gun", false, "A copy of this gun as an energy weapon (a blaster built on a real gun): it keeps every part as its looks,\nshoots laser bolts along its bore, and its magazine becomes the battery. Change what it shoots in the Energy tab.")) { FileOps.EnergyFromThis(w); return true; }
 		}
+		if (im.Selectable("A new attachment", false, "Optics, grips, bipods, bayonets, lights, muzzle devices, rail adapters...\nSaved in your Attachments folder, apart from your guns, and fitted to guns' rails and mounts.")) {
+			var d = new Design(); d.name = "New attachment"; d.attach.on = true; d.attach.job = "optic";
+			FileOps.Load(w, d, "", "A new attachment: draw it with the same tools as a gun. What it is and how it mounts are in the Attachment tab.");
+			return true;
+		}
 		return false;
 	}
 }

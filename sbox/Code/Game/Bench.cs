@@ -14,7 +14,18 @@ public sealed class Bench {
 	public double budgetMs = sim.PHYSICS_BUDGET_MS;   // real time the physics may take a frame (0: no limit, for checks)
 	public BenchFx fx;                       // the flash, smoke and thrown cases (none in the checks run outside s&box)
 	public int jams, breaks;                 // (for the checks: what the bench said)
+	public bool wiggle;                      // Wiggle: only the parts moving on their joints, empty, nothing fires (the Test bench is for that)
+	public bool fitting;                     // the fitting bench is open: the gun stands still (FitBench.cs)
+	public List<fit.Item> fitItems = new();  // attachments fitted on it: their weight on what carries them, an extended magazine in the gun's place
+	public int maxLooseMags = 6;             // (Settings > Test bench in the original)
+	public double magLife = 30;
+	public readonly List<(double t, List<float> row)> trace = new();   // each main moving part's travel (mm), for the graph
+	public readonly RelTest rel = new();     // the reliability test, and the test by hand (RelTest.cs)
+	public readonly EnergyBench energy = new();   // an energy weapon's charge, heat and shots (EnergyBench.cs)
 	readonly Action<string> toast;
+	readonly bool[] ctrlWas = new bool[5];   // magrelease, k1..k4 last frame (a control's animation starts on its press)
+	bool catchReleasing;
+	public float releaseBtn;                 // the panel's "Hold to release magazine": held for this long (s)
 	bool handWaiting, clipWaiting;
 	double carry;   // physics time not yet run (less than one step)
 
@@ -22,20 +33,35 @@ public sealed class Bench {
 
 	// ---------------------------------------------------------------- building and running
 	public void Build(Design design) {
-		S = sim.build(design.Clone());
+		Design d = design.Clone();
+		fit.applyMagazines(d, fitItems);   // (an extended magazine fitted: in the place of the gun's own)
+		foreach (var it in fitItems) {     // attachments fitted on: their weight on the part they ride on (the physics feels it)
+			string c = FitBench.Carrier(fitItems, it);
+			if (!empty(c) && it.att.attach.job != "tripod" && it.att.attach.job != "magazine") d.addMass.Add((c, FitBench.Mass(it.att)));
+		}
+		S = sim.build(d);
 		S.handStrength = handN;
 		running = true;
 		handWaiting = clipWaiting = false;
 		carry = 0;
 		jams = breaks = 0;
+		trace.Clear();
 		fx?.Clear();
+		energy.ClearShots();
+		if (wiggle) {   // (0.10.16, the owner's: "why can guns fire in the wiggle mode?") only the parts on their joints: empty, nothing can fire
+			S.chambered = false; S.rounds = 0; S.fcgOk = false;
+			foreach (var c in S.chambers) c.chambered = false;
+			for (int k = 0; k < S.cyl.Count; k++) S.cyl[k] = 0;
+			foreach (var b in S.bodies) if (b.isMag || b.builtInMag) b.rounds = 0;
+			return;
+		}
 		if (S.hasFace && S.magTmpl == null && S.feedMode != "internal")   // hand-loaded designs start with ammunition on the bench
 			for (int k = 0; k < 5; k++) SpawnRound(design, true);
 	}
 	public void Clear() { S = null; }
 
 	public void Step(float dt) {
-		if (S == null || !running) return;
+		if (S == null || !running || fitting) return;   // (fitting: the gun stands still)
 		bool slow = slowOnShot && S.shots > 0 && (S.t - S.fireT) * 1000 < slowWindowMs;
 		double speed = slow ? slowSpeed : benchSpeed;
 		// The physics runs in whole steps of sim.H: the part of a step left over carries to the next frame (the editor
@@ -47,12 +73,32 @@ public sealed class Bench {
 		if (steps > 0) sim.run(S, steps * sim.H, 1200, budgetMs);
 		foreach (var n in S.notices) toast(n);   // (the physics failsafe: what it took away or stopped)
 		S.notices.Clear();
-		sim.tidy(S, Math.Min(dt, 0.05f), 10, 20, 6);   // real seconds: spent cases go after 10 s, magazines left alone after 20; at most 6 lie out
-		foreach (var e in S.events) Event(e);
+		for (int i = 0; i < S.pushers.Count; i++) {   // a control held down that doesn't move: say why it might be
+			var p = S.pushers[i];
+			if (!p.on || p.stuckTold || p.heldT <= 0.35 || p.moved >= 0.0003 || p.key == "fire" || p.b?.d == null) continue;
+			p.stuckTold = true;
+			S.pushers[i] = p;
+			var bd = p.b.d;
+			double dir = ((bd.ctrlDir % 360) + 360) % 360;
+			toast((empty(bd.name) ? bd.id : bd.name) + sprintf(" is pressed but doesn't move. Its push direction is %.0f degrees; check that it can move that way (the arrow on it in the designer), and that a stop, catch or strong spring isn't holding it.", dir));
+		}
+		sim.tidy(S, Math.Min(dt, 0.05f), 10, magLife, maxLooseMags);   // real seconds: spent cases go after 10 s, magazines left alone after magLife; at most maxLooseMags lie out
+		foreach (var e in S.events) { Event(e); rel.HandEvent(S, e.kind, S.design.name, toast); }   // (the reliability test, recorded by hand)
 		S.events.Clear();
 		Sounds.ActionRoll(S);   // (worked by hand: the slide or bolt clacks at the back and home; a turning bolt lifts and locks)
 		HandLoad(false);
 		ClipLoad(false);
+		var row = new List<float>();   // the travel graph
+		foreach (var b in S.bodies) if (MainPart(b)) row.Add((float)((b.x - b.x0) * 1000));
+		trace.Add((S.t, row));
+		double win = Math.Max(0.12, slowWindowMs / 1000.0 * 1.2);
+		while (trace.Count > 2 && trace[0].t < S.t - win) trace.RemoveAt(0);
+	}
+	// moving parts worth graphing (render.cpp mainPart): not magazines, not welded-on pieces, not light controls
+	public static bool MainPart(sim.Body b) {
+		if (b.@fixed || b.isMag || b.slice || !empty(b.tmpl)) return false;
+		if (b.d == null || b.d.ctrl != "none" || b.m < 0.05) return false;
+		return b.root == null;
 	}
 
 	// what just happened in the physics: sounds, the flash and smoke, and what the bench says about it
@@ -107,23 +153,100 @@ public sealed class Bench {
 	// the keys held this frame: the trigger, the magazine release and the player's own controls (1-4)
 	public void Keys(Design design, bool fire, bool magRelease, bool k1, bool k2, bool k3, bool k4) {
 		if (S == null) return;
-		if (design.energy.on) fire = false;   // (an energy weapon's shots are its own; not in this version yet)
+		if (wiggle) fire = false;   // (nothing fires while wiggling)
 		S.trigger = fire;
 		sim.setKey(S, "fire", fire);
-		if (sim.hasControl(S, "magrelease")) { sim.setKey(S, "magrelease", magRelease); S.magRelease = false; }
-		else S.magRelease = magRelease;
-		sim.setKey(S, "k1", k1); sim.setKey(S, "k2", k2); sim.setKey(S, "k3", k3); sim.setKey(S, "k4", k4);
+		if (design.energy.on) {   // an energy weapon: no cartridge in the physics, the trigger fires its shots
+			S.trigger = false; sim.setKey(S, "fire", false);
+			energy.Frame(design, Math.Min(Time.Delta, 0.05f), fire);
+		}
+		// a control with a recorded animation: its key plays the animation (the hand works it) instead of pushing it
+		if (releaseBtn > 0) releaseBtn -= Math.Min(Time.Delta, 0.05f);
+		bool[] held = { magRelease || releaseBtn > 0, k1, k2, k3, k4 };
+		string[] keyName = { "magrelease", "k1", "k2", "k3", "k4" };
+		for (int k = 0; k < 5; k++) {
+			bool pressed = held[k] && !ctrlWas[k];
+			ctrlWas[k] = held[k];
+			foreach (var b in design.bodies) {
+				if (b.ctrl == "none" || b.key != keyName[k]) continue;
+				if (!design.anims.TryGetValue("control:" + b.id, out var an) || an.keys.Count == 0) continue;
+				if (pressed && !sim.animPlaying(S)) { S.design.anims = cloneMap(design.anims); sim.playAnim(S, "control:" + b.id); running = true; }
+				held[k] = false;   // the hand does it
+			}
+		}
+		// with a real catch button in the design, the key presses the button rather than releasing by magic
+		if (sim.hasControl(S, "magrelease")) { sim.setKey(S, "magrelease", held[0]); S.magRelease = false; }
+		else S.magRelease = held[0];
+		sim.setKey(S, "k1", held[1]); sim.setKey(S, "k2", held[2]); sim.setKey(S, "k3", held[3]); sim.setKey(S, "k4", held[4]);
 		S.handStrength = handN;
 	}
-	public void FirePressed() { if (S == null) return; running = true; S.trigger = true; S.pressed = true; }
+	public void FirePressed() { if (S == null || wiggle) return; running = true; S.trigger = true; S.pressed = true; }
+
+	// ---------------------------------------------------------------- K and J (input.cpp slideCatchKey, turnSelector)
+	// The slide release: a drawn lever bound to it is pressed, else the built-in hold-open lets go; pressed with the slide
+	// forward, it pushes the catch up so the slide stays back when you pull it
+	public void SlideCatch(bool down, bool pressed) {
+		if (S == null) return;
+		if (sim.hasControl(S, "sliderelease")) { sim.setKey(S, "sliderelease", down); S.slideRelease = false; return; }
+		if (pressed) {
+			catchReleasing = S.held;   // (this press began with the slide held open: it lets it go)
+			if (!S.held) {
+				if (!S.design.breech.holdOpen) toast("This gun has no bolt catch to lock it back (Operation tab > Bolt catch).");
+				else { S.lockAsk = 4.0; S.releaseAsk = 0; if (sim.breechGap(S) < sim.holdPoint(S.design.breech)) toast("Catch up: pull the slide back and it stays there."); }
+			}
+		}
+		if (!down) catchReleasing = false;
+		S.slideRelease = down && catchReleasing;
+	}
+	// The selector: a drawn lever bound to it is pushed, else each press turns the built-in one to its next position (it
+	// stays where you put it: the design keeps it)
+	public void Selector(Design design, bool held, bool pressed) {
+		if (S == null) return;
+		if (sim.hasControl(S, "selector")) { sim.setKey(S, "selector", held); return; }   // (the masochist's drawn lever)
+		if (!pressed) return;
+		string m = nextSelector(S.design.breech);
+		if (empty(m)) { toast(hasFireControl(S.design) ? "This gun has no selector (tick its positions on the fire control group part)." : "This gun has no fire control group."); return; }
+		S.design.breech.fireMode = m; S.design.breech.autoFire = m == "auto";
+		design.breech.fireMode = m; design.breech.autoFire = m == "auto";   // (it stays where you put it)
+		toast("Selector: " + (m == "safe" ? "Safe" : m == "semi" ? "Semi" : m == "burst" ? "Burst" : "Auto"));
+	}
+
+	// ---------------------------------------------------------------- T and N (app.cpp topUpMagazines, spawnSpareMag)
+	public void TopUp() {
+		if (S == null || sim.seatedMag(S) == null) { toast("This design has no magazine."); return; }
+		int n = sim.fillMagazines(S);
+		toast(n > 0 ? sprintf("Topped up the magazines (%d round%s).", n, n == 1 ? "" : "s") : "The magazines are already full.");
+	}
+	public void SpareMag(Design design) {
+		if (S == null || S.magTmpl == null) { toast("This design has no removable magazine to swap."); return; }
+		var J = sim.magwell(S);
+		V2 ex = new V2(0, 0);
+		if (J != null) { V2 w = sim.wpt(J.B, J.path[^1]); ex = new V2(w.x * 1000, w.y * 1000); }
+		V2 c = centroidOf(S.magTmpl);
+		double ymax = -1e9;
+		foreach (var p in outlineOf(S.magTmpl)) ymax = Math.Max(ymax, p.y);
+		double drop = groundLevelMM(design) - ymax - 1.5;
+		int n = sim.looseMagazines(S);
+		if (sim.spawnMagazine(S, new V2(ex.x + 70 + 45 * (n % 5), c.y + drop), false) == null) { toast("No room for another magazine on the bench."); return; }
+		running = true;
+		if (n >= maxLooseMags) {   // over the limit: the oldest one lying out goes now
+			sim.tidy(S, 0, 1e9, 1e9, maxLooseMags);
+			toast(sprintf("At most %d magazines lie out at once: the oldest was cleared away (Settings > Test bench).", maxLooseMags));
+		}
+	}
 
 	// ---------------------------------------------------------------- R: reload, in the original bench's order
 	public void Reload(Design design) {
 		if (S == null) return;
-		if (design.energy.on) { toast("Energy weapons aren't in this version yet."); return; }
+		if (wiggle) { toast("Wiggle is only for moving parts: the Test bench loads and fires it."); return; }
+		if (design.energy.on) {   // an energy weapon: a fresh battery (or nothing to do)
+			if (energy.Swap(design)) toast("Changing the battery.");
+			else toast("Its power is inside: it recharges itself when you stop firing.");
+			return;
+		}
 		if (muzzle.anyMuzzle(S)) {   // loaded from the muzzle: step by step
 			if (muzzle.busy(S)) toast("Still loading: " + muzzle.doing(S));
-			else if (muzzle.reload(S) >= 0) { running = true; toast("Loading: powder, ball, ram, cap."); }
+			else if (muzzle.reload(S) >= 0) { running = true; toast("Loading: powder, ball, ram, cap. Watch the steps in the Muzzle loading card."); }
 			else toast("It's loaded, capped and cocked.");
 			return;
 		}
@@ -190,6 +313,7 @@ public sealed class Bench {
 	// your recorded animation, or the plain way worked out from the parts (what the reliability test does)
 	public void WorkAction(Design design) {
 		if (S == null || sim.animPlaying(S)) return;
+		if (wiggle) { toast("Wiggle is only for moving parts: the Test bench loads and fires it."); return; }
 		if (S.handCocked) {   // a muzzle loader: the action is the thumb drawing the hammer back
 			if (S.cocked) toast("The hammer's already back.");
 			else { muzzle.cock(S); toast("Hammer cocked."); }
@@ -209,11 +333,12 @@ public sealed class Bench {
 		if (S == null) return;
 		S.design.anims = cloneMap(design.anims);
 		if (sim.playAnim(S, "inspect")) { running = true; toast("Inspecting (your animation)."); }
-		else toast("No inspect animation yet.");
+		else toast("No inspect animation yet: make one in Pose > Animations. On the range, I looks the gun over anyway.");
 	}
 
 	// ---------------------------------------------------------------- loose rounds and spare magazines
 	public void SpawnRound(Design design, bool quiet = false) {
+		if (!quiet && wiggle) { toast("Wiggle is only for moving parts: the Test bench loads and fires it."); return; }
 		if (S == null || !S.hasFace) { toast("Set a breech face first: rounds load in front of it."); return; }
 		Cartridge c = design.breech.cart;
 		V2 f = sim.designToWorld(S, design.breech.breech, design.breech.face);
@@ -249,6 +374,6 @@ public sealed class Bench {
 		if (!S.hand.zSet) { S.hand.zSet = true; S.hand.tz = S.hand.b.z; }
 		S.hand.tz += dzMM / 1000;
 	}
-	public void LetGo() { if (S == null) return; S.hand.on = false; S.hand.zSet = false; }
+	public void LetGo() { if (S == null) return; S.hand.on = false; S.hand.zSet = false; S.rollHand.on = false; }
 	public V2 HandFrom => S != null && S.hand.on ? sim.wpt(S.hand.b, S.hand.l) : new V2(0, 0);
 }
