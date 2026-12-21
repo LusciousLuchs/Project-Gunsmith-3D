@@ -19,6 +19,6 @@ void shopOpen(int thing);   // open a screen (0 computer, 1 workstation, 2 count
 void shopCloseThing();      // close whatever screen is open
 void shopNewDay();
 double shopHour();
-double shopLightHour();   // the hour its light and clock show (the neon career runs through the night)          // the shop's clock (8 at opening, stops at 24)
+double shopLightHour();   // the hour its light and clock show          // the shop's clock (8 at opening, stops at 24)
 void shopClockTick(float dt);          // after the day ends: a word about it
 void cursorGuard();         // every frame: hide the cursor only while looking around on foot, show it everywhere else

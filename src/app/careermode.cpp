@@ -46,12 +46,17 @@ void migrateCareer() {
         if (fs::exists(root + "/workshop.gsmap", ec)) fs::rename(root + "/workshop.gsmap", to + "/workshop.gsmap", ec);
     }
 }
+bool retiredSlot(const std::string& name) {   // a Neon city save: that career is gone (energy weapons are sandbox only)
+    std::ifstream in(careerRoot() + "/" + name + "/career.json");
+    std::stringstream ss; ss << in.rdbuf();
+    return career::retiredCareer(ss.str());
+}
 std::string lastSlot() {
     std::ifstream in(careerRoot() + "/last.txt");
     std::string name;
     std::getline(in, name);
     std::error_code ec;
-    if (!name.empty() && fs::exists(careerRoot() + "/" + name + "/career.json", ec)) return name;
+    if (!name.empty() && fs::exists(careerRoot() + "/" + name + "/career.json", ec) && !retiredSlot(name)) return name;
     auto all = careerSlots();
     return all.empty() ? std::string() : all.front().name;
 }
@@ -100,8 +105,9 @@ std::vector<CareerSlot> careerSlots() {
         CareerSlot c;
         c.name = e.path().filename().string();
         std::ifstream in(f); std::stringstream ss; ss << in.rdbuf();
+        if (career::retiredCareer(ss.str())) continue;   // (the Neon city career is gone: its saves are left on disk, not offered)
         career::Career k;
-        if (career::careerFromJson(ss.str(), k)) { c.day = k.day; c.money = k.money; c.reputation = k.reputation; c.kind = k.kind; }
+        if (career::careerFromJson(ss.str(), k)) { c.day = k.day; c.money = k.money; c.reputation = k.reputation; }
         c.when = (long long)fs::last_write_time(f, ec).time_since_epoch().count();
         out.push_back(c);
     }
@@ -114,9 +120,9 @@ void careerContinue(const std::string& name) {
     useSlot(name);
     enterCareer();
 }
-void careerBegin(const std::string& name, int city, const std::string& kind) {
+void careerBegin(const std::string& name, int city) {
     useSlot(slotName(name));
-    careerStartNew(kind);
+    careerStartNew();
     if (!CAREER.props.empty()) career::setLocation(CAREER, CAREER.props[0], city);
     careerSave();
     enterCareer();
@@ -158,8 +164,8 @@ bool careerLoad() {
     std::stringstream ss; ss << in.rdbuf();
     return career::careerFromJson(ss.str(), CAREER);
 }
-void careerStartNew(const std::string& kind) {
-    CAREER = career::newCareer((unsigned)(GetTime() * 1000) ^ 0x5bd1e995u, kind);
+void careerStartNew() {
+    CAREER = career::newCareer((unsigned)(GetTime() * 1000) ^ 0x5bd1e995u);
     careerSave();
 }
 // each property's building is its own map: the first in workshop.gsmap (as before properties), the others property_<id>
@@ -171,7 +177,7 @@ static void ensurePropertyMap(int id) {   // a property bought (or a new career'
     if (fs::exists(f, ec)) return;
     const career::Property* p = career::propertyById(CAREER, id);
     fs::create_directories(fs::path(f).parent_path(), ec);
-    std::ofstream(f) << gmap::mapToJson(gmap::propertyShell(p ? p->kind : "garage", CAREER.neon()));
+    std::ofstream(f) << gmap::mapToJson(gmap::propertyShell(p ? p->kind : "garage"));
 }
 void careerNoteMap(const gmap::Map& m, int id) {
     career::Property* p = career::propertyById(CAREER, id);
@@ -246,9 +252,8 @@ void careerTick() {
 }
 void enterCareer() {
     migrateCareer();
-    if (gSlot.empty()) { std::string l = lastSlot(); useSlot(l.empty() ? slotName("My shop") : l); }
-    if (!careerLoad()) careerStartNew(std::getenv("GUNSMITH_CAREERKIND") ? std::getenv("GUNSMITH_CAREERKIND") : "");
-    if (std::getenv("GUNSMITH_STRANGER") && CAREER.neon()) career::addStranger(CAREER);   // (screenshots) he's in
+    if (gSlot.empty() || retiredSlot(gSlot)) { std::string l = lastSlot(); useSlot(l.empty() ? slotName("My shop") : l); }
+    if (!careerLoad()) careerStartNew();
     careerCountStations();
     gIn = true;
     A.showPause = A.showSettings = A.showBenchPicker = A.showRangePicker = false;
@@ -267,14 +272,12 @@ const std::vector<CareerGun>& careerGuns() {
     static std::vector<CareerGun> guns;
     static std::map<std::string, fs::file_time_type> seen;
     static double checked = -10;
-    static std::string kindWas = "?";
-    if (kindWas != CAREER.kind) { guns.clear(); seen.clear(); checked = -10; kindWas = CAREER.kind; }   // (the neon career sells energy weapons)
     if (GetTime() - checked < 1.5) return guns;
     checked = GetTime();
     std::error_code ec;
     std::vector<CareerGun> now;
     std::map<std::string, fs::file_time_type> times;
-    for (auto& e : fs::directory_iterator(CAREER.neon() ? ENERGY_DIR : GUNS_DIR, ec)) {
+    for (auto& e : fs::directory_iterator(GUNS_DIR, ec)) {
         if (e.path().extension() != ".json") continue;
         std::string name = e.path().stem().string();
         auto t = fs::last_write_time(e.path(), ec);
@@ -286,7 +289,7 @@ const std::vector<CareerGun>& careerGuns() {
         std::stringstream ss; ss << in.rdbuf();
         CareerGun g; g.name = name;
         if (!designFromJson(ss.str(), g.d) || g.d.attach.on || g.d.npcGun.on || !g.d.breech.on) continue;   // (guns only: not attachments, not NPC guns)
-        if (g.d.energy.on != CAREER.neon()) continue;   // (energy weapons in the neon career, real guns in the gunsmith's)
+        if (g.d.energy.on) continue;   // (real guns only: energy weapons are for the sandbox)
         g.fresh = career::sheetOf(g.d);
         g.fresh.name = name;
         now.push_back(std::move(g));
@@ -367,14 +370,6 @@ void careerShutdown() {
 namespace {
 std::map<int, RenderTexture2D> gPortraits;
 CharLook lookFor(int id, const std::string& name) {
-    if (name == "The tall stranger") {   // (the neon career) a towering man in a black leather jacket and dark glasses
-        CharLook L; L.on = true; L.body = "male"; L.height = 1.13; L.build = 1.28;
-        L.skin = "#d9a982"; L.eyes = "#3b2a1e"; L.hair = "buzz"; L.hairColor = "#2a1d14";
-        L.top = "longsleeve"; L.topColor = "#121214"; L.pants = "long"; L.pantsColor = "#1c1c20";
-        L.feet = "boots"; L.shoes = "#0e0e10"; L.belt = true; L.beltColor = "#0a0a0a";
-        L.headphones = false; L.hat = false; L.glasses = true; L.glassesStyle = "sun"; L.glassesColor = "#0a0a0a";
-        return L;
-    }
     // every draw from a well-mixed hash of the number (neighbouring numbers used to come out alike: long runs of one
     // body, skin tones that hardly changed from one customer to the next)
     unsigned long long st = (unsigned long long)(unsigned)id * 0x9E3779B97F4A7C15ull + 0x632BE59BD9B4E019ull;
@@ -453,22 +448,6 @@ CharLook lookFor(int id, const std::string& name) {
             else { L.toolBelt = next(2) ? "leather" : "utility"; L.toolBeltColor = charpaint::usualColor("toolbelt", L.toolBelt); }
         }
         break;
-    }
-    if (CAREER.neon()) {   // (the Neon career) the city's people: dyed hair, dark street gear, visors and tinted lenses
-        static const char* neonHair[] = {"#ff2fa8", "#29e6ff", "#9b4dff", "#3bff8a", "#e8e8f0", "#ff5a2a", "#121212", "#121212"};
-        static const char* dark[] = {"#121214", "#1c1c22", "#24182c", "#14202a", "#2a1418", "#202020", "#2e2e36"};
-        static const char* accent[] = {"#ff2fa8", "#29e6ff", "#9b4dff", "#d6ec1e", "#ff5a2a"};
-        if (next(3)) L.hairColor = neonHair[next(8)];
-        if (L.hair == "short" && next(3) == 0) L.hair = "buzz";
-        L.top = next(4) == 0 ? "hivis" : next(3) == 0 ? "coveralls" : next(2) ? "longsleeve" : "tshirt";
-        L.topColor = L.top == "hivis" ? accent[next(5)] : dark[next(7)];
-        L.pants = next(3) == 0 ? "cargo" : "long"; L.pantsColor = dark[next(7)];
-        L.feet = "boots"; L.shoes = "#0e0e10";
-        L.hat = next(5) == 0; L.hatStyle = "beanie"; L.hatColor = dark[next(7)];
-        L.glasses = next(2) == 0;
-        L.glassesStyle = next(2) ? "shooting" : "sun"; L.glassesColor = "#0a0a0c";
-        L.lensColor = next(2) ? std::string(accent[next(5)]) : "";
-        L.belt = false;
     }
     return L;
 }

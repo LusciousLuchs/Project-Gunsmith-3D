@@ -56,8 +56,7 @@ static void muted(const char* fmt, ...) {
 static void warn(const char* t) { ImGui::PushTextWrapPos(0); ImGui::TextColored(colBad(), "%s", t); ImGui::PopTextWrapPos(); }
 int gPanelTab = -1;
 static bool gOpenBolt = false;   // (0.10.15) a "More about the bolt" button: open the Operation tab's Bolt section
-static bool careerNoEnergy() { return inCareer() && !CAREER.neon(); }   // a gunsmith career: no energy weapons
-static bool careerNoGuns() { return inCareer() && CAREER.neon(); }        // a Neon career: no real guns
+static bool careerNoEnergy() { return inCareer(); }   // the career works on real guns only: energy weapons are for the sandbox
 static void loadDesign(const Design& nd, const std::string& msg);
 void openExample(const char* key, const char* msg) { loadDesign(loadPreset(key), msg); }
 void openDesignInEditor(const Design& d, const std::string& msg) { loadDesign(d, msg); }   // (career mode's office)
@@ -3449,9 +3448,8 @@ void openFile(const fs::path& f) {
     Design nd; std::string err;
     std::string n = f.stem().string();
     if (designFromJson(ss.str(), nd, &err)) {
-        // (0.9.28, the owner's) a Neon career works on energy weapons only, the gunsmith's on real guns only
-        if (careerNoEnergy() && nd.energy.on) { toast(n + " is an energy weapon: your gunsmith shop doesn't work on those (they're for the Neon career)."); return; }
-        if (careerNoGuns() && !nd.energy.on && !nd.attach.on) { toast(n + " is a real gun: your Neon shop only works on energy weapons."); return; }
+        // (the owner's) the career works on real guns only: energy weapons are for the sandbox
+        if (careerNoEnergy() && nd.energy.on) { toast(n + " is an energy weapon: those are for the sandbox, not your gun shop."); return; }
         std::string vn = blueprintVersionNote(nd);
         loadDesign(nd, vn.empty() ? "Opened " + n + ". Undo brings back what you had." : vn);
         std::snprintf(A.saveName, sizeof A.saveName, "%s", n.c_str());  // Ctrl+S saves back to this file
@@ -3484,8 +3482,7 @@ static void blueprintWindow() {
     ImGui::InputTextWithHint("##bpfilter", "Search", filter, sizeof filter);
     std::string f = filter; std::transform(f.begin(), f.end(), f.begin(), ::tolower);
     ImGui::SeparatorText("Your blueprints");
-    if (careerNoGuns()) { muted("Your Neon shop works on energy weapons only."); files.clear(); }
-    else if (files.empty()) muted("None saved yet. Save in the top bar keeps your design here.");
+    if (files.empty()) muted("None saved yet. Save in the top bar keeps your design here.");
     for (auto& p : files) {
         std::string n = p.stem().string(), low = n;
         std::transform(low.begin(), low.end(), low.begin(), ::tolower);
@@ -3501,7 +3498,7 @@ static void blueprintWindow() {
         for (auto& e : fs::directory_iterator(ENERGY_DIR)) if (e.path().extension() == ".json") ens.push_back(e.path());
     std::sort(ens.begin(), ens.end());
     ImGui::SeparatorText("Your energy weapons");
-    if (careerNoEnergy()) { muted("Your gunsmith shop works on real guns only (energy weapons are for the Neon career)."); ens.clear(); }
+    if (careerNoEnergy()) { muted("Your gun shop works on real guns only (energy weapons are for the sandbox)."); ens.clear(); }
     else if (ens.empty()) muted("None yet: New > A new energy weapon.");
     for (auto& p : ens) {
         std::string n = p.stem().string(), low = n;
@@ -3666,7 +3663,7 @@ void fileButtons() {
     if (ImGui::Button(ICON_FA_FILE "  New", {0, sz})) ImGui::OpenPopup("##new");
     if (tipHover()) ImGui::SetTooltip("Start a new gun on a blank frame, or a new attachment. Undo brings back what you had.");
     if (ImGui::BeginPopup("##new")) {
-        if (!careerNoGuns() && ImGui::Selectable("A new gun")) {
+        if (ImGui::Selectable("A new gun")) {
             loadDesign(loadPreset("blank"), "A new design. Undo brings back what you had (and your last one is still in Open if you saved it).");
             A.saveName[0] = 0;
         }

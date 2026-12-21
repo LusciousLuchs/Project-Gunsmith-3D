@@ -7,7 +7,7 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
 - **Alpha 10 (0.10.x): finalize the gun editor.** Only refining: make it less clunky, no new systems.
 - **Alpha 11: the NPC editor, the character editor and the level editor.**
 - **Alpha 12: polishing career mode.**
-- **Alpha 13: polishing Neon.**
+- ~~Alpha 13: polishing Neon.~~ The Neon career was removed (the owner's, December 2026): energy weapons are for the sandbox only.
 - **Alpha 14: new modes**, such as wave defense, and custom maps, so people can actually fight things.
 - **Alpha 15: multiplayer.**
 
@@ -28,7 +28,7 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
 
 ## The owner's to-do list (0.9.33)
 
-- **Neon City map needs refinement** (the neon alley and shop).
+- ~~Neon City map needs refinement~~ (the Neon career was removed).
 - [x] **Test fire: bullets and magazines can't be moved side to side.** Done in 0.9.35 (Shift-drag or the wheel on the bench).
 - [x] **Side-to-side motion of bolt pieces or actions isn't possible** (sliding across done in 0.9.35; turning across still to do), because pins can only point sideways (across the gun). Ties in with the physics' side-view limit: needs a simplified treatment, like side magazines.
 - [x] **Pins can't be configured visually** (0.9.34) and show as unsightly bits: give them a look (diameter, length, head, colour, hidden) and handles in the view.
@@ -48,17 +48,9 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
   4. [x] (0.10.0: Parts > Ready-made mechanisms) Mechanism helpers: ready-made toggles (two links, three pins), levers, cams to drop in and reshape.
   5. [x] (0.9.38, from the drawing; not yet from the running physics) Tell the player why a mechanism is unstable: parts fighting (a pin and a track disagree), a link pinned twice, nothing stopping a part, parts rubbing that should be clear.
 
-## A futuristic / cyberpunk career (the owner's idea; the Neon career, started 0.9.22: separate careers, the owner's choice)
+## The Neon career: removed
 
-A second career next to the gunsmith's: a back-alley energy-weapon shop in a neon city, selling the guns made in the energy weapon designer.
-
-- **Customers ask in sci-fi terms**: a plasma rifle "in the 40-watt range", a beam that cuts through a door, a bolt pistol that fits in a coat pocket. Rate each energy weapon in watts (from its damage and rate of fire) so a request can be checked like the gunsmith career's contracts check calibre and energy.
-- **A special walk-in (the owner's note)**: a towering, stone-faced man in a black leather jacket and dark glasses who walks in at night and asks, word for word, for "a plasma rifle in the 40-watt range". An original character of our own as a nod to the film scene, not a likeness of any real actor. Ideas: he only comes after dark; if you have nothing in range he says he'll be back, and does; if you sell him one he pays in cash and leaves without a word.
-- **The shop**: a neon-lit unit (a property shell made with the Level editor's tools: rain on the street outside, signs, shutters), displays with the guns' own glow, an ammo-counter display wall.
-- **Making them**: the manufacturing minigames suit it too (machining a heat sink, winding a coil, charging cells); batteries as stock you buy and sell; internal-power guns cost more to make.
-- **Paperwork**: there may be none, or a made-up licence system; the same choices the gunsmith career's counter makes (who you sell to) with sci-fi stakes.
-- Done (0.9.22): a separate career picked at the start; energy weapons rated in watts; walk-ins by kind and wattage with no paperwork; power cells and recalibration jobs; the shop at night with neon lights; the tall stranger (he comes back until he gets his plasma rifle). Taxes, staff, reputation, properties and machines carry over unchanged (not answered by the owner yet: kept as the gunsmith career's).
-- Still to do: neon contracts (corporations, gangs, private security), a neon property shell and street outside (rain, signs), batteries and cells as their own stock, the stranger's own look beyond the character maker's clothes (a leather jacket), a sci-fi manufacturing twist on the minigames.
+The owner's decision (December 2026): the Neon city career is gone, and energy weapons are for the sandbox only (the designer, the test bench, the range). The gun shop career works on real guns only. Old Neon saves are left on disk and not offered. The glowing "neon" map material stays: any map can use it.
 
 ## New ammunition and failures (the owner's list, 0.9.24)
 

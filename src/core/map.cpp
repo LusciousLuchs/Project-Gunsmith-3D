@@ -572,7 +572,7 @@ static json entJ(const Entity& e) {
     if (e.type == "target_paper" && e.ref == "moving") { je["travel"] = e.width; je["speed"] = e.range; }
     if (e.type == "light") je["light"] = {{"color", c3j(e.color)}, {"power", e.power}, {"range", e.range}, {"cone", e.cone}, {"pitch", e.pitch}};
     if (e.type == "display_pedestal" && !e.playing) je["turns"] = false;
-    if (e.type == "light" && !e.label.empty()) je["label"] = e.label;   // (the neon career's own lights)
+    if (e.type == "light" && !e.label.empty()) je["label"] = e.label;   // (a light's own name)
     if (e.type == "radio") je["radio"] = {{"label", e.label}, {"volume", e.power}, {"reach", e.range}, {"on", e.playing}};
     if (!e.parts.empty()) { json ps = json::array(); for (auto& b : e.parts) ps.push_back(brushJ(b)); je["parts"] = ps; }
     if (!e.items.empty()) { json is = json::array(); for (auto& k : e.items) is.push_back(entJ(k)); je["items"] = is; }
@@ -890,16 +890,7 @@ double storeRating(const Map& m, std::vector<std::string>* tips) {
     return stars;
 }
 
-Map propertyShell(const std::string& kind, bool neon) {
-    if (neon) {   // (the Neon career) its own building for this kind, when there is one; else the usual one, made over
-        std::string k = kind == "shack" || kind == "retail" || kind == "warehouse" ? kind : std::string("garage");
-        std::string t = defaults::mapText("neon_" + k);
-        Map d;
-        if (!t.empty() && mapFromJson(t, d)) return d;
-        d = propertyShell(kind, false);
-        neonMakeover(d);
-        return d;
-    }
+Map propertyShell(const std::string& kind) {
     {   // the owner's own map for it (set in the developer build), when there is one
         std::string t = defaults::mapText(kind == "shack" || kind == "retail" || kind == "warehouse" ? kind : std::string("garage"));
         Map d;
@@ -1234,11 +1225,4 @@ static Map builtinRangeInCode() {
 }  // namespace gmap
 
 namespace gmap {
-// (the Neon career) a building without a neon version of its own: night-time haze, the daylight down, coloured lights
-void neonMakeover(Map& m) {
-    m.look.daylight = 0.25;
-    m.look.fogStart = 14; m.look.fogEnd = 120;
-    const double sky[3] = {0.32, 0.14, 0.3}, top[3] = {0.05, 0.05, 0.12}, amb[3] = {0.32, 0.28, 0.44};
-    for (int i = 0; i < 3; i++) { m.look.skyHorizon[i] = sky[i]; m.look.skyTop[i] = top[i]; m.look.ambient[i] = amb[i]; }
-}
 }  // namespace gmap

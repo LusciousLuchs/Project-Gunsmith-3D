@@ -6,6 +6,12 @@ it with the .NET SDK and runs the checks (`cd sbox/Tests && dotnet run -c Releas
 components, input, UI and meshes, with `using Sandbox;` at the top of each file. s&box draws, lights and networks; maps
 come from Hammer and people from s&box's own player models.
 
+What's ported (the owner's): the whole designer (every tool and panel, the test bench) and career mode (its core as it
+is; the shop on foot built on s&box maps, with our stations, counter, door and computer as components). Pose and the
+animations use a generic posable mannequin of our own, not s&box's player model. Not ported: the character maker, our
+level editor and maps, the renderer, multiplayer. The Neon city career is gone from the game (energy weapons are for
+the sandbox only), so it isn't ported.
+
 The translation is close to line for line, so a change in one game can be carried to the other, and the C# can be
 checked against the C++ (the same blueprints, the same shots).
 

@@ -213,8 +213,7 @@ std::vector<ShopNeed> shopMissing(const Map& m);
 int shopRepair(Map& m);
 // Career properties: the fixed building for a kind (garage, shack, retail, warehouse): locked walls, a floor, the build
 // area and the storefront, and a starter bench, counter, computer, door, start and lights
-Map propertyShell(const std::string& kind, bool neon = false);
-void neonMakeover(Map& m);   // (the Neon career) haze, night, purple sky for a building without its own neon version
+Map propertyShell(const std::string& kind);
 // How good the storefront looks, 0..5 stars: displays (with a gun on them most), decoration, light, a counter. `tips`
 // gets what would help most.
 double storeRating(const Map& m, std::vector<std::string>* tips = nullptr);

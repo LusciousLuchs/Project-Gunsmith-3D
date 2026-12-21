@@ -2659,46 +2659,15 @@ static void energyWeapons() {
     Design old = loadPreset("blowback");
     CHECK(!old.energy.on, "a real gun is not an energy weapon");
 }
-static void neonCareer() {
-    std::printf("neonCareer\n");
+static void neonGone() {   // (the owner's) the Neon city career is gone: energy weapons are for the sandbox only
+    std::printf("neonGone\n");
     using namespace career;
-    Career c = newCareer(777, "neon");
-    CHECK(c.neon() && c.contracts.empty(), "a neon career: no contracts");
-    bool noPaper = true; int guns = 0;
-    for (auto& w : c.walkins) if (w.want == "gun") { guns++; noPaper = noPaper && w.checked && w.result == "PROCEED" && w.trouble.empty() && w.flaws.empty(); }
-    CHECK(guns > 0 && noPaper, "its customers need no paperwork");
-    Design plasma = loadPreset("energy:plasma");
-    GunSheet sh = sheetOf(plasma);
-    std::printf("  stock plasma rifle: %.1f W (%s), worth $%.0f\n", sh.energy, sh.caliber.c_str(), sh.value());
-    CHECK(sh.energyGun && sh.rated && sh.jamRate < 5 && sh.energy >= 30 && sh.energy <= 50, "a stock plasma weapon is rated in watts, in the 40-watt range (it lets you down a little: it overheats before its battery is spent)");
-    Design bolt = loadPreset("energy");
-    GunSheet sb = sheetOf(bolt);
-    for (GunSheet* x : {&sh, &sb}) { x->posed = true; x->twoHands = true; }
-    c.sheets["Plasma rifle"] = sh; c.sheets["Bolt rifle"] = sb;
-    c.stock["Plasma rifle"] = 1; c.stock["Bolt rifle"] = 1;
-    addStranger(c);
-    int sid = c.walkins.front().id;
-    CHECK(c.walkins.front().who == "stranger" && c.walkins.front().request == "A plasma rifle in the 40-watt range.", "the tall stranger walks in and asks for a plasma rifle in the 40-watt range");
-    std::string why;
-    CHECK(!sellToWalkin(c, sid, "Bolt rifle", 1000, &why), "he won't take a bolt rifle");
-    std::printf("  offered bolts: %s\n", why.c_str());
-    Career back;
-    CHECK(careerFromJson(careerToJson(c), back) && back.neon() && back.walkins.front().who == "stranger" && back.walkins.front().ekind == "plasma" && back.sheets["Plasma rifle"].energyGun,
-          "the neon career, its stranger and its energy sheets save and load");
-    double rep = c.reputation;
-    CHECK(sellToWalkin(c, sid, "Plasma rifle", 2500, &why) && c.strangerServed && c.reputation >= rep + 5, "he buys the plasma rifle, pays and leaves; word gets round");
-    int seen = 0;
-    for (int d = 0; d < 20; d++) { endDay(c); for (auto& w : c.walkins) seen += w.who == "stranger"; }
-    CHECK(seen == 0, "served, he doesn't come back");
-    Career g = newCareer(777);
-    int strangers = 0;
-    for (int d = 0; d < 20; d++) { endDay(g); for (auto& w : g.walkins) strangers += w.who == "stranger"; }
-    CHECK(!g.neon() && strangers == 0, "the gunsmith career has no stranger");
-    Career n2 = newCareer(99, "neon");
-    int visits = 0;
-    for (int d = 0; d < 12; d++) { endDay(n2); for (auto& w : n2.walkins) visits += w.who == "stranger"; }
-    std::printf("  unserved, he came in on %d of 12 nights\n", visits);
-    CHECK(visits >= 2, "unserved, he keeps coming back");
+    Career c = newCareer(777);
+    CHECK(!c.contracts.empty(), "a new career is the gunsmith's: contracts on day one");
+    CHECK(retiredCareer("{\"gunsmithCareer\":1,\"kind\":\"neon\",\"day\":4}") && !retiredCareer(careerToJson(c)) && !retiredCareer("not json"),
+          "an old Neon city save is told apart (left on disk, not offered); a gunsmith's isn't");
+    Career old;
+    CHECK(careerFromJson("{\"gunsmithCareer\":1,\"kind\":\"neon\",\"day\":4,\"strangerServed\":true}", old) && old.day == 4, "its file still reads without trouble");
 }
 static void gunDisplays() {
     std::printf("gunDisplays\n");
@@ -5894,7 +5863,7 @@ int main() {
         else if (o == "guns") gunLessonTests();
         else if (o == "xmag") extendedMagazineTests();
         else if (o == "wear") wearAndMetals();
-        else if (o == "energy") { energyWeapons(); neonCareer(); energySounds(); heatTests(); }
+        else if (o == "energy") { energyWeapons(); neonGone(); energySounds(); heatTests(); }
         else if (o == "heat") { heatTests(); }
         else if (o == "maprot") mapRotateGlass();
         else if (o == "garage") garageStreet();
@@ -5992,7 +5961,7 @@ int main() {
     extendedMagazineTests();
     wearAndMetals();
     heatTests();
-    neonCareer();
+    neonGone();
     energySounds();
     mapRotateGlass();
     garageStreet();

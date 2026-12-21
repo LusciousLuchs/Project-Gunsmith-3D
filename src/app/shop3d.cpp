@@ -345,9 +345,8 @@ void stepWalkers(float dt) {
 // stops at midnight until you close up (the owner's choice). A day takes the map's own day length, else 20 minutes.
 static double gShopHour = 8;
 double shopHour() { return gShopHour; }
-// the hour the shop's light (and its clock) shows: the neon career's shop opens at eight in the evening and runs through
-// the night (its day of 8:00-24:00 shown as 20:00-06:00)
-double shopLightHour() { return CAREER.neon() ? std::fmod(20 + (gShopHour - 8) * 10.0 / 16.0, 24.0) : gShopHour; }
+// the hour the shop's light (and its clock) shows
+double shopLightHour() { return gShopHour; }
 void shopClockTick(float dt) {
     double mins = ME.map.look.dayMinutes > 0 ? ME.map.look.dayMinutes : 20;
     gShopHour = std::min(24.0, gShopHour + dt * 24.0 / (mins * 60));
@@ -363,25 +362,6 @@ void shopEnter() {
     ME.version++;
     gOpen = -1;
     careerNoteMap(ME.map, CAREER.here);
-    if (CAREER.neon()) {   // (the neon career) coloured neon lights in the shop, once
-        bool has = false;
-        for (auto& e : ME.map.ents) has = has || (e.type == "light" && e.label == "neon");
-        if (!has) {
-            gmap::V3 c{0, 0, 0}; int n = 0;
-            for (auto& e : ME.map.ents) if (e.type == "shop_counter" || e.type == "shop_computer" || e.type == "station_bench") { c = c + e.pos; n++; }
-            if (n) c = c * (1.0 / n);
-            const double cols[4][3] = {{1.0, 0.15, 0.75}, {0.1, 0.85, 1.0}, {0.6, 0.2, 1.0}, {0.1, 1.0, 0.6}};
-            for (int k = 0; k < 4; k++) {
-                gmap::Entity L; L.type = "light"; L.label = "neon";
-                double a = k * 1.5708 + 0.6;
-                L.pos = {c.x + std::cos(a) * 2.6, 2.4, c.z + std::sin(a) * 2.6};
-                for (int q = 0; q < 3; q++) L.color[q] = cols[k][q];
-                L.power = 4; L.range = 8;
-                ME.map.ents.push_back(L);
-            }
-            ME.version++;
-        }
-    }
     // (0.9.19) guns rated before manufacturing steps existed: their steps from their blueprints
     for (auto& [name, sh] : CAREER.sheets)
         if (sh.steps.empty()) if (const CareerGun* g = careerGun(name)) sh.steps = g->fresh.steps;
@@ -498,33 +478,6 @@ static void drawCounterPapers() {
 void shopShadowCasters() {
     for (auto& [id, w] : gWalkers) shadowBody({(float)w.pos.x, (float)w.pos.y, (float)w.pos.z}, 1.72f);
 }
-// (the Neon career) rain over the alley: streaks falling round you, none under the shop's roof
-static void drawRain() {
-    struct Drop { float x, y, z; };
-    static std::vector<Drop> drops;
-    static unsigned seed = 1234567;
-    auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216.0f; };
-    gmap::V3 eye = gmap::playerEye(ME.pl, ME.map);
-    const float R = 11, TOP = 9;
-    if (drops.empty()) for (int i = 0; i < 900; i++) drops.push_back({(rnd() * 2 - 1) * R, rnd() * TOP, (rnd() * 2 - 1) * R});
-    float dt = std::min(GetFrameTime(), 0.05f);
-    const gmap::Zone& in = ME.map.build;
-    double roof = ME.map.roofY > 0 ? ME.map.roofY : 2.8;
-    rlBegin(RL_LINES);
-    for (auto& d : drops) {
-        d.y -= 11.0f * dt; d.x += 1.2f * dt;
-        if (d.y < -1.5f) { d.y = TOP; d.x = (rnd() * 2 - 1) * R; d.z = (rnd() * 2 - 1) * R; }
-        if (d.x > R) d.x -= 2 * R;
-        float wx = (float)eye.x + d.x, wy = (float)eye.y + d.y - 2, wz = (float)eye.z + d.z;
-        if (in.on() && wx > in.x0 - 0.5 && wx < in.x1 + 0.5 && wz > in.z0 - 0.5 && wz < in.z1 + 0.5 && wy < roof + 12) continue;   // (indoors, or the building over it)
-        if (wy < -0.1f) continue;
-        rlColor4ub(170, 180, 215, 70);
-        rlVertex3f(wx, wy, wz);
-        rlVertex3f(wx - 0.03f, wy + 0.32f, wz);
-    }
-    rlEnd();
-}
-
 void shopDrawPeople() {
     if (!ME.walking && ME.map.build.on()) {   // build mode: the property's floor (white) and its storefront (gold), outlined
         auto outline = [](const gmap::Zone& z, Color c) {
@@ -605,7 +558,6 @@ void shopDrawPeople() {
         drawNpcAt(w.speed > 0.05 ? npcai::walking(n, w.phase, w.speed) : n, {(float)w.pos.x, (float)w.pos.y, (float)w.pos.z}, (float)(w.yaw + look * 0.25), 0.001f);
     }
     drawCounterPapers();
-    if (CAREER.neon() && ME.walking && !gDepthPrepass) drawRain();
 }
 
 void shopHud() {
@@ -614,10 +566,10 @@ void shopHud() {
     // the day, money and how well known you are, top left
     std::string where;
     if (const career::Property* hp = career::propertyById(C, C.here)) {
-        where = hp->name.empty() ? career::placeName(C, hp->kind) : hp->name;
+        where = hp->name.empty() ? career::placeName(hp->kind) : hp->name;
         if (hp->sells()) where += TextFormat("   store %.1f / 5", hp->rating);
     }
-    const char* top = TextFormat("%s %d  %s%s    %s    %s    %s", C.neon() ? "Night" : "Day", C.day, gmap::clockText(shopLightHour()).c_str(), gShopHour >= 24 ? " (closed: end the day at the door)" : "", TextFormat("$%.0f", C.money), career::tierName(C.reputation, C.neon()), where.c_str());
+    const char* top = TextFormat("Day %d  %s%s    %s    %s    %s", C.day, gmap::clockText(shopLightHour()).c_str(), gShopHour >= 24 ? " (closed: end the day at the door)" : "", TextFormat("$%.0f", C.money), career::tierName(C.reputation), where.c_str());
     float w = viewTextWidth(top, 15);
     DrawRectangleRounded({12 * s, 12 * s, w + 24 * s, 30 * s}, 0.4f, 6, Color{20, 23, 28, 170});
     viewText(top, 24 * s, 19 * s, 15, Color{235, 238, 242, 240});
