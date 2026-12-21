@@ -250,7 +250,7 @@ public sealed partial class Workshop : Component {
 	}
 
 	void Hover() {
-		hover = -1; hoverBody = null; hoverFace = Build.Face.None;
+		hover = -1; hoverBody = null; hoverFace = Building.Face.None;
 		if ((hud != null && !hud.MouseInView) || Cam == null) return;
 		var ray = Cam.ScreenPixelToRay(Mouse.Position);
 		if (mode == Mode.Test) {

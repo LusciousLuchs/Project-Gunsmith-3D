@@ -66,11 +66,13 @@ public sealed class GunView {
 			var go = Take(out var r);
 			if (r.Model != pm.model) r.Model = pm.model;
 			var b = d.bodies[rb.tmpl];
-			Color c = Models.Hex(b.color, Color.FromBytes(142, 154, 180));
-			c = new Color(c.r, c.g, c.b, 1);
+			Color c = Looks.Tint(b);
+			float a = c.a;
 			if (rb.tmpl == sel) c = Color.Lerp(c, Accent, 0.45f);
 			else if (rb.tmpl == hover || (rb.sb != null && rb.sb == hoverBody)) c = Color.Lerp(c, Color.White, 0.25f);
-			r.Tint = c;
+			r.Tint = new Color(c.r, c.g, c.b, a);
+			var mat = Looks.For(b);
+			if (r.MaterialOverride != mat) r.MaterialOverride = mat;
 			Space.Place(go, rb.mat);
 			shown.Add(new Shown { tmpl = rb.tmpl, sb = rb.sb, go = go, pm = pm });
 		}
@@ -84,6 +86,7 @@ public sealed class GunView {
 		var go = Take(out var r);
 		if (r.Model != pm.model) r.Model = pm.model;
 		r.Tint = c;
+		if (r.MaterialOverride != null) r.MaterialOverride = null;   // (a pooled renderer may have drawn a part before)
 		go.LocalPosition = at;
 		go.LocalRotation = rot;
 		shown.Add(new Shown { tmpl = -1, sb = sb, go = go, pm = pm });

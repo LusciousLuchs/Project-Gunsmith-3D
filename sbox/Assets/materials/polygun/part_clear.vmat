@@ -1,0 +1,17 @@
+// A see-through gun part (glass, a clear magazine): the renderer's tint alpha says how solid it looks
+"Layer0"
+{
+	"shader"		"shaders/standard.shader"
+	"F_TRANSLUCENT"		"1"
+	"F_RENDER_BACKFACES"		"1"
+	"g_flModelTintAmount"		"1.000000"
+	"g_vColorTint"		"[1.000000 1.000000 1.000000 0.000000]"
+	"g_flOpacityScale"		"1.000000"
+	"g_flMetalness"		"0.000000"
+	"g_flRoughnessScaleFactor"		"0.100000"
+	"g_bFogEnabled"		"1"
+	"TextureColor"		"[1.000000 1.000000 1.000000 1.000000]"
+	"TextureAmbientOcclusion"		"[1.000000 1.000000 1.000000 0.000000]"
+	"TextureRoughness"		"[1.000000 1.000000 1.000000 0.000000]"
+	"TextureNormal"		"[0.501961 0.501961 1.000000 0.000000]"
+}

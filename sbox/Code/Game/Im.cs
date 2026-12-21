@@ -73,6 +73,20 @@ public sealed class Im {
 .im-swatch:hover { border: 1px solid #ffffff; }
 .im-palette { flex-direction: row; flex-wrap: wrap; gap: 3px; margin-left: 124px; padding: 4px; background-color: #14171c; border-radius: 4px; }
 .im-disabled { opacity: 0.4; pointer-events: none; }
+.im-tabs { flex-direction: row; gap: 2px; border-bottom: 2px solid #ee7a20; margin-bottom: 4px; flex-wrap: wrap; }
+.im-tabs .im-btn { border-radius: 4px 4px 0 0; padding: 5px 10px; }
+.im-sel { justify-content: flex-start; background-color: transparent; padding: 3px 6px; }
+.im-sel:hover { background-color: #303642; }
+.im-sel.on { background-color: #4a3a2a; color: #ffd6a8; }
+.im-sel.off { color: #6a7280; }
+.im-pics { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.im-pic { flex-direction: column; align-items: center; width: 74px; gap: 2px; pointer-events: all; cursor: pointer; font-size: 11px; color: #8a92a0; }
+.im-pic .sw { width: 70px; height: 70px; border-radius: 4px; border: 2px solid #00000080; background-size: cover; }
+.im-pic:hover .sw { border: 2px solid #ffffffc8; }
+.im-pic:hover { color: #e8eaee; }
+.im-pic.on .sw { border: 3px solid #ee7a20; }
+.im-pic.on { color: #ee9a50; }
+.im-indent { flex-direction: column; gap: 1px; margin-left: 22px; }
 ";
 
 	// ---------------------------------------------------------------- a frame
@@ -371,6 +385,47 @@ public sealed class Im {
 	static void Paint(Panel p, string hex) {
 		var c = global::Color.Parse(string.IsNullOrEmpty(hex) ? "#888888" : hex);
 		if (c.HasValue && p.Style != null) p.Style.BackgroundColor = c.Value;
+	}
+	// ---------------------------------------------------------------- tabs, rows to pick, pictures
+	// a row of tabs; true when another one was picked
+	public bool Tabs(string id, IList<string> names, ref int cur) {
+		bool ch = false;
+		var n = Get("#tabs:" + id, n => new Panel(null, "im-tabs"));
+		Push(n);
+		for (int i = 0; i < names.Count; i++)
+			if (Button(names[i] + "###tab" + i, null, i == cur)) { if (cur != i) ch = true; cur = i; }
+		Pop();
+		return ch;
+	}
+	// a line in a list that can be picked (the Parts and Layers tabs); off: greyed (it can't be picked now)
+	public bool Selectable(string label, bool on, string tip = null, bool off = false) {
+		bool r = Button(label, tip, on, true);
+		last.p.SetClass("im-sel", true);
+		last.p.SetClass("off", off);
+		return r;
+	}
+	public void BeginIndent(string id) { var n = Get("#ind:" + id, n => new Panel(null, "im-indent")); Push(n); }
+	public void EndIndent() => Pop();
+	public void BeginPictures(string id) { var n = Get("#pics:" + id, n => new Panel(null, "im-pics")); Push(n); }
+	public void EndPictures() => Pop();
+	// a picture tile with its name under it (the finishes); null picture: a plain swatch of the tint
+	public bool PictureTile(string label, Texture tex, Color tint, bool on, string tip = null) {
+		var (id, text) = Split(label);
+		var n = Get("#pic:" + id, n => {
+			var p = new TilePanel(() => n.clicked = true);
+			p.AddClass("im-pic");
+			n.head = p.AddChild(new Panel(null, "sw"));
+			n.label = p.AddChild(new Label(text, ""));
+			return p;
+		});
+		Set(n.label, text);
+		if (n.head.Style != null) {
+			if (tex != null) { if (n.head.Style.BackgroundImage != tex) n.head.Style.BackgroundImage = tex; n.head.Style.BackgroundTint = tint; n.head.Style.BackgroundColor = null; }
+			else { n.head.Style.BackgroundImage = null; n.head.Style.BackgroundColor = tint; }
+		}
+		n.p.SetClass("on", on);
+		Tip(tip);
+		return Take(n);
 	}
 }
 

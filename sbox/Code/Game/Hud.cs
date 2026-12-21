@@ -13,7 +13,7 @@ public sealed class Hud : Panel {
 	readonly Label title, benchText, hintText, toastText, liveText;
 	readonly Panel partBody;
 	readonly Im im = new();
-	readonly PartPanel partPanel;
+	readonly DesignPanel designPanel;
 	public bool Typing => im.typing;
 	readonly List<(Tool t, Button b)> toolBtns = new();
 	Tool optsFor = (Tool)(-1);
@@ -61,7 +61,7 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		this.w = w;
 		StyleSheet.Parse(CSS);
 		StyleSheet.Parse(Im.CSS);
-		partPanel = new PartPanel(w);
+		designPanel = new DesignPanel(w);
 		viewPanel = AddChild(new ViewPanel(w));
 
 		bar = AddChild(new Panel(this, "bar"));
@@ -79,8 +79,6 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		title = bar.AddChild(new Label("", "title"));
 
 		card = AddChild(new Panel(this, "card"));
-		var cr = card.AddChild(new Panel(card, "row"));
-		cr.AddChild(new Button("Delete", () => w.DeleteSelected()));
 		partBody = card.AddChild(new Panel(card, "im"));
 
 		benchCard = AddChild(new Panel(this, "card"));
@@ -152,10 +150,10 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		buildBtn.SetClass("on", w.mode == Mode.Build);
 		testBtn.SetClass("on", w.mode == Mode.Test);
 
-		bool partCard = w.mode == Mode.Build && w.sel >= 0 && w.sel < d.bodies.Count;
-		card.SetClass("hidden", !partCard);
+		bool designCard = w.mode == Mode.Build;
+		card.SetClass("hidden", !designCard);
 		im.Begin(partBody);
-		if (partCard) partPanel.Draw(im);
+		if (designCard) designPanel.Draw(im);
 		im.End();
 		benchCard.SetClass("hidden", w.mode != Mode.Test);
 		if (w.mode == Mode.Test) Set(benchText, BenchText());

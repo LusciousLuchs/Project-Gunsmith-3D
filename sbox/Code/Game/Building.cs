@@ -4,7 +4,7 @@
 // checks run them outside s&box too.
 namespace PolyGun;
 
-public static class Build {
+public static class Building {
 	// ---------------------------------------------------------------- new ids and new parts
 	static readonly Random rng = new();
 	static int uidN;

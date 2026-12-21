@@ -1,5 +1,5 @@
 // The designer's tools (the original's left rail): Move, Push/pull, the new-part shapes (Block, Circle, Barrel), Holes,
-// and the joints (Pin, Track, Spring, Weld). The mouse here, the work itself in Build.cs.
+// and the joints (Pin, Track, Spring, Weld). The mouse here, the work itself in Building.cs.
 using Sandbox;
 
 namespace PolyGun;
@@ -20,11 +20,11 @@ public sealed partial class Workshop {
 	static readonly Color Lit = Color.FromBytes(255, 214, 90), Draft = Color.FromBytes(238, 122, 32), Path = Color.FromBytes(120, 200, 255);
 
 	// what the tool in hand is doing
-	Build.Push push;
+	Building.Push push;
 	Vector3 pushAt, pushDirW;
 	double pushed;
 	int pushFrom;                                   // the part pressed on (a click without a push selects it)
-	Build.Face hoverFace = Build.Face.None;
+	Building.Face hoverFace = Building.Face.None;
 	bool shaping;
 	V2 shapeStart, shapeNow;
 	CarveDef hole;
@@ -80,13 +80,13 @@ public sealed partial class Workshop {
 				var at = ray.Position + ray.Forward * t;
 				var p = Space.ToDesign(at);
 				var n = DirD(nW);
-				var f = Build.FaceAt(D, h.tmpl, p.x, p.y, p.z, n.x, n.y, n.z);
+				var f = Building.FaceAt(D, h.tmpl, p.x, p.y, p.z, n.x, n.y, n.z);
 				sel = h.tmpl;
 				if (!f.Ok) { Toast(PartName(h.tmpl) + " is shaped in depth, sculpted or leaned: its faces don't push and pull. Use Move to move it."); return true; }
 				pushFrom = h.tmpl;
-				push = Build.Push.Begin(D, f, Ctrl || Shift, out string note);
+				push = Building.Push.Begin(D, f, Ctrl || Shift, out string note);
 				if (note != null) Toast(note);
-				var nn = Build.Normal(D, push.face);
+				var nn = Building.Normal(D, push.face);
 				pushAt = at;
 				pushDirW = DirW(nn.x, nn.y, nn.z);
 				pushed = 0;
@@ -109,7 +109,7 @@ public sealed partial class Workshop {
 				var n = DirD(nW);
 				sel = holeBody = h.tmpl;
 				var d = D.bodies[h.tmpl];
-				hole = Build.Hole(d, p.x, p.y, p.z, n.x, n.y, n.z, holeShape, holeSize, holeSize, holeThrough ? 0 : holeDepth, 7 / PxPerMM(at), out string what);
+				hole = Building.Hole(d, p.x, p.y, p.z, n.x, n.y, n.z, holeShape, holeSize, holeSize, holeThrough ? 0 : holeDepth, 7 / PxPerMM(at), out string what);
 				holing = true;
 				liveText = what != null ? "Lined up with " + what : "";
 				dragKind = 5;
@@ -119,8 +119,8 @@ public sealed partial class Workshop {
 				var h = view.Pick(ray, out float t, Pickable);
 				if (h == null) { Toast("Click where the pin goes, on the parts it holds together."); return true; }
 				var p = Space.ToDesign(ray.Position + ray.Forward * t);
-				var under = Build.PartsAt(D, p.x, p.y, h.tmpl);
-				var j = Build.Pin(D, under, Snap(new V2(p.x, p.y), Alt));
+				var under = Building.PartsAt(D, p.x, p.y, h.tmpl);
+				var j = Building.Pin(D, under, Snap(new V2(p.x, p.y), Alt));
 				if (j == null) return true;
 				D.joints.Add(j);
 				doc.Commit(sel);
@@ -138,7 +138,7 @@ public sealed partial class Workshop {
 				p = Snap(p, Alt);
 				if (!jHas) { jA = h != null ? D.bodies[h.tmpl].id : "world"; jP = p; jZ = z; jHas = true; Toast("Now click where its other end goes."); return true; }
 				var h2 = view.Pick(ray, out _, s => Pickable(s) && D.bodies[s.tmpl].id != jA);
-				var j = Build.Spring(jA, jP, h2 != null ? D.bodies[h2.tmpl].id : "world", p);
+				var j = Building.Spring(jA, jP, h2 != null ? D.bodies[h2.tmpl].id : "world", p);
 				D.joints.Add(j);
 				jHas = false;
 				doc.Commit(sel);
@@ -164,7 +164,7 @@ public sealed partial class Workshop {
 				e = Snap(e, Alt);
 				trackPath.Add(e);
 				if (Shift) return true;
-				var j = Build.Track(D, jA, trackPath[0], trackPath);
+				var j = Building.Track(D, jA, trackPath[0], trackPath);
 				trackPath.Clear();
 				if (j == null) return true;
 				D.joints.Add(j);
@@ -233,7 +233,7 @@ public sealed partial class Workshop {
 			if (MathF.Abs(dn) < 1e-5f) return;
 			float t = Vector3.Dot(o - ray.Position, nw) / dn;
 			var q = Space.ToDesign(ray.Position + ray.Forward * t);
-			Build.SizeHole(ref hole, q.x - hole.at.x, q.y - hole.at.y, q.z - (d.z + hole.atZ), Alt);
+			Building.SizeHole(ref hole, q.x - hole.at.x, q.y - hole.at.y, q.z - (d.z + hole.atZ), Alt);
 			liveText = hole.shape == "circle" ? $"{hole.w:0.#} mm across" : $"{hole.w:0.#} x {hole.h:0.#} mm";
 		}
 	}
@@ -256,9 +256,9 @@ public sealed partial class Workshop {
 		if (shaping) {
 			shaping = false;
 			BodyDef b = tool switch {
-				Tool.Block => Build.Block(D, shapeStart, shapeNow, blockKind),
-				Tool.Circle => circleLong ? Build.Rod(D, shapeStart, shapeNow, circleTube) : Build.Disc(D, shapeStart, shapeNow),
-				_ => Build.Barrel(D, shapeStart, shapeNow, barrelKind),
+				Tool.Block => Building.Block(D, shapeStart, shapeNow, blockKind),
+				Tool.Circle => circleLong ? Building.Rod(D, shapeStart, shapeNow, circleTube) : Building.Disc(D, shapeStart, shapeNow),
+				_ => Building.Barrel(D, shapeStart, shapeNow, barrelKind),
 			};
 			if (b == null) {
 				Toast(tool == Tool.Barrel ? "Drag from the breech end to the muzzle." : tool == Tool.Circle && !circleLong ? "Drag out from the middle." : "Drag out its corners.");
@@ -289,13 +289,13 @@ public sealed partial class Workshop {
 
 	// ---------------------------------------------------------------- drawing what's under way
 	void ToolHover(Ray ray) {
-		hoverFace = Build.Face.None;
+		hoverFace = Building.Face.None;
 		if (tool != Tool.Push) return;
 		var h = view.Pick(ray, out float t, out Vector3 nW, Pickable);
 		if (h == null) return;
 		var p = Space.ToDesign(ray.Position + ray.Forward * t);
 		var n = DirD(nW);
-		hoverFace = Build.FaceAt(doc.design, h.tmpl, p.x, p.y, p.z, n.x, n.y, n.z);
+		hoverFace = Building.FaceAt(doc.design, h.tmpl, p.x, p.y, p.z, n.x, n.y, n.z);
 	}
 
 	void Loop(List<(double x, double y, double z)> l, Color c, bool closed = true) {
@@ -311,7 +311,7 @@ public sealed partial class Workshop {
 		var D = doc.design;
 		if (tool == Tool.Push) {
 			var f = push != null ? push.face : hoverFace;
-			if (f.Ok && f.body < D.bodies.Count) foreach (var l in Build.FaceLoops(D, f)) Loop(l, push != null ? Draft : Lit);
+			if (f.Ok && f.body < D.bodies.Count) foreach (var l in Building.FaceLoops(D, f)) Loop(l, push != null ? Draft : Lit);
 		}
 		if (shaping) {
 			V2 a = shapeStart, b = shapeNow;
@@ -324,7 +324,7 @@ public sealed partial class Workshop {
 				Loop(new List<(double, double, double)> { (a.x, a.y, 0), (b.x, b.y, 0) }, Draft, false);
 			} else Loop(new List<(double, double, double)> { (a.x, a.y, 0), (b.x, a.y, 0), (b.x, b.y, 0), (a.x, b.y, 0) }, Draft);
 		}
-		if (holing && holeBody >= 0 && holeBody < D.bodies.Count) Loop(Build.HoleLoop(D.bodies[holeBody], hole), Draft);
+		if (holing && holeBody >= 0 && holeBody < D.bodies.Count) Loop(Building.HoleLoop(D.bodies[holeBody], hole), Draft);
 		if ((jHas && tool == Tool.Spring) || (trackPath.Count > 0 && tool == Tool.Track)) {
 			var l = new List<(double, double, double)>();
 			if (tool == Tool.Spring) l.Add((jP.x, jP.y, jZ));

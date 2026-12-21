@@ -115,7 +115,17 @@ namespace Sandbox {
 	}
 	public static class FileSystem { public static BaseFileSystem Data => null; }
 
-	public class Material { public static Material Load(string filename) => null; }
+	public class Material {
+		public static Material Load(string filename) => null;
+		public Material CreateCopy(string name = null) => new Material();
+		public bool Set(string param, float value) => true;
+		public bool Set(string param, Texture texture) => true;
+		public bool Set(string param, Color value) => true;
+	}
+	public partial class Texture {
+		public static Texture Load(string path_or_url, bool warnOnMissing = true) => null;
+		public static Texture LoadFromFileSystem(string filepath, BaseFileSystem filesystem, bool warnOnMissing = true) => null;
+	}
 	public struct Vertex {
 		public Vertex(in Vector3 position, in Vector3 normal, in Vector3 tangent, in Vector4 texCoord0) { }
 	}
@@ -165,7 +175,7 @@ namespace Sandbox {
 		protected virtual void OnDestroy() { }
 	}
 	public class ModelRenderer : Component {
-		public Model Model { get; set; } public Color Tint { get; set; }
+		public Model Model { get; set; } public Color Tint { get; set; } public Material MaterialOverride { get; set; }
 		public ShadowRenderType RenderType { get; set; }
 		public enum ShadowRenderType { On, Off, ShadowsOnly }
 	}
@@ -228,7 +238,7 @@ namespace Sandbox.UI {
 		protected virtual void OnMouseDown(MousePanelEvent e) { }
 		protected virtual void OnMouseUp(MousePanelEvent e) { }
 	}
-	public abstract partial class BaseStyles { public Color? BackgroundColor { get; set; } }
+	public abstract partial class BaseStyles { public Color? BackgroundColor { get; set; } public Texture BackgroundImage { get; set; } public Color? BackgroundTint { get; set; } }
 	public partial class Styles : BaseStyles { }
 	public sealed class PanelStyle : Styles { }
 	public class Label : Panel {
