@@ -176,6 +176,22 @@ worst difference 1e-7; 900 more by `GAMERUN_CUTSEED`/`GAMERUN_CUTN`: none differ
 triangles), example parts 3.8 s -> 0.08 s all told; 40 holes in a slide 61 ms (`GAMERUN_TIMES=1`). Not yet: building
 models on a worker thread (the original's `cutJob`); with these times it hasn't been needed.
 
+Move, Rotate and Scale (the original's bottom dock, `toolbar.cpp` `bottomDock`; the owner's: "where's the scale,
+movement, and rotate tools?"): `Gizmo.cs` is gizmo.cpp (`Rings`, `Arrows`: fit to ~65-70 px, pick, the ring's screen
+tangent at the press, drag, draw with `DebugOverlay` lines). `Workshop.Gizmos.cs` is editor.cpp's `partArrows`/
+`partRingsInput` and scaletool.cpp: the part's red/green/blue arrows in Move (dock switch *Arrows*, the original's
+`CFG.editArrows`) slide its welded piece along, up or across, the grid's 0.5 mm unless Alt, a typed number replaces the
+mouse, Enter ends; Rotate's rings turn about the middle (Z, `rotateBody`) or lean (X/Y = tiltX/tiltY), Ctrl 15 degree
+steps, typed angles; Scale's box (a click picks a corner or edge, a second press drags; Ctrl about the middle, Shift
+free, *Thickness too*) runs `scaleParts` on a copy of the design taken at the press. One undo step each. The dock sits
+bottom left in Build (Undo, Redo, Move, Rotate, Scale, Arrows), as in the original. Two differences: s&box allows no
+delegate types of our own, so the gizmo's screen mapping is a `Func<Vector3, Vector2?>`; and where a ring is seen edge on
+(a line through the middle whose ends lie on the others) the ring that shows round is the one taken (the original takes
+whichever is listed first, so in the side view the blue ring couldn't be grabbed at its left and right). GameRun's
+`gizmo` group drags them all through a pretend camera (`GizmoChecks.cs`): the arrows exactly 10, 5 and typed 12.25 mm,
+the across arrow from a turned view, the blue ring anticlockwise and typed 30 degrees, the lean rings following the
+mouse, the scale corner 1.2 times and an edge 1.5 times, each undone in one step.
+
 Career mode's core (`Code/Core/Career*.cs`, `Places.cs`) is career.cpp and places.cpp as they are; `ref career <seed>`
 plays 60 days by a fixed script and must print exactly what `polyref career <seed>` prints (`Tests/ref/career_*.txt`).
 The s&box side: `CareerFiles` (careermode.cpp: careers under `Career/<name>/career.json`, the last played order in

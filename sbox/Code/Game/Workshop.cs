@@ -148,8 +148,9 @@ public sealed partial class Workshop : Component {
 		}
 		else if (mode == Mode.Pose) bench.Step(Time.Delta);   // (still, unless an animation plays on the gun)
 		if (mode == Mode.Pose) PoseUpdate();
-		view.Update(doc.design, doc.version, dragKind == 3 && dragLive, mode != Mode.Build ? bench.S : null, mode == Mode.Build, mode == Mode.Build ? sel : -1, mode == Mode.Build ? hover : -1, mode == Mode.Test ? hoverBody : null);
+		view.Update(doc.design, doc.version, (dragKind == 3 && dragLive) || (dragKind == 8 && partA.axis >= 0), mode != Mode.Build ? bench.S : null, mode == Mode.Build, mode == Mode.Build ? sel : -1, mode == Mode.Build ? hover : -1, mode == Mode.Test ? hoverBody : null);
 		ToolDraw();
+		GizmoDraw();
 		if (mode != Mode.Pose) DrawJoints();
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
@@ -167,6 +168,7 @@ public sealed partial class Workshop : Component {
 	bool Shift => Input.Keyboard.Down("shift") || Input.Keyboard.Down("rshift");
 
 	void Keys() {
+		if (dragKind == 8) { GizmoKeys(); return; }   // (a number typed for an arrow or a ring)
 		if (Ctrl && Input.Keyboard.Pressed("s")) { doc.Save(); return; }
 		if (Ctrl && Input.Keyboard.Pressed("z")) { Undo(); return; }
 		if (Ctrl && Input.Keyboard.Pressed("y")) { Redo(); return; }
@@ -204,12 +206,12 @@ public sealed partial class Workshop : Component {
 	// ---------------------------------------------------------------- the view's mouse
 	public void ViewPressed(int button) {
 		held[button] = true;
+		if (button == 0 && enterHold) return;   // (Enter finished a drag while the button was still down)
 		pressAt = last = Mouse.Position;
 		dragLive = false;
 		if (button == 1) { dragKind = 1; return; }
 		if (button == 2) { dragKind = 2; return; }
-		if (Cam == null) { dragKind = 0; return; }
-		var ray = Cam.ScreenPixelToRay(Mouse.Position);
+		if (!RayAt(Mouse.Position, out var ray)) { dragKind = 0; return; }
 		if (mode == Mode.Pose) { PosePressed(ray); return; }
 		if (mode == Mode.Test) {
 			var hit = view.Pick(ray, out float t, s => s.sb != null);
@@ -220,6 +222,7 @@ public sealed partial class Workshop : Component {
 			dragKind = 4;
 			return;
 		}
+		if (mode == Mode.Build && GizmoPressed()) return;
 		if (tool != Tool.Move && ToolPressed(ray)) return;
 		if (tool == Tool.Move && JointPressed()) return;
 		var h = view.Pick(ray, out float dist, s => s.tmpl >= 0 && partPickable(doc.design, doc.design.bodies[s.tmpl]));
@@ -234,6 +237,8 @@ public sealed partial class Workshop : Component {
 	}
 	public void ViewReleased(int button) {
 		held[button] = false;
+		if (button == 0) enterHold = false;
+		if (dragKind == 8 && button == 0) GizmoReleased();
 		if (dragKind == 3 && button == 0) { if (dragLive) doc.Commit(sel); }
 		if (dragKind == 4 && button == 0) bench.LetGo();
 		if (dragKind == 5 && button == 0) { ToolReleased(); dragKind = 0; }
@@ -251,8 +256,7 @@ public sealed partial class Workshop : Component {
 	// the mouse on the plane at a depth across the gun (design mm), or false when it runs along it
 	public bool MouseOnPlane(double zMM, out V2 mm) {
 		mm = new V2(0, 0);
-		if (Cam == null) return false;
-		var ray = Cam.ScreenPixelToRay(Mouse.Position);
+		if (!RayAt(Mouse.Position, out var ray)) return false;
 		float yPlane = (float)(-zMM * Space.MM);
 		if (MathF.Abs(ray.Forward.y) < 1e-4f) return false;
 		float t = (yPlane - ray.Position.y) / ray.Forward.y;
@@ -262,7 +266,7 @@ public sealed partial class Workshop : Component {
 		return true;
 	}
 
-	void MouseWork() {
+	public void MouseWork() {
 		var m = Mouse.Position;
 		var delta = m - last;
 		last = m;
@@ -301,13 +305,18 @@ public sealed partial class Workshop : Component {
 			case 7:   // a pose dot (a hand, the butt, an elbow, a finger, the body, the gun in an animation)
 				PoseDragTo(delta);
 				break;
+			case 8:   // an arrow, a ring or the scale box's handle
+				GizmoDrag();
+				break;
 		}
 		if (dragKind == 0) Hover();
 	}
 
-	void Hover() {
+	public void Hover() {
 		hover = -1; hoverBody = null; hoverFace = Building.Face.None; hoverJoint = -1;
-		if ((hud != null && !hud.MouseInView) || Cam == null) return;
+		if (hud != null && !hud.MouseInView) { partA.hot = partR.hot = -1; return; }
+		if (mode == Mode.Build) GizmoHover();
+		if (Cam == null || view == null) return;
 		if (mode == Mode.Pose) { PoseHover(); return; }
 		var ray = Cam.ScreenPixelToRay(Mouse.Position);
 		if (mode == Mode.Test) {

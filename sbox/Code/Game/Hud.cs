@@ -9,7 +9,8 @@ namespace PolyGun;
 public sealed class Hud : Panel {
 	readonly Workshop w;
 	readonly ViewPanel viewPanel;
-	readonly Panel bar, card, benchCard, hint, toastBox, rail, opts, liveBox;
+	readonly Panel bar, card, benchCard, hint, toastBox, rail, opts, liveBox, dock;
+	readonly Button undoBtn, redoBtn, moveBtn, rotBtn, scaleBtn, arrowsBtn;
 	readonly Label title, benchText, hintText, toastText, liveText;
 	readonly Panel partBody;
 	readonly Im im = new();
@@ -38,8 +39,10 @@ ViewPanel { position: absolute; left: 0; top: 0; width: 100%; height: 100%; poin
 .card { position: absolute; right: 12px; top: 56px; width: 360px; max-height: 88%; overflow: scroll; padding: 12px; background-color: #1b1e24e8; border-radius: 6px; flex-direction: column; gap: 8px; pointer-events: all; border-left: 3px solid #ee7a20; }
 .card .row { flex-direction: row; flex-wrap: wrap; gap: 6px; }
 .card .text { white-space: pre-line; color: #d6dae2; }
-.hint { position: absolute; left: 12px; bottom: 10px; right: 360px; color: #aab2c0; font-size: 13px; }
-.toast { position: absolute; bottom: 44px; left: 0; right: 0; justify-content: center; }
+.hint { position: absolute; left: 12px; bottom: 58px; right: 360px; color: #aab2c0; font-size: 13px; }
+.toast { position: absolute; bottom: 92px; left: 0; right: 0; justify-content: center; }
+.dock { position: absolute; left: 10px; bottom: 10px; padding: 6px; background-color: #1b1e24e8; border-radius: 8px; flex-direction: row; align-items: center; gap: 3px; pointer-events: all; }
+.dock .button { padding: 5px 10px; }
 .toast .msg { padding: 8px 16px; background-color: #1b1e24f2; border-radius: 6px; border-left: 3px solid #ee7a20; max-width: 900px; }
 .hidden { display: none; }
 .rail { position: absolute; left: 10px; top: 56px; width: 112px; padding: 8px; background-color: #1b1e24e8; border-radius: 6px; flex-direction: column; gap: 4px; pointer-events: all; }
@@ -47,7 +50,7 @@ ViewPanel { position: absolute; left: 0; top: 0; width: 100%; height: 100%; poin
 .rail .button { padding: 5px 8px; }
 .opts { position: absolute; left: 132px; top: 56px; padding: 6px; background-color: #1b1e24e8; border-radius: 6px; flex-direction: row; gap: 4px; pointer-events: all; }
 .opts .label { color: #aab2c0; margin: 0 6px; align-self: center; }
-.live { position: absolute; right: 12px; bottom: 44px; padding: 6px 12px; background-color: #1b1e24f2; border-radius: 6px; color: #ffd65a; }
+.live { position: absolute; right: 12px; bottom: 58px; padding: 6px 12px; background-color: #1b1e24f2; border-radius: 6px; color: #ffd65a; }
 OpenScreen { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #0e1014f0; pointer-events: all; justify-content: center; align-items: center; }
 OpenScreen .box { width: 980px; max-height: 90%; padding: 20px; background-color: #1b1e24; border-radius: 8px; flex-direction: column; gap: 10px; border-top: 3px solid #ee7a20; }
 OpenScreen .h1 { font-size: 24px; font-weight: bold; }
@@ -77,8 +80,6 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		poseBtn = bar.AddChild(new Button("Pose", () => w.SetMode(Mode.Pose)));
 		poseBtn.Tooltip = "Pose: how the gun is held (hands, the butt, the body) and its animations, on a posable mannequin.";
 		bar.AddChild(new Panel(bar, "sep"));
-		bar.AddChild(new Button("Undo", () => w.Undo()));
-		bar.AddChild(new Button("Redo", () => w.Redo()));
 		bar.AddChild(new Button("Side view", () => w.SideView()));
 		bar.AddChild(new Button("Fit", () => { if (w.mode == Mode.Pose) w.PoseCamera(); else w.FitView(); }));
 		title = bar.AddChild(new Label("", "title"));
@@ -106,6 +107,21 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 			var tt = t;
 			toolBtns.Add((t, rail.AddChild(new Button(label, () => w.SetTool(tt)))));
 		}
+		// the dock (bottom left, as the original's): undo and redo, and what dragging the selected part does
+		dock = AddChild(new Panel(this, "dock"));
+		undoBtn = dock.AddChild(new Button("Undo", () => w.Undo())); undoBtn.Tooltip = "Undo (Ctrl+Z)";
+		redoBtn = dock.AddChild(new Button("Redo", () => w.Redo())); redoBtn.Tooltip = "Redo (Ctrl+Y)";
+		dock.AddChild(new Panel(dock, "sep"));
+		moveBtn = dock.AddChild(new Button("Move", () => w.SetTool(Tool.Move)));
+		moveBtn.Tooltip = "Move: pick parts and drag them about. The selected part's arrows move it only along, up or across.";
+		rotBtn = dock.AddChild(new Button("Rotate", () => w.SetTool(Tool.Rotate)));
+		rotBtn.Tooltip = "Rotate: rings round the selected part. Drag a ring to turn it about that axis (Ctrl: 15 degree steps):\nthe blue one turns it in the side view, red and green lean it toward or away from you.";
+		scaleBtn = dock.AddChild(new Button("Scale", () => w.SetTool(Tool.Scale)));
+		scaleBtn.Tooltip = "Scale: a box round the selected part. Drag a corner to make it bigger or smaller (Shift: stretch freely),\nor an edge to stretch it one way. Ctrl scales about its middle. Pins, slots and springs on it go with it.";
+		dock.AddChild(new Panel(dock, "sep"));
+		arrowsBtn = dock.AddChild(new Button("Arrows", () => w.editArrows = !w.editArrows));
+		arrowsBtn.Tooltip = "Move arrows on the selected part: drag one to slide it that way only. Click to switch them off or on.";
+
 		opts = AddChild(new Panel(this, "opts"));
 		liveBox = AddChild(new Panel(this, "live"));
 		liveText = liveBox.AddChild(new Label("", ""));
@@ -138,6 +154,9 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 			case Tool.Barrel:
 				foreach (var (k, l) in new[] { (BK_RIFLED, "Rifled"), (BK_SMOOTH, "Smooth bore"), (BK_MUSKET, "Musket"), (BK_RIFLED_MUSKET, "Rifled musket") }) { int kk = k; Opt(l, () => w.barrelKind == kk, () => w.barrelKind = kk); }
 				break;
+			case Tool.Scale:
+				Opt("Thickness too", () => w.scaleDepth, () => w.scaleDepth = !w.scaleDepth);
+				break;
 			case Tool.Holes:
 				Opt("Round", () => w.holeShape == "circle", () => w.holeShape = "circle");
 				Opt("Square", () => w.holeShape == "rect", () => w.holeShape = "rect");
@@ -167,6 +186,11 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 
 		bool build = w.mode == Mode.Build;
 		rail.SetClass("hidden", !build);
+		dock.SetClass("hidden", w.mode == Mode.Test);
+		foreach (var b in new[] { moveBtn, rotBtn, scaleBtn, arrowsBtn }) b.SetClass("hidden", !build);
+		undoBtn.SetClass("disabled", !w.doc.CanUndo); redoBtn.SetClass("disabled", !w.doc.CanRedo);
+		moveBtn.SetClass("on", w.tool == Tool.Move); rotBtn.SetClass("on", w.tool == Tool.Rotate); scaleBtn.SetClass("on", w.tool == Tool.Scale);
+		arrowsBtn.SetClass("on", w.editArrows);
 		foreach (var (t, b) in toolBtns) b.SetClass("on", w.tool == t);
 		if (optsFor != w.tool) Options();
 		opts.SetClass("hidden", !build || optBtns.Count == 0);

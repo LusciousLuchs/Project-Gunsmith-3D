@@ -4,7 +4,7 @@ using Sandbox;
 
 namespace PolyGun;
 
-public enum Tool { Move, Push, Block, Circle, Barrel, Holes, Pin, Track, Spring, Weld }
+public enum Tool { Move, Push, Block, Circle, Barrel, Holes, Pin, Track, Spring, Weld, Rotate, Scale }
 
 public sealed partial class Workshop {
 	public Tool tool = Tool.Move;
@@ -50,6 +50,8 @@ public sealed partial class Workshop {
 	}
 	// Esc, or another tool: whatever was half done is dropped
 	public void CancelTool() {
+		if (dragKind == 8) GizmoReleased(true);
+		scaleHandle = -1;
 		if (push != null) { doc.Revert(); push = null; }
 		if (dragKind == 5) dragKind = 0;
 		shaping = false;
@@ -344,6 +346,9 @@ public sealed partial class Workshop {
 		Tool.Track => trackPath.Count == 0 ? "Click the part that slides" : "Click where it slides to (Shift: a bend on the way)   Esc: give up",
 		Tool.Spring => jHas ? "Click where the spring's other end goes   Esc: give up" : "Click where the spring starts",
 		Tool.Weld => weldFirst < 0 ? "Click a part, then the part to weld it to" : "Click the part to weld it to   Esc: give up",
+		Tool.Rotate => sel < 0 ? "Click a part: rings go round it" : "Drag a ring to turn the part about it (Ctrl: 15 degree steps; type an angle, Enter): blue turns it in the side view, red and green lean it",
+		Tool.Scale => sel < 0 ? "Click a part: a box goes round its welded piece" : "Click a corner or edge of the box, then press it again and drag (Shift: free, Ctrl: about the middle)",
+		Tool.Move when editArrows && sel >= 0 => "Drag the part, or an arrow to move it only that way (type a number, Enter)   A joint: click it, drag its dots (Alt: off the grid)",
 		_ => "Left: pick a part, drag to move it (Shift: straight)   A joint: click it, drag its dots (Alt: off the grid)",
 	};
 }
