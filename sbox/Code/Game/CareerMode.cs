@@ -4,8 +4,9 @@
 // and standing, and a prompt when you look at a thing within 2 m; E (s&box's use key) or F opens its screen. While a
 // screen is open the player can't look or walk, and Esc closes it. With no career being played it shows the list of
 // your careers first.
-// (Not here yet: customers walking in and queueing as people, the minigames at the machines, the range demonstration,
-// the level editor's build mode: the shop is built in the s&box editor instead.)
+// Customers walk in and queue as s&box citizens (ShopPeople.cs), the papers are laid on the counter (CounterPapers.cs),
+// your guns stand on the displays (Displays.cs) and the machines' steps are played as minigames (Minigames.cs).
+// (Not here yet: the range demonstration, the level editor's build mode: the shop is built in the s&box editor instead.)
 using Sandbox;
 using Sandbox.UI;
 using static PolyGun.career;
@@ -33,6 +34,8 @@ public sealed class CareerMode : Component {
 	[Property] public string ShackScene { get; set; } = "";
 	[Property] public string RetailScene { get; set; } = "";
 	[Property] public string WarehouseScene { get; set; } = "";
+	// the people in the shop: s&box's citizen (models/citizen/citizen.vmdl); without one they're worked out but not shown
+	[Property] public Model CitizenModel { get; set; }
 
 	public static CareerMode Current { get; private set; }
 	public readonly CareerScreens screens = new();
@@ -42,6 +45,15 @@ public sealed class CareerMode : Component {
 	float gunsT, noteT, toastT;
 	string toastText = "";
 	const double INCHES_A_METRE = 39.3700787;
+	// the shop's people, the guns on its displays, the minigame at a machine, and the plain shapes they draw with
+	public ShopPeople people;
+	public Displays displays;
+	public readonly Minigame mini = new();
+	ShopShapes shapes;
+	MiniHud miniHud;
+	string displaysFor = "";
+	Vector3 startAt;
+	bool miniCam; float camFov;
 
 	protected override void OnStart() {
 		Current = this;
@@ -53,8 +65,13 @@ public sealed class CareerMode : Component {
 		leave = () => { careerLeave(); screens.Open(4); };
 		newDay = NewDay;
 		gunsStale = true;
+		CareerScreens.startMini = st => StartMini(st);
+		shapes = new ShopShapes(GameObject);
+		people = new ShopPeople(GameObject) { Citizen = CitizenModel };
+		displays = new Displays(GameObject);
+		if (Player != null) startAt = Player.WorldPosition;
 		var sp = Components.Get<ScreenPanel>();
-		if (sp != null) { hud = new CareerHud(); sp.GetPanel().AddChild(hud); }
+		if (sp != null) { hud = new CareerHud(); sp.GetPanel().AddChild(hud); sp.GetPanel().AddChild(miniHud = new MiniHud()); }
 		if (!active) screens.Open(4);   // (no career being played: pick one first)
 		else NoteThings();
 	}
@@ -72,31 +89,47 @@ public sealed class CareerMode : Component {
 			if ((noteT += dt) > 1) { noteT = 0; NoteThings(); }
 			shopHour = Math.Min(24.0, shopHour + dt * 24.0 / (20 * 60));
 		}
+		// the shop's people, displays and papers; a machine's minigame (it has the camera and the mouse meanwhile)
+		float floorZ = Player != null ? Player.WorldPosition.z : 0;
+		bool held = Input.Down("attack1") || Input.Keyboard.Down("space");
+		if (mini.on) {
+			var h = new Minigame.Hands {
+				esc = Input.EscapePressed, accept = Input.Keyboard.Pressed("enter"), held = held,
+				quench = Input.Pressed("attack2") || Input.Keyboard.Pressed("q"),
+				mouseOn = y => { var cam = Scene?.Camera; if (cam == null) return null; var r = cam.ScreenPixelToRay(Mouse.Position); return mini.RayOn(r.Position, r.Forward, y); },
+			};
+			if (h.esc) Input.EscapePressed = false;
+			mini.Update(dt, h);
+		}
+		MiniCamera();
+		ShopFrame(dt, floorZ, held);
 		bool open = screens.thing >= 0;
 		ShopThing look = null;
 		if (open) {
 			if (Input.EscapePressed && screens.thing != 4) { Input.EscapePressed = false; screens.Close(); }
-		} else if (active) {
+		} else if (active && !mini.on) {
 			look = Facing();
 			if (look != null && (Input.Pressed("use") || Input.Keyboard.Pressed("f"))) Use(look);
 		}
-		open = screens.thing >= 0;
+		open = screens.thing >= 0 || mini.on;
 		if (Player != null) {
 			Player.UseInputControls = !open;
 			if (open) Player.WishVelocity = Vector3.Zero;
 		}
-		Mouse.Visibility = open ? MouseVisibility.Visible : MouseVisibility.Hidden;
+		Mouse.Visibility = open ? MouseVisibility.Visible : MouseVisibility.Hidden;   // (a minigame: the mouse points at the work)
 		if (toastT > 0) toastT -= dt;
+		miniHud?.Update(mini);
 		if (hud == null) return;
 		im.Begin(hud.body);
 		bool still = screens.Draw(im);
 		im.End();
 		hud.window.SetClass("hidden", !still);
-		Set(hud.top, active ? TopLine() : "");
+		Set(hud.top, active && !mini.on ? TopLine() : "");
+		hud.top.SetClass("hidden", mini.on);
 		Set(hud.prompt, !still && look != null ? "E  " + PromptFor(look) : "");
 		hud.prompt.SetClass("hidden", still || look == null);
-		hud.dot.SetClass("hidden", still || !active);
-		Set(hud.help, still || !active ? "" : "WASD walk    E (or F) use    Esc menu");
+		hud.dot.SetClass("hidden", still || !active || mini.on);
+		Set(hud.help, still || !active || mini.on ? "" : "WASD walk    E (or F) use    Esc menu");
 		hud.toastBox.SetClass("hidden", toastT <= 0 || toastText.Length == 0);
 		Set(hud.toastText, toastText);
 	}
@@ -113,7 +146,7 @@ public sealed class CareerMode : Component {
 		if (fl < 1e-6) return null;
 		ShopThing best = null; double bd = 1e9;
 		foreach (var t in ShopThing.All) {
-			if (ShopThing.thingOf(t.Type) < 0) continue;
+			if (ShopThing.thingOf(t.Type) < 0 && displaySlots(t.Type) <= 0) continue;   // (a display: its guns are chosen there)
 			var p = t.WorldPosition;
 			double dx = (p.x - eye.x) / INCHES_A_METRE, dy = (p.y - eye.y) / INCHES_A_METRE, d = Math.Sqrt(dx * dx + dy * dy);
 			if (d > 2.0) continue;
@@ -125,6 +158,7 @@ public sealed class CareerMode : Component {
 		return best;
 	}
 	static string PromptFor(ShopThing t) {
+		if (displaySlots(t.Type) > 0) return "Choose the guns on show (" + Displays.NameOf(t.Type) + ")";
 		string mp = CareerScreens.machinePrompt(t.Type);
 		if (mp.Length > 0) return mp;
 		int waiting = 0;
@@ -139,10 +173,65 @@ public sealed class CareerMode : Component {
 	}
 	void Use(ShopThing t) {
 		string type = t.Type;
-		if (CareerScreens.machinePrompt(type).Length > 0) { screens.Open(5, type); return; }   // (a machine with work waiting)
+		if (displaySlots(type) > 0) { screens.OpenDisplay(t); return; }
+		if (CareerScreens.machinePrompt(type).Length > 0 && StartMini(type, t)) return;   // (a machine with work waiting: its minigame)
 		if (CareerScreens.kindsAt(type) != null) Toast("Nothing on your workbench needs this machine right now.");
 		screens.Open(ShopThing.thingOf(type));
 	}
+	// ---------------------------------------------------------------- the shop's people, displays, papers and the minigame
+	void ShopFrame(float dt, float floorZ, bool held) {
+		if (shapes == null) return;
+		if (active && CAREER.here + "|" + careerDir() != displaysFor) {   // (a career begun or another property: its displays' guns)
+			displaysFor = CAREER.here + "|" + careerDir();
+			Displays.Load();
+			NoteThings();
+		}
+		shapes.Begin();
+		if (active) {
+			var things = ShopPeople.ThingsNow();
+			people.Citizen ??= CitizenModel;
+			people.Step(Math.Min(dt, 0.1f), things, CAREER, (startAt.x / INCHES_A_METRE, -startAt.y / INCHES_A_METRE), floorZ);
+			people.Show();
+			var at = people.AtCounter(things);
+			foreach (var c in ShopThing.All)
+				if (at != null && c.Type == "shop_counter") {
+					CounterPapers.Draw(shapes, new Vector3(c.WorldPosition.x, c.WorldPosition.y, floorZ), c.WorldRotation.Forward, ShopPeople.World(at.x, at.z, floorZ), (float)at.idle);
+					break;
+				}
+			displays.Update(floorZ, Time.Now);
+		}
+		if (mini.on) mini.Draw(shapes, held);
+		shapes.End();
+	}
+	// a machine's minigame (miniStart): at the machine standing here (or the first of its kind)
+	bool StartMini(string type, ShopThing at = null) {
+		if (at == null) foreach (var t in ShopThing.All) if (t.Type == type) { at = t; break; }
+		if (at == null) return false;
+		float floorZ = Player != null ? Player.WorldPosition.z : at.WorldPosition.z;
+		return mini.Start(type, new Vector3(at.WorldPosition.x, at.WorldPosition.y, floorZ), at.WorldRotation.Forward);
+	}
+	// while a minigame runs the camera looks at the work from the machine's own place (miniCamera; the original's view is
+	// 55 degrees high), the player stands still and the mouse is free; after, it's the player's camera again
+	void MiniCamera() {
+		var cam = Scene?.Camera;
+		if (mini.on) {
+			if (Player != null) { Player.UseCameraControls = false; Player.UseLookControls = false; Player.UseInputControls = false; Player.WishVelocity = Vector3.Zero; }
+			if (cam != null) {
+				if (!miniCam) camFov = cam.FieldOfView;
+				var (from, to) = mini.Camera();
+				cam.WorldPosition = from;
+				cam.WorldRotation = Rotation.LookAt(to - from, new Vector3(0, 0, 1));
+				float aspect = Screen.Height > 0 ? Screen.Width / Screen.Height : 16f / 9f;
+				cam.FieldOfView = 2 * MathF.Atan(MathF.Tan(27.5f * MathF.PI / 180) * aspect) * 180 / MathF.PI;   // (s&box's is across)
+			}
+			miniCam = true;
+		} else if (miniCam) {
+			miniCam = false;
+			if (cam != null) cam.FieldOfView = camFov;
+			if (Player != null) { Player.UseCameraControls = true; Player.UseLookControls = true; }
+		}
+	}
+
 	string TopLine() {
 		var C = CAREER;
 		string where = "";

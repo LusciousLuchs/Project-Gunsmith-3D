@@ -1,9 +1,9 @@
 // panel_career.cpp and menu.cpp's careerPicker: the career's screens, drawn with Im. A thing in your shop opens one
 // (careerThingWindow): the office computer (Today, Online store, Supplies, Contracts, Properties & staff), a workstation
 // (Your guns), the counter (the queue and a customer's paperwork: form, ID, the check, the sale) and the front door (the
-// day's news and closing up). Also the list of your careers, and a machine's step done without its minigame.
-// (The original draws the transfer form and the ID card as paper; here they're cards of their fields. Its icons are left
-// out, and so is the US map: a city is picked from a list.)
+// day's news and closing up). Also the list of your careers, a machine's step (its minigame: Minigames.cs) and a
+// display's guns (Displays.cs). The transfer form and the ID card are paper (CounterPapers.cs), a city is picked on the
+// US map (UsMap.cs). (The original's icons are left out.)
 using Sandbox;
 using static PolyGun.career;
 using static PolyGun.CareerFiles;
@@ -12,7 +12,7 @@ namespace PolyGun;
 
 public sealed class CareerScreens {
 	// the screen open: 0 the office computer, 1 a workstation, 2 the counter, 3 the front door, 4 your careers, 5 a
-	// machine (its step done by hand, `machine` = its station type); -1 none
+	// machine (its step done by hand, `machine` = its station type), 6 a display (`display`); -1 none
 	public int thing = -1;
 	public string machine = "";
 	public int compTab = 0;                    // the computer's tab
@@ -30,6 +30,8 @@ public sealed class CareerScreens {
 	string newName = null; int newCity = 0; string askDelete = "";
 
 	public void Open(int t, string station = "") { thing = t; machine = station ?? ""; }
+	public ShopThing display;   // (screen 6: the display whose guns are being chosen)
+	public void OpenDisplay(ShopThing t) { display = t; thing = 6; }
 	public void Close() { thing = -1; }
 
 	// ---------------------------------------------------------------- small helpers
@@ -37,13 +39,6 @@ public sealed class CareerScreens {
 	static string starsText(int n) { n = clamp(n, 0, 5); return new string('\u2605', n) + new string('\u2606', 5 - n); }
 	static int stockOf(string g) => C.stock.TryGetValue(g ?? "", out int n) ? n : 0;
 	static GunSheet sheetIn(string g) => C.sheets.TryGetValue(g ?? "", out var s) ? s : null;
-	static List<string> gCities;
-	static List<string> cityNames() {
-		if (gCities != null) return gCities;
-		gCities = new List<string>();
-		foreach (var c in places.cities()) gCities.Add(c.name + ", " + c.state);
-		return gCities;
-	}
 	static string briefLines(Contract k) {
 		string s = "";
 		void add(string t) { s += (s.Length == 0 ? "" : ", ") + t; }
@@ -83,9 +78,9 @@ public sealed class CareerScreens {
 		careerTestPoll();
 		if (thing == 4) return picker(im);
 		if (!active) { thing = -1; return false; }
-		string[] titles = { "Office computer", "Workbench", "Counter", "Front door", "", "Machine" };
+		string[] titles = { "Office computer", "Workbench", "Counter", "Front door", "", "Machine", Displays.NameOf(display?.Type ?? "") };
 		im.BeginRow("top");
-		im.Heading(titles[clamp(thing, 0, 5)]);
+		im.Heading(titles[clamp(thing, 0, 6)]);
 		bool close = im.Button("Close###close", "Esc closes it too.");
 		im.EndRow();
 		if (close) { thing = -1; return false; }
@@ -97,6 +92,7 @@ public sealed class CareerScreens {
 		}
 		if (thing == 3) { doorScreen(im); return thing >= 0; }
 		if (thing == 5) { machineScreen(im); return thing >= 0; }
+		if (thing == 6) { Displays.Screen(im, display); return thing >= 0; }
 		if (thing == 1) { gunsTab(im); return thing >= 0; }
 		if (thing == 2) { counterTab(im); return thing >= 0; }
 		// the computer: its tabs
@@ -331,7 +327,8 @@ public sealed class CareerScreens {
 			}
 			if (choosing == p.id) {
 				int city = p.city;
-				if (im.Combo("Where##place" + p.id, ref city, cityNames()) && city >= 0) { setLocation(C, p, city); choosing = -1; careerSave(); }
+				var map = im.Custom("placeit" + p.id, () => new UsMapPanel("placeit"));
+				if (map.Take(ref city) && city >= 0) { setLocation(C, p, city); choosing = -1; careerSave(); }
 			}
 			int placed = 0; foreach (var kv in p.stations) if (kv.Key != "counter") placed += kv.Value;
 			im.Muted(sprintf("%d of %d workstations   staff room %d   upkeep %s a day", Math.Min(placed, k.stations), k.stations, k.staff, usd(k.upkeep)));
@@ -358,7 +355,8 @@ public sealed class CareerScreens {
 		}
 		im.Heading("Buy a property");
 		if (buyCity < 0) { buyCity = 0; foreach (var p in C.props) if (p.city >= 0) { buyCity = p.city; break; } }
-		im.Combo("Where##buycity", ref buyCity, cityNames());
+		im.Muted("Where: click a city on the map.");
+		im.Custom("buycity", () => new UsMapPanel("buycity")).Take(ref buyCity);
 		bool hasGarage = false; foreach (var q in C.props) hasGarage |= q.kind == "garage";
 		foreach (var k in propertyKinds()) {
 			if (k.price <= 0) continue;
@@ -414,34 +412,6 @@ public sealed class CareerScreens {
 			im.EndRow();
 		}
 		im.Muted("New people come looking each week.");
-	}
-
-	// ---------------------------------------------------------------- the paperwork as cards (the original draws them as paper)
-	void formCard(Im im, Walkin w) {
-		im.Heading("AFRaC Form 7140: Firearm Transfer Record (Part I: over-the-counter transfer)");
-		im.Muted("Section A: to be filled in, in person, by the buyer");
-		im.Text("1. Full name: " + w.name + "    2. Sex: " + w.sex + "    3. Height: " + w.height + "    4. Weight: " + w.weight);
-		im.Text("5. Home address: " + w.address);
-		im.Text("6. Date of birth (MM/DD/YYYY): " + w.dob);
-		im.Text("7. Place of birth: " + w.birthPlace + "    8. Today's date: day " + C.day + ", 2031");
-		im.Muted("Section B: mark every question Yes or No");
-		var Q = formQuestions();
-		for (int i = 0; i < Q.Count; i++) {
-			char a = i < w.answers.Length ? w.answers[i] : ' ';
-			string ans = a == 'Y' ? "Yes" : a == 'N' ? "No" : "(left blank)";
-			string line = (i + 9) + ". " + Q[i] + "    " + ans;
-			if (a == ' ') im.Warn(line); else im.Text(line);
-		}
-		im.Muted("Section C: certification");
-		if (w.signedForm) im.Text("Buyer's signature: " + w.name + "    Date signed: day " + C.day);
-		else im.Warn("Buyer's signature: (left blank)");
-	}
-	void idCard(Im im, Walkin w) {
-		im.Heading(w.idState + "  DRIVER LICENSE");
-		im.Text("DL NO. " + w.idNumber + "    EXP " + w.idExpires);
-		im.Text("NAME " + w.idName);
-		im.Text("ADDRESS " + w.idAddress);
-		im.Text("DOB " + w.idDob + "    SEX " + w.sex + "    HGT " + w.height + "    WGT " + w.weight);
 	}
 
 	// ---------------------------------------------------------------- the counter
@@ -537,7 +507,7 @@ public sealed class CareerScreens {
 		if (help == 2 && w.@checked && reopen) stepTab = 3;
 		if (im.Tabs("steps", new[] { "Form", "ID", "Check", "Sell" }, ref stepTab) && w.step != stepTab) { w.step = stepTab; careerSave(); }
 		if (stepTab == 0) {
-			formCard(im, w);
+			im.Custom("form7140", () => new FormPaper()).Show(w, C.day);   // (the form as paper: CounterPapers.cs)
 			im.BeginRow("formbtns");
 			if (im.Button("Hand it back to correct###fixform", "A question left blank, no signature, or an address or date of birth that doesn't match their ID: they'll fix it. Selling on a form with mistakes is on record: a records inspection fines you for each one.")) {
 				if (fixForm(C, w.id)) { careerSave(); Toast("They fix it and hand it back."); }
@@ -546,7 +516,7 @@ public sealed class CareerScreens {
 			im.Muted("Question 9 must be Yes, the rest No.");
 			im.EndRow();
 		} else if (stepTab == 1) {
-			idCard(im, w);
+			im.Custom("idcard", () => new IdCardPaper()).Show(w);
 			if (!w.scanned) { if (im.Button("Scan it###scanid")) { scanId(C, w.id); careerSave(); } }
 			else if (w.scan == "VALID") im.Accent("Scanner: " + w.scan); else im.Bad("Scanner: " + w.scan);
 			im.Muted("Does the name on the ID match the form? The date of birth, the address? Has it run out?");
@@ -677,7 +647,8 @@ public sealed class CareerScreens {
 		}
 	}
 
-	// ---------------------------------------------------------------- a machine: its step of a copy, done by hand (minigame.cpp, without the minigame)
+	// ---------------------------------------------------------------- a machine: its step of a copy, done by hand (minigame.cpp: the game itself is Minigames.cs)
+	public static Action<string> startMini;   // (CareerMode: the minigame at this machine)
 	public static string kindsAt(string type) {
 		if (type == "station_mill") return "mill print";
 		if (type == "station_lathe") return "turn";
@@ -693,14 +664,14 @@ public sealed class CareerScreens {
 		foreach (var k in ks.Split(' ')) { int b = buildNeeding(C, k); if (b >= 0) { build = b; return k; } }
 		return "";
 	}
-	static StepNeed needOf(int b, string k) {
+	public static StepNeed needOf(int b, string k) {
 		if (b < 0 || b >= C.builds.Count) return null;
 		var s = sheetIn(C.builds[b].gun);
 		if (s == null) return null;
 		foreach (var n in s.steps) if (n.kind == k) return n;
 		return null;
 	}
-	static string verb(string k) => k == "mill" ? "Mill" : k == "print" ? "Cut" : k == "turn" ? "Turn" : k == "weld" ? "Weld" : k == "fold" ? "Bend" : "Heat treat";
+	public static string verb(string k) => k == "mill" ? "Mill" : k == "print" ? "Cut" : k == "turn" ? "Turn" : k == "weld" ? "Weld" : k == "fold" ? "Bend" : "Heat treat";
 	// the prompt for a machine with work waiting ("" none)
 	public static string machinePrompt(string type) {
 		string k = pendingAt(type, out int b);
@@ -715,14 +686,8 @@ public sealed class CareerScreens {
 		im.Text(machinePrompt(machine));
 		var n = needOf(b, k);
 		if (n != null) im.Muted(sprintf("%s: %d part%s, %.1f h of the copy's work.", stepName(k), n.parts, n.parts == 1 ? "" : "s", n.hours));
-		im.Muted("The minigame for this machine isn't in this version yet. Doing it here counts as fair work (70%).");
 		im.BeginRow("machine");
-		if (im.Button("Do it (no minigame yet)###dostep")) {
-			var r = doStep(C, b, k, 0.7);
-			careerSave();
-			Toast(r.msg);
-			if (pendingAt(machine, out _).Length == 0) thing = -1;
-		}
+		if (im.Button("Do it yourself###startmini", "At the machine, in 3D: how well you do it is the copy's quality (Minigames.cs).")) { string st = machine; thing = -1; startMini?.Invoke(st); return; }
 		if (im.Button("Your guns###toguns")) thing = 1;
 		im.EndRow();
 	}
@@ -735,8 +700,9 @@ public sealed class CareerScreens {
 		im.Muted("Carry on with a gun business, or start a new one.");
 		im.Heading("New career");
 		im.InputDone("Your shop's name##cname", ref newName, "Your shop's name");
-		im.Combo("Your home garage is in##ccity", ref newCity, cityNames());
 		if (im.Button("Start###startcareer")) { careerBegin(newName, newCity); newName = null; thing = -1; return false; }
+		im.Muted("Where's your home garage? Click a city.");
+		im.Custom("newcity", () => new UsMapPanel("newcity")).Take(ref newCity);
 		im.Heading("Your careers");
 		if (slots.Count == 0) im.Muted("None yet.");
 		foreach (var c in slots) {

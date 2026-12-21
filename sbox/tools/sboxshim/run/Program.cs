@@ -34,6 +34,7 @@ static partial class Run {
 	static partial void CutChecks();         // (CutChecks.cs: holes cut only where they are give the whole cut's shape)
 	static partial void GizmoChecks();       // (GizmoChecks.cs: Move arrows, Rotate rings, the Scale box)
 	static partial void SelectChecks();      // (SelectChecks.cs: picking, moving, points, edges, faces, handles)
+	static partial void ShopChecks();        // (ShopChecks.cs: career on foot: people, papers, displays, machines, the US map)
 	static int fails;
 	static void CHECK(bool ok, string what) { if (!ok) fails++; Console.WriteLine((ok ? "ok:   " : "FAIL: ") + what); }
 
@@ -53,6 +54,7 @@ static partial class Run {
 			else if (only == "cuts") CutChecks();
 			else if (only == "gizmo") GizmoChecks();
 			else if (only == "select") SelectChecks();
+			else if (only == "shop") ShopChecks();
 			Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");
 			return fails == 0 ? 0 : 1;
 		}
@@ -167,6 +169,7 @@ static partial class Run {
 		CutChecks();
 		GizmoChecks();
 		SelectChecks();
+		ShopChecks();
 
 		try { Directory.Delete(tmp, true); } catch (Exception) { }
 		Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");
