@@ -18,7 +18,7 @@ public sealed partial class Workshop : Component {
 	public BenchFx fx;
 	public Mode mode = Mode.Build;
 	public int sel = -1, hover = -1;           // the selected and hovered design part (designer)
-	public int selJoint = -1;                  // a joint picked in a panel (its own panel comes with the joint tools)
+	public int selJoint = -1;                  // a joint picked in the view or the Parts tab (its settings show in the Part tab)
 	public sim.Body hoverBody;                  // the hovered live body (bench)
 	public string toastText = "";
 	public float toastT = 0;
@@ -28,7 +28,7 @@ public sealed partial class Workshop : Component {
 	// ---------------------------------------------------------------- the camera: orbits a point on the gun
 	public Vector3 target;
 	public float yaw = 90, pitch = 0, dist = 20;   // degrees; inches (yaw 90: the gun's right side, muzzle to the right)
-	CameraComponent Cam => Scene.Camera;
+	CameraComponent Cam => Scene?.Camera;
 
 	// ---------------------------------------------------------------- the mouse
 	// The viewport panel tells us about presses and releases; Mouse.Position says where it is
@@ -118,6 +118,7 @@ public sealed partial class Workshop : Component {
 		}
 		view.Update(doc.design, doc.version, dragKind == 3 && dragLive, mode == Mode.Test ? bench.S : null, mode == Mode.Build, mode == Mode.Build ? sel : -1, mode == Mode.Build ? hover : -1, hoverBody);
 		ToolDraw();
+		DrawJoints();
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
 		autosaveT += Time.Delta;
@@ -176,9 +177,11 @@ public sealed partial class Workshop : Component {
 			return;
 		}
 		if (tool != Tool.Move && ToolPressed(ray)) return;
+		if (tool == Tool.Move && JointPressed()) return;
 		var h = view.Pick(ray, out float dist, s => s.tmpl >= 0 && partPickable(doc.design, doc.design.bodies[s.tmpl]));
-		if (h == null) { sel = -1; dragKind = 0; return; }
+		if (h == null) { sel = -1; selJoint = -1; dragKind = 0; return; }
 		sel = h.tmpl;
+		selJoint = -1;
 		var at = Space.ToDesign(ray.Position + ray.Forward * dist);
 		moveZ = at.z;
 		moveFrom = new V2(at.x, at.y);
@@ -190,6 +193,7 @@ public sealed partial class Workshop : Component {
 		if (dragKind == 3 && button == 0) { if (dragLive) doc.Commit(sel); }
 		if (dragKind == 4 && button == 0) bench.LetGo();
 		if (dragKind == 5 && button == 0) { ToolReleased(); dragKind = 0; }
+		if (dragKind == 6 && button == 0) { JointReleased(); dragKind = 0; }
 		if ((dragKind == 1 && button == 1) || (dragKind == 2 && button == 2) || ((dragKind == 3 || dragKind == 4) && button == 0)) dragKind = 0;
 	}
 	public void ViewWheel(float w) {
@@ -245,12 +249,15 @@ public sealed partial class Workshop : Component {
 			case 5:   // a tool's drag (push/pull, a new shape, a hole)
 				ToolDrag();
 				break;
+			case 6:   // a joint's point (a pin's pivot, a spring's end, a track's point)
+				JointDragTo();
+				break;
 		}
 		if (dragKind == 0) Hover();
 	}
 
 	void Hover() {
-		hover = -1; hoverBody = null; hoverFace = Building.Face.None;
+		hover = -1; hoverBody = null; hoverFace = Building.Face.None; hoverJoint = -1;
 		if ((hud != null && !hud.MouseInView) || Cam == null) return;
 		var ray = Cam.ScreenPixelToRay(Mouse.Position);
 		if (mode == Mode.Test) {
@@ -260,6 +267,7 @@ public sealed partial class Workshop : Component {
 			var h = view.Pick(ray, out _, s => s.tmpl >= 0 && partPickable(doc.design, doc.design.bodies[s.tmpl]));
 			hover = h?.tmpl ?? -1;
 			ToolHover(ray);
+			JointHover();
 		}
 	}
 

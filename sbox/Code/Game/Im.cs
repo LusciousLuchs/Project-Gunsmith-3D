@@ -153,6 +153,17 @@ public sealed class Im {
 		return c;
 	}
 	static void Set(Label l, string s) { if (l != null && l.Text != s) l.Text = s; }
+
+	// ---------------------------------------------------------------- for the checks outside s&box: what the mouse and keys would do
+	// The widget whose id ends with `id` ("#btn:Delete joint", "#num:Diameter", "#combo:Look"): pressed, or a number or
+	// text typed into it and Enter pressed. The panel sees it on its next frame, as it would a real click.
+	Node Find(string id) {
+		foreach (var kv in nodes) if (kv.Key.EndsWith(id, StringComparison.Ordinal)) return kv.Value;
+		return null;
+	}
+	public bool Press(string id) { var n = Find(id); if (n == null) return false; n.clicked = true; return true; }
+	public bool Type(string id, string text) { var n = Find(id); if (n == null) return false; n.typed = text; return true; }
+	public bool Has(string id) => Find(id) != null;
 	public void Tip(string t) { if (last != null && t != null && last.p.Tooltip != t) last.p.Tooltip = t; }
 	public void BeginDisabled(bool on = true) { if (on) disabled++; else disabled += 0; dStack.Add(on); }
 	public void EndDisabled() { if (dStack.Count == 0) return; if (dStack[^1]) disabled--; dStack.RemoveAt(dStack.Count - 1); }
@@ -348,6 +359,25 @@ public sealed class Im {
 		bool changed = false;
 		if (focus) { if (e.Text != (s ?? "") && disabled == 0) { s = e.Text; changed = true; } }
 		else if (e.Text != (s ?? "")) e.Text = s ?? "";
+		return changed;
+	}
+
+	// a line of text that counts only once Enter is pressed or the box is left (a cam's profile: half-typed text isn't used)
+	public bool InputDone(string label, ref string s, string hint = null, string tip = null) {
+		var (id, text) = Split(label);
+		var n = PropRow("#ind:" + id, text, tip, false);
+		var e = Entry(n);
+		if (hint != null) e.Placeholder = hint;
+		bool focus = e.HasFocus;
+		if (focus) typing = true;
+		if (n.hadFocus && !focus && n.typed == null) n.typed = e.Text;   // (clicked away: what was typed counts)
+		n.hadFocus = focus;
+		bool changed = false;
+		if (n.typed != null) {
+			string t = n.typed; n.typed = null;
+			if (t != (s ?? "") && disabled == 0) { s = t; changed = true; }
+		}
+		if (!focus && e.Text != (s ?? "")) e.Text = s ?? "";
 		return changed;
 	}
 

@@ -344,6 +344,6 @@ public sealed partial class Workshop {
 		Tool.Track => trackPath.Count == 0 ? "Click the part that slides" : "Click where it slides to (Shift: a bend on the way)   Esc: give up",
 		Tool.Spring => jHas ? "Click where the spring's other end goes   Esc: give up" : "Click where the spring starts",
 		Tool.Weld => weldFirst < 0 ? "Click a part, then the part to weld it to" : "Click the part to weld it to   Esc: give up",
-		_ => "Left: pick a part, drag to move it (Shift: straight)",
+		_ => "Left: pick a part, drag to move it (Shift: straight)   A joint: click it, drag its dots (Alt: off the grid)",
 	};
 }

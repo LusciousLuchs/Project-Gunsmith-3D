@@ -13,6 +13,7 @@ public struct Vector2 {
 	public readonly float Length => MathF.Sqrt(x * x + y * y);
 	public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.x - b.x, a.y - b.y);
 	public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.x + b.x, a.y + b.y);
+	public static Vector2 operator *(Vector2 a, float f) => new(a.x * f, a.y * f);
 }
 public struct Vector3 {
 	public float x { get; set; }
@@ -52,6 +53,9 @@ public struct Color {
 	public static Color Lerp(in Color a, in Color b, float frac, bool clamped = true) => a;
 	public static Color FromBytes(int r, int g, int b, int a = 255) => new(r / 255f, g / 255f, b / 255f, a / 255f);
 	public static Color? Parse(string value) => null;
+	public static readonly Color Gray = new(0.5f, 0.5f, 0.5f);
+	public readonly Color WithAlpha(float alpha) => new(r, g, b, alpha);
+	public readonly Color Darken(float fraction) => new(r * (1 - fraction), g * (1 - fraction), b * (1 - fraction), a);
 }
 public struct Ray {
 	public Vector3 Position { get; set; }
@@ -143,7 +147,9 @@ namespace Sandbox {
 
 	public class Scene : GameObject { public CameraComponent Camera { get; set; } public Scene() : base(null, true, "Scene") { } }
 	public class DebugOverlaySystem {
-		public void Line(Vector3 from, Vector3 to, Color color = new Color(), float duration = 0, Transform transform = default, bool overlay = false) { }
+		public static readonly DebugOverlaySystem Stub = new();   // (stand-in only: what the checks count)
+		public static int lines;
+		public void Line(Vector3 from, Vector3 to, Color color = new Color(), float duration = 0, Transform transform = default, bool overlay = false) { lines++; }
 		public void Sphere(Sphere sphere, Color color = new Color(), float duration = 0, Transform transform = default, bool overlay = false) { }
 	}
 	public class ComponentList {
@@ -158,7 +164,7 @@ namespace Sandbox {
 		public Vector3 WorldPosition { get; set; }
 		public Rotation WorldRotation { get; set; }
 		public ComponentList Components { get; private set; }
-		public DebugOverlaySystem DebugOverlay => null;
+		public DebugOverlaySystem DebugOverlay => DebugOverlaySystem.Stub;
 		public T AddComponent<T>(bool startEnabled = true) where T : Component, new() => new T();
 		public T GetComponent<T>(bool includeDisabled = false) => default;
 	}
@@ -166,7 +172,7 @@ namespace Sandbox {
 		public GameObject GameObject { get; internal set; }
 		public Scene Scene { get; internal set; }
 		public ComponentList Components => GameObject?.Components;
-		public DebugOverlaySystem DebugOverlay => GameObject?.DebugOverlay;
+		public DebugOverlaySystem DebugOverlay => GameObject?.DebugOverlay ?? DebugOverlaySystem.Stub;
 		public Vector3 WorldPosition { get; set; }
 		public Rotation WorldRotation { get; set; }
 		protected virtual void OnAwake() { }

@@ -1,0 +1,7297 @@
+city 0 Austin, TX 78705 | Austin | 78705 30.27 -97.74 tax 8.2 0 near 0 named 0
+city 1 Houston, TX 77002 | Houston | 77002 29.76 -95.37 tax 8.2 0 near 1 named 1
+city 2 Dallas, TX 75201 | Dallas | 75201 32.78 -96.8 tax 8.2 0 near 2 named 2
+city 3 San Antonio, TX 78205 | San Antonio | 78205 29.42 -98.49 tax 8.2 0 near 3 named 3
+city 4 El Paso, TX 79901 | El Paso | 79901 31.76 -106.49 tax 8.2 0 near 4 named 4
+city 5 Amarillo, TX 79101 | Amarillo | 79101 35.22 -101.83 tax 8.2 0 near 5 named 5
+city 6 Phoenix, AZ 85004 | Phoenix | 85004 33.45 -112.07 tax 8.4 4.9 near 6 named 6
+city 7 Tucson, AZ 85701 | Tucson | 85701 32.22 -110.97 tax 8.4 4.9 near 7 named 7
+city 8 Flagstaff, AZ 86001 | Flagstaff | 86001 35.2 -111.65 tax 8.4 4.9 near 8 named 8
+city 9 Albuquerque, NM 87102 | Albuquerque | 87102 35.08 -106.65 tax 7.6 5.9 near 9 named 9
+city 10 Las Vegas, NV 89101 | Las Vegas | 89101 36.17 -115.14 tax 8.2 0 near 10 named 10
+city 11 Reno, NV 89501 | Reno | 89501 39.53 -119.81 tax 8.2 0 near 11 named 11
+city 12 Los Angeles, CA 90012 | Los Angeles | 90012 34.05 -118.24 tax 8.8 8.8 near 12 named 12
+city 13 San Diego, CA 92101 | San Diego | 92101 32.72 -117.16 tax 8.8 8.8 near 13 named 13
+city 14 Sacramento, CA 95814 | Sacramento | 95814 38.58 -121.49 tax 8.8 8.8 near 14 named 14
+city 15 Fresno, CA 93721 | Fresno | 93721 36.74 -119.79 tax 8.8 8.8 near 15 named 15
+city 16 Portland, OR 97204 | Portland | 97204 45.52 -122.68 tax 0 7.6 near 16 named 16
+city 17 Bend, OR 97701 | Bend | 97701 44.06 -121.31 tax 0 7.6 near 17 named 17
+city 18 Seattle, WA 98101 | Seattle | 98101 47.61 -122.33 tax 9.4 0 near 18 named 18
+city 19 Spokane, WA 99201 | Spokane | 99201 47.66 -117.43 tax 9.4 0 near 19 named 19
+city 20 Boise, ID 83702 | Boise | 83702 43.62 -116.2 tax 6 5.8 near 20 named 20
+city 21 Salt Lake City, UT 84101 | Salt Lake City | 84101 40.76 -111.89 tax 7.2 4.65 near 21 named 21
+city 22 Denver, CO 80202 | Denver | 80202 39.74 -104.99 tax 7.8 4.4 near 22 named 22
+city 23 Colorado Springs, CO 80903 | Colorado Springs | 80903 38.83 -104.82 tax 7.8 4.4 near 23 named 23
+city 24 Cheyenne, WY 82001 | Cheyenne | 82001 41.14 -104.82 tax 5.4 0 near 24 named 24
+city 25 Casper, WY 82601 | Casper | 82601 42.85 -106.31 tax 5.4 0 near 25 named 25
+city 26 Billings, MT 59101 | Billings | 59101 45.78 -108.5 tax 0 6.75 near 26 named 26
+city 27 Missoula, MT 59802 | Missoula | 59802 46.87 -113.99 tax 0 6.75 near 27 named 27
+city 28 Fargo, ND 58102 | Fargo | 58102 46.88 -96.79 tax 7 4.3 near 28 named 28
+city 29 Sioux Falls, SD 57104 | Sioux Falls | 57104 43.54 -96.73 tax 6.1 0 near 29 named 29
+city 30 Omaha, NE 68102 | Omaha | 68102 41.26 -95.93 tax 6.9 5.8 near 30 named 30
+city 31 Wichita, KS 67202 | Wichita | 67202 37.69 -97.34 tax 8.7 7 near 31 named 31
+city 32 Oklahoma City, OK 73102 | Oklahoma City | 73102 35.47 -97.52 tax 9 4 near 32 named 32
+city 33 Tulsa, OK 74103 | Tulsa | 74103 36.15 -95.99 tax 9 4 near 33 named 33
+city 34 Minneapolis, MN 55401 | Minneapolis | 55401 44.98 -93.27 tax 8 9.8 near 34 named 34
+city 35 Duluth, MN 55802 | Duluth | 55802 46.79 -92.1 tax 8 9.8 near 35 named 35
+city 36 Des Moines, IA 50309 | Des Moines | 50309 41.59 -93.62 tax 6.9 5.5 near 36 named 36
+city 37 Kansas City, MO 64106 | Kansas City | 64106 39.1 -94.58 tax 8.4 4 near 37 named 37
+city 38 St. Louis, MO 63101 | St. Louis | 63101 38.63 -90.2 tax 8.4 4 near 38 named 38
+city 39 Little Rock, AR 72201 | Little Rock | 72201 34.75 -92.29 tax 9.5 4.3 near 39 named 39
+city 40 Shreveport, LA 71101 | Shreveport | 71101 32.53 -93.75 tax 9.6 7.5 near 40 named 40
+city 41 New Orleans, LA 70112 | New Orleans | 70112 29.95 -90.07 tax 9.6 7.5 near 41 named 41
+city 42 Jackson, MS 39201 | Jackson | 39201 32.3 -90.18 tax 7.1 5 near 42 named 42
+city 43 Birmingham, AL 35203 | Birmingham | 35203 33.52 -86.8 tax 9.3 6.5 near 43 named 43
+city 44 Mobile, AL 36602 | Mobile | 36602 30.69 -88.04 tax 9.3 6.5 near 44 named 44
+city 45 Nashville, TN 37201 | Nashville | 37201 36.16 -86.78 tax 9.6 6.5 near 45 named 45
+city 46 Knoxville, TN 37902 | Knoxville | 37902 35.96 -83.92 tax 9.6 6.5 near 46 named 46
+city 47 Memphis, TN 38103 | Memphis | 38103 35.15 -90.05 tax 9.6 6.5 near 47 named 47
+city 48 Louisville, KY 40202 | Louisville | 40202 38.25 -85.76 tax 6 5 near 48 named 48
+city 49 Paducah, KY 42001 | Paducah | 42001 37.08 -88.6 tax 6 5 near 49 named 49
+city 50 Chicago, IL 60602 | Chicago | 60602 41.88 -87.63 tax 8.9 9.5 near 50 named 50
+city 51 Peoria, IL 61602 | Peoria | 61602 40.69 -89.59 tax 8.9 9.5 near 51 named 51
+city 52 Milwaukee, WI 53202 | Milwaukee | 53202 43.04 -87.91 tax 5.7 7.9 near 52 named 52
+city 53 Green Bay, WI 54301 | Green Bay | 54301 44.51 -88.01 tax 5.7 7.9 near 53 named 53
+city 54 Detroit, MI 48226 | Detroit | 48226 42.33 -83.05 tax 6 6 near 54 named 54
+city 55 Grand Rapids, MI 49503 | Grand Rapids | 49503 42.96 -85.67 tax 6 6 near 55 named 55
+city 56 Indianapolis, IN 46204 | Indianapolis | 46204 39.77 -86.16 tax 7 4.9 near 56 named 56
+city 57 Columbus, OH 43215 | Columbus | 43215 39.96 -83 tax 7.2 0 near 57 named 57
+city 58 Cleveland, OH 44113 | Cleveland | 44113 41.5 -81.69 tax 7.2 0 near 58 named 58
+city 59 Pittsburgh, PA 15222 | Pittsburgh | 15222 40.44 -80 tax 6.3 8.99 near 59 named 59
+city 60 Erie, PA 16501 | Erie | 16501 42.13 -80.09 tax 6.3 8.99 near 60 named 60
+city 61 Philadelphia, PA 19107 | Philadelphia | 19107 39.95 -75.16 tax 6.3 8.99 near 61 named 61
+city 62 Buffalo, NY 14202 | Buffalo | 14202 42.89 -78.88 tax 8.5 7.25 near 62 named 62
+city 63 Albany, NY 12207 | Albany | 12207 42.65 -73.76 tax 8.5 7.25 near 63 named 63
+city 64 Burlington, VT 05401 | Burlington | 05401 44.48 -73.21 tax 6.4 8.5 near 64 named 64
+city 65 Bangor, ME 04401 | Bangor | 04401 44.8 -68.77 tax 5.5 8.9 near 65 named 65
+city 66 Portland, ME 04101 | Portland | 04101 43.66 -70.26 tax 5.5 8.9 near 66 named 66
+city 67 Concord, NH 03301 | Concord | 03301 43.21 -71.54 tax 0 7.5 near 67 named 67
+city 68 Hartford, CT 06103 | Hartford | 06103 41.76 -72.67 tax 6.35 7.5 near 68 named 68
+city 69 Richmond, VA 23219 | Richmond | 23219 37.54 -77.44 tax 5.8 6 near 69 named 69
+city 70 Roanoke, VA 24011 | Roanoke | 24011 37.27 -79.94 tax 5.8 6 near 70 named 70
+city 71 Charleston, WV 25301 | Charleston | 25301 38.35 -81.63 tax 6.6 6.5 near 71 named 71
+city 72 Raleigh, NC 27601 | Raleigh | 27601 35.78 -78.64 tax 7 2.5 near 72 named 72
+city 73 Charlotte, NC 28202 | Charlotte | 28202 35.23 -80.84 tax 7 2.5 near 73 named 73
+city 74 Asheville, NC 28801 | Asheville | 28801 35.6 -82.55 tax 7 2.5 near 74 named 74
+city 75 Columbia, SC 29201 | Columbia | 29201 34 -81.03 tax 7.5 5 near 75 named 75
+city 76 Atlanta, GA 30303 | Atlanta | 30303 33.75 -84.39 tax 7.4 5.75 near 76 named 76
+city 77 Savannah, GA 31401 | Savannah | 31401 32.08 -81.09 tax 7.4 5.75 near 77 named 77
+city 78 Jacksonville, FL 32202 | Jacksonville | 32202 30.33 -81.66 tax 7 5.5 near 78 named 78
+city 79 Tampa, FL 33602 | Tampa | 33602 27.95 -82.46 tax 7 5.5 near 79 named 79
+city 80 Miami, FL 33130 | Miami | 33130 25.77 -80.2 tax 7 5.5 near 80 named 80
+city 81 Tallahassee, FL 32301 | Tallahassee | 32301 30.44 -84.28 tax 7 5.5 near 81 named 81
+city 82 Pensacola, FL 32502 | Pensacola | 32502 30.42 -87.22 tax 7 5.5 near 44 named 82
+city 83 Baltimore, MD 21202 | Baltimore | 21202 39.29 -76.61 tax 6 8.25 near 83 named 83
+tax ?? 7 5 named -1
+outline -124.7 48.4
+outline -123 49
+outline -95.2 49
+outline -95.2 49.4
+outline -94.8 48.7
+outline -89.6 48
+outline -84.6 46.5
+outline -82.4 45.2
+outline -82.4 42.9
+outline -83 42
+outline -79 43.3
+outline -76.3 44.2
+outline -74.9 45
+outline -71.5 45
+outline -70 46.7
+outline -69.2 47.4
+outline -67.8 47.1
+outline -67 44.8
+outline -70 43.7
+outline -70.6 42.6
+outline -70 41.8
+outline -71.9 41.3
+outline -74 40.6
+outline -74 39
+outline -75.5 38.4
+outline -76 37
+outline -75.5 35.3
+outline -77.9 33.9
+outline -79.2 33.2
+outline -81 32
+outline -81.4 30.4
+outline -80 26.8
+outline -80.4 25.2
+outline -81.8 25.9
+outline -82.8 27.9
+outline -83 29.1
+outline -84.3 30
+outline -86.5 30.4
+outline -89 30.3
+outline -89.6 29.2
+outline -91.5 29.4
+outline -93.8 29.7
+outline -95 29.2
+outline -97.2 27.6
+outline -97.4 26
+outline -99.1 26.4
+outline -101.4 29.8
+outline -103.1 29
+outline -104.6 29.6
+outline -106.5 31.8
+outline -108.2 31.8
+outline -111.1 31.3
+outline -114.8 32.5
+outline -117.1 32.5
+outline -118.5 34
+outline -120.6 34.6
+outline -121.9 36.6
+outline -122.5 37.8
+outline -123.8 39.4
+outline -124.2 41
+outline -124.5 42.8
+outline -124 46.2
+outline -124.7 48.4
+made 0 7414 N Uptonwood Rd | 5582 N Lantern Way, Ste 158, Austin, TX 78705 | TD-0750837-H | C-9995-52U-773
+made 1 9223 16th St, Ste 134 | 1764 E Delmardale Dr, Houston, TX 77002 | DP-9723538-P | C-3762-15X-950
+made 2 9293 S Ashbycreek Ct | 2874 W Ridgebackridge Cir, Dallas, TX 75201 | SR-0762650-C | C-5086-32U-516
+made 3 842 Uptonfield Dr, Ste 102 | 5256 Sumnerstone Pl, Ste 152, San Antonio, TX 78205 | SP-3677822-G | C-7284-30V-209
+made 4 363 Copperbrook Cir | 3235 N Cedarcrest Trl, El Paso, TX 79901 | KT-1573028-R | C-6867-94S-306
+made 5 9388 Dunmoreford Pkwy, Ste 112 | 9131 S Prairiebrook Trl, Amarillo, TX 79101 | FP-5172731-Q | C-3400-99Z-367
+made 6 2450 N Mercerdale Pkwy | 3047 S Winslowview Cir, Ste 250, Phoenix, AZ 85004 | YP-7278609-W | C-7022-73T-803
+made 7 7692 77th St, Ste 102 | 8181 S Mercergate Way, Tucson, AZ 85701 | KS-3906995-Q | C-0680-74F-645
+made 8 956 Winslow Loop | 8122 Winslowwood Ln, Flagstaff, AZ 86001 | YV-5445155-O | C-4064-29V-352
+made 9 7440 N Winslow Blvd, Ste 124 | 2830 Lindenridge Pl, Ste 106, Albuquerque, NM 87102 | DW-3619475-V | C-3465-23L-000
+made 10 5019 W Mesahaven Ave | 9740 W 56th Ave, Las Vegas, NV 89101 | AR-5817399-A | C-1549-44L-744
+made 11 1820 S Kettlegate Rd, Ste 112 | 6418 E Foxbrook Row, Reno, NV 89501 | FU-7626587-W | C-7735-92I-849
+made 12 3827 Prairiehaven Way | 1650 W Penrose Row, Ste 222, Los Angeles, CA 90012 | LL-9826006-P | C-6428-16J-692
+made 13 8784 S Briarhaven Ct, Ste 138 | 7183 E Lindenwood Cir, San Diego, CA 92101 | UB-1597325-M | C-0348-86U-503
+made 14 5521 N Lindenhaven Ln | 3888 W Birchwick Ct, Sacramento, CA 95814 | SQ-3662101-X | C-7585-41J-026
+made 15 802 Haverfordbrook St, Ste 146 | 3673 Mercergate Trl, Ste 138, Fresno, CA 93721 | GE-9148313-B | C-7930-51Z-439
+made 16 7109 N Tamarackford Loop | 1048 Carrowcrest Loop, Portland, OR 97204 | NO-2200648-W | C-1971-26C-587
+made 17 4025 Gilmorebrook Ln, Ste 220 | 9511 Larkspurcrest Row, Bend, OR 97701 | UR-7301855-P | C-9693-31U-869
+made 18 7527 27th Ave | 279 W Copperford Rd, Ste 116, Seattle, WA 98101 | XE-1595839-P | C-3808-82D-143
+made 19 5570 Redstone Cir, Ste 120 | 8236 Lanterndale Ct, Spokane, WA 99201 | WU-9488984-L | C-8869-72X-625
+made 20 5524 S Prairie Pl | 6058 S Yarrowfield Ave, Boise, ID 83702 | MI-9342095-H | C-5467-72H-382
+made 21 1019 S Marlowwood Pl, Ste 244 | 7792 S Foxwood Pkwy, Ste 116, Salt Lake City, UT 84101 | FR-5469748-E | C-0303-55Y-105
+made 22 9782 Ivoryridge Blvd | 5975 E Bexleygate Trl, Denver, CO 80202 | CW-5290691-R | C-2748-64C-297
+made 23 4897 Briarford Pkwy, Ste 138 | 1708 Hawthornewood Loop, Colorado Springs, CO 80903 | LE-4218018-K | C-0435-18N-050
+made 24 3169 20th St | 795 Willowfield Trl, Ste 114, Cheyenne, WY 82001 | FO-9030925-U | C-9341-96W-546
+made 25 900 S Redstone St, Ste 118 | 4993 S Gilmorewood Ln, Casper, WY 82601 | QC-2128235-K | C-8721-18W-034
+made 26 1002 Marlowhaven Dr | 3736 37th Ave, Billings, MT 59101 | GA-5198196-F | C-1960-89V-661
+made 27 3298 Sablebrook Cir, Ste 152 | 3088 Mill Way, Ste 134, Missoula, MT 59802 | BT-8234909-T | C-0240-08D-757
+made 28 6266 4th Ave | 6248 S Wickerhaven Row, Fargo, ND 58102 | WI-0744459-D | C-4348-54C-578
+made 29 2260 E Ivorycreek Blvd, Ste 158 | 9832 Orchardcreek Ave, Sioux Falls, SD 57104 | PD-3214975-Q | C-5693-36F-200
+made 30 1878 Pemberton Row | 9789 N Junipergate Ave, Ste 136, Omaha, NE 68102 | YR-1820894-W | C-5690-27Z-870
+made 31 446 S Millstone Ct, Ste 138 | 4673 Rowanhaven Pass, Wichita, KS 67202 | ZE-4088799-X | C-6583-55Z-646
+made 32 4970 E Coldwaterview Pkwy | 5224 Winslowgate Ave, Oklahoma City, OK 73102 | JJ-5755390-F | C-1391-53V-979
+made 33 812 E Saddlecreek Ct, Ste 132 | 5976 W Thistle Ln, Ste 102, Tulsa, OK 74103 | FD-7816634-C | C-3738-68C-911
+made 34 6543 N Winslowcreek Pl | 6876 Lindenbrook Rd, Minneapolis, MN 55401 | JH-2482838-M | C-4761-57N-189
+made 35 6971 W Sumnerford St, Ste 124 | 7774 N 98th Ave, Duluth, MN 55802 | EZ-2904743-Y | C-8538-57I-427
+made 36 2909 23rd St | 4492 N Sablestone Ave, Ste 248, Des Moines, IA 50309 | PG-9269590-E | C-6928-24X-263
+made 37 955 Dunmore Loop, Ste 146 | 1042 N Lindenhaven Pass, Kansas City, MO 64106 | FL-4341149-K | C-6926-03U-931
+made 38 2117 Ashby Pass | 9741 E Millview Rd, St. Louis, MO 63101 | DL-8294553-U | C-4890-82H-816
+made 39 8973 E Lindencreek Blvd, Ste 128 | 1284 E Dunmoregate Cir, Ste 136, Little Rock, AR 72201 | BD-8762162-B | C-0095-49V-013
+retired 1 0 0
+value 534.760151 1045.30226 quality 0.801636905 0.742313619
+== day 1
+build pistols 1 
+counter 3 form 0 scan VALID check PROCEED
+counter 3 sell Pistol 576: 0 none in stock
+counter 4 paperwork PROCEED
+counter 4 sell Pistol 819: 0 none in stock
+accepted 1 A deer rifle (Hank Y. (Macon, GA)) x1 hands 2 demo 0
+news Day 2. Online sales yesterday: $450.
+news Finished a Pistol.
+news Sold a Pistol online for $450 to Shonda D. (Macon, GA).
+news New 4-star review of the Pistol.
+news New contract offered: A big-bore revolver substitute (Kenji V. (Billings, MT), $1000).
+news Sold 1 box of accessories (magazines, ammunition, holsters...): $45.
+status work 8 tax 21 tier Garage gunsmith room 1 staff room 0 upkeep 0 chance 0.18
+json day 1
+{
+ "accPrice": 45.0,
+ "accessories": 3,
+ "ammo": 12,
+ "ammoPrice": 24.0,
+ "badForms": 0,
+ "builds": [
+  {
+   "gun": "Pistol",
+   "hoursDone": 0.7999999999999972,
+   "qty": 2
+  }
+ ],
+ "candidates": [
+  {
+   "days": 0,
+   "name": "Mei Quinlan",
+   "skill": 0.4090386748313904,
+   "specialty": "assembler",
+   "wage": 195.0
+  },
+  {
+   "days": 0,
+   "name": "Shonda Larsen",
+   "skill": 0.38123194575309755,
+   "specialty": "finisher",
+   "wage": 190.0
+  },
+  {
+   "days": 0,
+   "name": "Wendell Larsen",
+   "skill": 0.5745685815811157,
+   "specialty": "machinist",
+   "wage": 240.0
+  }
+ ],
+ "candidatesDay": 1,
+ "contracts": [
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Hank Y. (Macon, GA)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 11,
+   "hands": 2,
+   "id": 1,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1760.0,
+   "qty": 1,
+   "state": 1,
+   "title": "A deer rifle",
+   "verdict": ""
+  },
+  {
+   "brief": "Something small and light I can carry every day. It has to work every time.",
+   "client": "Priya Z. (Ely, NV)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 12,
+   "hands": 1,
+   "id": 2,
+   "maxEnergy": 700.0,
+   "maxJam": 3.0,
+   "maxKg": 1.0,
+   "maxMoa": 0.0,
+   "minCapacity": 6,
+   "minEnergy": 150.0,
+   "pay": 950.0,
+   "qty": 1,
+   "state": 0,
+   "title": "A pocket pistol",
+   "verdict": ""
+  },
+  {
+   "brief": "I want a handgun that hits like a truck. Weight and kick don't scare me.",
+   "client": "Kenji V. (Billings, MT)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 13,
+   "hands": 1,
+   "id": 10,
+   "maxEnergy": 0.0,
+   "maxJam": 8.0,
+   "maxKg": 0.0,
+   "maxMoa": 0.0,
+   "minCapacity": 0,
+   "minEnergy": 1000.0,
+   "pay": 1000.0,
+   "qty": 1,
+   "state": 0,
+   "title": "A big-bore revolver substitute",
+   "verdict": ""
+  }
+ ],
+ "day": 2,
+ "flawed": {},
+ "gunsmithCareer": 1,
+ "here": 1,
+ "hoursPerDay": 8.0,
+ "jobs": [],
+ "listings": [
+  {
+   "active": true,
+   "gun": "Pistol",
+   "price": 450.0,
+   "sold": 1
+  },
+  {
+   "active": true,
+   "gun": "Rifle",
+   "price": 1150.0,
+   "sold": 0
+  }
+ ],
+ "money": 6225.02110782,
+ "news": [
+  "Day 2. Online sales yesterday: $450.",
+  "Finished a Pistol.",
+  "Sold a Pistol online for $450 to Shonda D. (Macon, GA).",
+  "New 4-star review of the Pistol.",
+  "New contract offered: A big-bore revolver substitute (Kenji V. (Billings, MT), $1000).",
+  "Sold 1 box of accessories (magazines, ammunition, holsters...): $45."
+ ],
+ "nextId": 13,
+ "properties": [
+  {
+   "address": "7808 N Greer Ln, Amarillo, TX 79101",
+   "city": 5,
+   "id": 1,
+   "kind": "garage",
+   "name": "",
+   "rating": 0.0,
+   "role": "both",
+   "shown": [],
+   "stations": {
+    "bench": 1,
+    "counter": 1
+   }
+  }
+ ],
+ "reputation": 0.8,
+ "reviews": [
+  {
+   "day": 1,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Happy with it. Jammed 5 times in 312 rounds. Needs work. Soft shooter.",
+   "who": "Shonda D. (Macon, GA)"
+  }
+ ],
+ "rng": 915718208,
+ "sheets": {
+  "Pistol": {
+   "barrelMm": 90.0,
+   "buildHours": 7.200000000000003,
+   "caliber": ".380 ACP",
+   "capacity": 7,
+   "cheats": "",
+   "energy": 258.6075,
+   "fired": 30,
+   "jamRate": 1.5,
+   "manual": false,
+   "massKg": 0.9163735024999999,
+   "materialCost": 89.99296405999999,
+   "moa": 4.333333333333334,
+   "parts": 29,
+   "posed": true,
+   "rated": true,
+   "recoil": 2.627449389829995,
+   "steps": [
+    {
+     "hours": 2.9672727272727286,
+     "kind": "mill",
+     "part": "Frame (right)",
+     "parts": 20,
+     "shape": [
+      [
+       -74.6,
+       -29.1
+      ],
+      [
+       -74.6,
+       -29.4
+      ],
+      [
+       -74.5,
+       -29.7
+      ],
+      [
+       -74.4,
+       -30.1
+      ],
+      [
+       -74.2,
+       -30.4
+      ],
+      [
+       -73.9,
+       -30.6
+      ],
+      [
+       -73.6,
+       -30.8
+      ],
+      [
+       -73.3,
+       -30.9
+      ],
+      [
+       -73.0,
+       -31.0
+      ],
+      [
+       -72.6,
+       -31.1
+      ],
+      [
+       83.4,
+       -31.1
+      ],
+      [
+       83.7,
+       -31.0
+      ],
+      [
+       84.1,
+       -30.9
+      ],
+      [
+       84.4,
+       -30.8
+      ],
+      [
+       84.7,
+       -30.6
+      ],
+      [
+       84.9,
+       -30.4
+      ],
+      [
+       85.1,
+       -30.1
+      ],
+      [
+       85.2,
+       -29.7
+      ],
+      [
+       85.3,
+       -29.4
+      ],
+      [
+       85.4,
+       -29.1
+      ],
+      [
+       85.4,
+       -22.1
+      ],
+      [
+       85.3,
+       -21.7
+      ],
+      [
+       85.2,
+       -21.4
+      ],
+      [
+       85.1,
+       -21.1
+      ],
+      [
+       84.9,
+       -20.8
+      ],
+      [
+       84.7,
+       -20.5
+      ],
+      [
+       84.4,
+       -20.3
+      ],
+      [
+       84.1,
+       -20.2
+      ],
+      [
+       83.7,
+       -20.1
+      ],
+      [
+       83.4,
+       -20.1
+      ],
+      [
+       47.0,
+       -20.1
+      ],
+      [
+       46.5,
+       -20.0
+      ],
+      [
+       46.0,
+       -19.9
+      ],
+      [
+       45.6,
+       -19.7
+      ],
+      [
+       45.1,
+       -19.4
+      ],
+      [
+       44.8,
+       -19.1
+      ],
+      [
+       44.5,
+       -18.7
+      ],
+      [
+       42.3,
+       -15.4
+      ],
+      [
+       42.0,
+       -15.0
+      ],
+      [
+       41.6,
+       -14.7
+      ],
+      [
+       41.2,
+       -14.4
+      ],
+      [
+       40.7,
+       -14.2
+      ],
+      [
+       40.3,
+       -14.1
+      ],
+      [
+       39.8,
+       -14.1
+      ],
+      [
+       27.4,
+       -14.1
+      ],
+      [
+       19.4,
+       45.6
+      ],
+      [
+       19.3,
+       45.9
+      ],
+      [
+       19.2,
+       46.2
+      ],
+      [
+       18.2,
+       48.3
+      ],
+      [
+       18.0,
+       48.7
+      ],
+      [
+       17.6,
+       49.0
+      ],
+      [
+       17.3,
+       49.4
+      ],
+      [
+       16.9,
+       49.6
+      ],
+      [
+       16.4,
+       49.8
+      ],
+      [
+       16.0,
+       49.9
+      ],
+      [
+       15.5,
+       49.9
+      ],
+      [
+       -17.7,
+       49.9
+      ],
+      [
+       -18.2,
+       49.9
+      ],
+      [
+       -18.6,
+       49.8
+      ],
+      [
+       -19.0,
+       49.6
+      ],
+      [
+       -19.4,
+       49.4
+      ],
+      [
+       -23.9,
+       46.4
+      ],
+      [
+       -24.2,
+       46.2
+      ],
+      [
+       -24.4,
+       46.0
+      ],
+      [
+       -24.6,
+       45.7
+      ],
+      [
+       -24.7,
+       45.4
+      ],
+      [
+       -24.8,
+       45.1
+      ],
+      [
+       -36.6,
+       -20.1
+      ],
+      [
+       -72.6,
+       -20.1
+      ],
+      [
+       -73.0,
+       -20.1
+      ],
+      [
+       -73.3,
+       -20.2
+      ],
+      [
+       -73.6,
+       -20.3
+      ],
+      [
+       -73.9,
+       -20.5
+      ],
+      [
+       -74.2,
+       -20.8
+      ],
+      [
+       -74.4,
+       -21.1
+      ],
+      [
+       -74.5,
+       -21.4
+      ],
+      [
+       -74.6,
+       -21.7
+      ],
+      [
+       -74.6,
+       -22.1
+      ]
+     ]
+    },
+    {
+     "hours": 1.0014545454545456,
+     "kind": "weld",
+     "part": "Slide wall (left)",
+     "parts": 3,
+     "shape": [
+      [
+       -73.5,
+       -6.5
+      ],
+      [
+       -73.5,
+       -7.0
+      ],
+      [
+       -73.3,
+       -7.5
+      ],
+      [
+       -73.1,
+       -8.0
+      ],
+      [
+       -72.8,
+       -8.4
+      ],
+      [
+       -72.4,
+       -8.8
+      ],
+      [
+       -72.0,
+       -9.1
+      ],
+      [
+       -71.5,
+       -9.3
+      ],
+      [
+       -71.0,
+       -9.5
+      ],
+      [
+       -70.5,
+       -9.5
+      ],
+      [
+       70.5,
+       -9.5
+      ],
+      [
+       71.0,
+       -9.5
+      ],
+      [
+       71.5,
+       -9.3
+      ],
+      [
+       72.0,
+       -9.1
+      ],
+      [
+       72.4,
+       -8.8
+      ],
+      [
+       72.8,
+       -8.4
+      ],
+      [
+       73.1,
+       -8.0
+      ],
+      [
+       73.3,
+       -7.5
+      ],
+      [
+       73.5,
+       -7.0
+      ],
+      [
+       73.5,
+       -6.5
+      ],
+      [
+       73.5,
+       9.5
+      ],
+      [
+       -73.5,
+       9.5
+      ]
+     ]
+    },
+    {
+     "hours": 1.3352727272727276,
+     "kind": "fold",
+     "part": "Striker",
+     "parts": 9,
+     "shape": [
+      [
+       -25.2,
+       -1.0
+      ],
+      [
+       24.6,
+       -1.0
+      ],
+      [
+       24.7,
+       -1.0
+      ],
+      [
+       24.8,
+       -1.0
+      ],
+      [
+       25.0,
+       -0.9
+      ],
+      [
+       25.1,
+       -0.8
+      ],
+      [
+       25.2,
+       -0.7
+      ],
+      [
+       25.3,
+       -0.6
+      ],
+      [
+       25.3,
+       -0.5
+      ],
+      [
+       25.4,
+       -0.3
+      ],
+      [
+       25.4,
+       -0.2
+      ],
+      [
+       25.4,
+       0.2
+      ],
+      [
+       25.4,
+       0.3
+      ],
+      [
+       25.3,
+       0.5
+      ],
+      [
+       25.3,
+       0.6
+      ],
+      [
+       25.2,
+       0.7
+      ],
+      [
+       25.1,
+       0.8
+      ],
+      [
+       25.0,
+       0.9
+      ],
+      [
+       24.8,
+       1.0
+      ],
+      [
+       24.7,
+       1.0
+      ],
+      [
+       24.6,
+       1.0
+      ],
+      [
+       -25.2,
+       1.0
+      ]
+     ]
+    },
+    {
+     "hours": 0.8160000000000002,
+     "kind": "heat",
+     "part": "the bolt and springs",
+     "parts": 7,
+     "shape": []
+    }
+   ],
+   "twoHands": false,
+   "velocity": 290.0
+  },
+  "Rifle": {
+   "barrelMm": 300.0,
+   "buildHours": 5.900000000000001,
+   "caliber": "5.56x45mm",
+   "capacity": 5,
+   "cheats": "",
+   "energy": 1767.2,
+   "fired": 30,
+   "jamRate": 3.0,
+   "manual": false,
+   "massKg": 8.143247630000001,
+   "materialCost": 253.43794311999994,
+   "moa": 2.0,
+   "parts": 24,
+   "posed": true,
+   "rated": true,
+   "recoil": 0.6233385291268614,
+   "steps": [
+    {
+     "hours": 3.1499173553719015,
+     "kind": "mill",
+     "part": "Stock",
+     "parts": 19,
+     "shape": [
+      [
+       121.5,
+       -41.4
+      ],
+      [
+       -122.7,
+       -31.6
+      ],
+      [
+       -123.7,
+       -31.5
+      ],
+      [
+       -124.7,
+       -31.2
+      ],
+      [
+       -125.6,
+       -30.7
+      ],
+      [
+       -126.4,
+       -30.1
+      ],
+      [
+       -127.1,
+       -29.4
+      ],
+      [
+       -127.7,
+       -28.6
+      ],
+      [
+       -128.1,
+       -27.6
+      ],
+      [
+       -128.4,
+       -26.6
+      ],
+      [
+       -128.5,
+       -25.6
+      ],
+      [
+       -128.5,
+       53.6
+      ],
+      [
+       -128.4,
+       54.6
+      ],
+      [
+       -128.1,
+       55.7
+      ],
+      [
+       -127.7,
+       56.6
+      ],
+      [
+       -127.1,
+       57.5
+      ],
+      [
+       -126.3,
+       58.2
+      ],
+      [
+       -125.5,
+       58.8
+      ],
+      [
+       -124.5,
+       59.2
+      ],
+      [
+       -123.5,
+       59.5
+      ],
+      [
+       -122.5,
+       59.6
+      ],
+      [
+       -99.1,
+       59.6
+      ],
+      [
+       -98.5,
+       59.6
+      ],
+      [
+       -97.9,
+       59.4
+      ],
+      [
+       68.5,
+       5.6
+      ],
+      [
+       71.6,
+       4.8
+      ],
+      [
+       74.7,
+       4.6
+      ],
+      [
+       167.4,
+       4.6
+      ],
+      [
+       168.9,
+       4.7
+      ],
+      [
+       170.5,
+       5.1
+      ],
+      [
+       171.9,
+       5.7
+      ],
+      [
+       173.3,
+       6.5
+      ],
+      [
+       174.5,
+       7.5
+      ],
+      [
+       194.4,
+       27.4
+      ],
+      [
+       194.8,
+       27.8
+      ],
+      [
+       195.4,
+       28.2
+      ],
+      [
+       195.9,
+       28.4
+      ],
+      [
+       196.6,
+       28.6
+      ],
+      [
+       197.2,
+       28.6
+      ],
+      [
+       206.0,
+       28.6
+      ],
+      [
+       206.6,
+       28.6
+      ],
+      [
+       207.2,
+       28.4
+      ],
+      [
+       207.8,
+       28.1
+      ],
+      [
+       208.4,
+       27.8
+      ],
+      [
+       208.9,
+       27.4
+      ],
+      [
+       209.3,
+       26.9
+      ],
+      [
+       209.6,
+       26.3
+      ],
+      [
+       209.8,
+       25.7
+      ],
+      [
+       209.9,
+       25.1
+      ],
+      [
+       212.8,
+       0.5
+      ],
+      [
+       212.9,
+       -0.6
+      ],
+      [
+       212.7,
+       -1.6
+      ],
+      [
+       212.4,
+       -2.6
+      ],
+      [
+       211.9,
+       -3.5
+      ],
+      [
+       211.3,
+       -4.3
+      ],
+      [
+       210.5,
+       -5.0
+      ],
+      [
+       209.6,
+       -5.5
+      ],
+      [
+       208.7,
+       -5.9
+      ],
+      [
+       207.7,
+       -6.2
+      ],
+      [
+       121.5,
+       -17.4
+      ]
+     ]
+    },
+    {
+     "hours": 0.37301652892561976,
+     "kind": "weld",
+     "part": "Bolt",
+     "parts": 2,
+     "shape": [
+      [
+       -48.1,
+       -2.7
+      ],
+      [
+       -48.1,
+       -3.1
+      ],
+      [
+       -48.0,
+       -3.4
+      ],
+      [
+       -47.9,
+       -3.7
+      ],
+      [
+       -47.7,
+       -4.0
+      ],
+      [
+       -47.4,
+       -4.3
+      ],
+      [
+       -47.1,
+       -4.5
+      ],
+      [
+       -46.8,
+       -4.6
+      ],
+      [
+       -46.5,
+       -4.7
+      ],
+      [
+       -46.1,
+       -4.7
+      ],
+      [
+       61.4,
+       -4.7
+      ],
+      [
+       61.4,
+       -4.7
+      ],
+      [
+       61.5,
+       -4.7
+      ],
+      [
+       61.6,
+       -4.7
+      ],
+      [
+       61.7,
+       -4.6
+      ],
+      [
+       61.7,
+       -4.5
+      ],
+      [
+       61.8,
+       -4.5
+      ],
+      [
+       61.8,
+       -4.4
+      ],
+      [
+       61.8,
+       -4.3
+      ],
+      [
+       61.9,
+       -4.2
+      ],
+      [
+       61.9,
+       1.8
+      ],
+      [
+       10.2,
+       1.8
+      ],
+      [
+       10.2,
+       6.3
+      ],
+      [
+       -46.1,
+       6.3
+      ],
+      [
+       -46.5,
+       6.2
+      ],
+      [
+       -46.8,
+       6.2
+      ],
+      [
+       -47.1,
+       6.0
+      ],
+      [
+       -47.4,
+       5.8
+      ],
+      [
+       -47.7,
+       5.6
+      ],
+      [
+       -47.9,
+       5.3
+      ],
+      [
+       -48.0,
+       5.0
+      ],
+      [
+       -48.1,
+       4.6
+      ],
+      [
+       -48.1,
+       4.3
+      ]
+     ]
+    },
+    {
+     "hours": 0.8289256198347107,
+     "kind": "fold",
+     "part": "Receiver wall (left)",
+     "parts": 5,
+     "shape": [
+      [
+       -100.0,
+       -9.0
+      ],
+      [
+       100.0,
+       -9.0
+      ],
+      [
+       100.0,
+       9.0
+      ],
+      [
+       -100.0,
+       9.0
+      ]
+     ]
+    },
+    {
+     "hours": 0.6631404958677686,
+     "kind": "heat",
+     "part": "the bolt and springs",
+     "parts": 5,
+     "shape": []
+    }
+   ],
+   "twoHands": true,
+   "velocity": 940.0
+  }
+ },
+ "shopTier": 0,
+ "staff": [],
+ "stations": {
+  "bench": 1,
+  "counter": 1
+ },
+ "stock": {},
+ "taxDay": 1,
+ "taxable": 225.02110782,
+ "taxesPaid": 0.0,
+ "walkins": [
+  {
+   "address": "1424 E Shalecrest Ave, Phoenix, AZ 85004",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Philadelphia, PA",
+   "budget": 690.0,
+   "checked": false,
+   "dob": "06/09/1958",
+   "flaws": [
+    "address"
+   ],
+   "hands": 0,
+   "height": "5' 2\"",
+   "id": 11,
+   "idAddress": "7231 N Lanternridge Ave, Houston, TX 77002",
+   "idDob": "06/09/1958",
+   "idExpires": "03/2032",
+   "idName": "Nadia K. Ruiz",
+   "idNumber": "TN-9919348-B",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 500.0,
+   "minEnergy": 0.0,
+   "name": "Nadia K. Ruiz",
+   "prop": 1,
+   "request": "Just something fun to plink with.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "150 lb"
+  },
+  {
+   "address": "6358 Kestrelgate Loop, El Paso, TX 79901",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Colorado Springs, CO",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "05/23/2004",
+   "flaws": [],
+   "hands": 1,
+   "height": "5' 5\"",
+   "id": 12,
+   "idAddress": "6358 Kestrelgate Loop, El Paso, TX 79901",
+   "idDob": "05/23/2004",
+   "idExpires": "10/2032",
+   "idName": "Mei I. Larsen",
+   "idNumber": "CZ-5067719-D",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 700.0,
+   "minEnergy": 150.0,
+   "name": "Mei I. Larsen",
+   "prop": 1,
+   "qty": 3,
+   "request": "Just here for ammunition.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "want": "ammo",
+   "weight": "169 lb"
+  }
+ ]
+}
+== day 2
+build rifles 1 
+counter 11 form 1 scan VALID check PROCEED
+counter 11 sell Pistol 621: 0 none in stock
+counter 12 ammo 3: 1 
+deliver 1 Rifle: 0 You need 1 built and in stock.
+news Day 3.
+news Finished a Pistol.
+news Sold 1 box of accessories (magazines, ammunition, holsters...): $45.
+== day 3
+step mill 0 1 0 0 37.0880094: Scrapped: the Milling for the Pistol is ruined ($37 of material). Try again.
+step weld 1 0 0 0 0: Rough work: Welding done on the Pistol.
+step fold 1 0 0 0 0: Poor work: Folding done on the Pistol.
+step heat 0 1 0 0 10.1992026: Scrapped: the Heat treating for the Pistol is ruined ($10 of material). Try again.
+hire 0 a home garage has no room for employees: buy a shack or bigger (and set it to make guns)
+counter 13 form 1 scan VALID check PROCEED
+counter 13 sell Pistol 630: 1 
+counter 14 paperwork PROCEED
+counter 14 sell Pistol 711: 0 none in stock
+news Day 4. Online sales yesterday: $450.
+news Finished a Pistol.
+news Sold a Pistol online for $450 to Dale G. (Tulsa, OK).
+news New 3-star review of the Pistol.
+== day 4
+accessories 1 
+counter 17 form 0 scan VALID check PROCEED
+counter 17 sell Pistol 900: 0 none in stock
+counter 18 paperwork PROCEED
+counter 18 sell Pistol 495: 0 none in stock
+deliver 1 Rifle: 0 You need 1 built and in stock.
+news Day 5.
+news Finished a Rifle.
+news Finished a Rifle.
+news Sold 1 box of accessories (magazines, ammunition, holsters...): $45.
+== day 5
+counter 20 form 1 scan VALID check PROCEED
+counter 20 sell Rifle 1062: 0 "Bit light for what I need."
+counter 21 paperwork PROCEED
+counter 21 sell Pistol 720: 0 none in stock
+news Day 6.
+news Sold 2 boxes of accessories (magazines, ammunition, holsters...): $90.
+== day 6
+build pistols 1 
+ammo 1 
+step mill 1 0 0 0 0: Rough work: Milling done on the Pistol.
+step weld 1 0 0 0 0: Good work: Welding done on the Pistol.
+step fold 1 0 0 0 0: Perfect work: Folding done on the Pistol.
+step heat 1 0 1 1 0: Rough work: Heat treating done on the Pistol. Finished a Pistol.
+counter 24 form 0 scan VALID check PROCEED
+counter 24 sell Pistol 621: 1 
+counter 25 paperwork PROCEED
+counter 25 sell Rifle 1440: 0 "Bit light for what I need."
+deliver 1 Rifle: 0 Turned down: its round is too weak (1767 J, they want 1800 J or more).
+news Day 7. Online sales yesterday: $1150.
+news Finished a Pistol.
+news Sold a Rifle online for $1150 to Alex B. (Amarillo, TX).
+news Sold 1 box of accessories (magazines, ammunition, holsters...): $45.
+== day 7
+counter 28 form 0 scan VALID check PROCEED
+counter 28 sell Pistol 567: 1 
+counter 29 ammo 1: 1 
+news Day 8. Online sales yesterday: $450.
+news Finished a Pistol.
+news Sold a Pistol online for $450 to Darnell W. (Boise, ID).
+news New 4-star review of the Pistol.
+news Sold 1 box of accessories (magazines, ammunition, holsters...): $45.
+== day 8
+accessories 1 
+counter 31 form 1 scan VALID check PROCEED
+counter 31 sell Pistol 747: 0 none in stock
+counter 32 paperwork PROCEED
+counter 32 sell Pistol 684: 0 none in stock
+deliver 1 Rifle: 0 Turned down: its round is too weak (1767 J, they want 1800 J or more).
+news Day 9.
+news New contract offered: A competition pistol (Tomas V. (Amarillo, TX), $1020).
+news Taxes for the week: $710 (21.0% of $3383 profit).
+== day 9
+build rifles 1 
+step mill 1 0 0 0 0: Good work: Milling done on the Rifle.
+step weld 1 0 0 0 0: Poor work: Welding done on the Rifle.
+step fold 0 1 0 0 35.6069837: Scrapped: the Folding for the Rifle is ruined ($36 of material). Try again.
+step heat 1 0 0 0 0: Good work: Heat treating done on the Rifle.
+counter 36 form 0 scan VALID check PROCEED
+counter 36 sell Rifle 1170: 0 "Bit light for what I need."
+counter 37 ammo 1: 1 
+news Day 10. Online sales yesterday: $1150.
+news Finished a Rifle.
+news Finished a Rifle.
+news Sold a Rifle online for $1150 to Lucia C. (Spokane, WA).
+news New 2-star review of the Rifle.
+news New contract offered: A deer rifle (Ingrid Y. (Casper, WY), $1600).
+== day 10
+counter 40 form 0 scan VALID check PROCEED
+counter 40 sell Pistol 657: 0 none in stock
+counter 41 ammo 2: 1 
+deliver 1 Rifle: 0 Turned down: its round is too weak (1767 J, they want 1800 J or more).
+news Day 11.
+news Sold 2 boxes of accessories (magazines, ammunition, holsters...): $90.
+status work 8 tax 21 tier Garage gunsmith room 1 staff room 0 upkeep 0 chance 0.18
+json day 10
+{
+ "accPrice": 45.0,
+ "accessories": 5,
+ "ammo": 11,
+ "ammoPrice": 24.0,
+ "badForms": 0,
+ "builds": [],
+ "candidates": [
+  {
+   "days": 0,
+   "name": "Earl Abernathy",
+   "skill": 0.39376612615585327,
+   "specialty": "machinist",
+   "wage": 190.0
+  },
+  {
+   "days": 0,
+   "name": "Marisol Castillo",
+   "skill": 0.658544531583786,
+   "specialty": "assembler",
+   "wage": 260.0
+  },
+  {
+   "days": 0,
+   "name": "Alex Ruiz",
+   "skill": 0.6066307933330536,
+   "specialty": "finisher",
+   "wage": 250.0
+  }
+ ],
+ "candidatesDay": 10,
+ "contracts": [
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Hank Y. (Macon, GA)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 11,
+   "hands": 2,
+   "id": 1,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1760.0,
+   "qty": 1,
+   "state": 1,
+   "title": "A deer rifle",
+   "verdict": "Turned down: its round is too weak (1767 J, they want 1800 J or more)."
+  },
+  {
+   "brief": "For steel matches: accurate, soft-shooting, and it must not jam.",
+   "client": "Tomas V. (Amarillo, TX)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 20,
+   "hands": 1,
+   "id": 35,
+   "maxEnergy": 800.0,
+   "maxJam": 1.5,
+   "maxKg": 0.0,
+   "maxMoa": 4.0,
+   "minCapacity": 10,
+   "minEnergy": 300.0,
+   "pay": 1020.0,
+   "qty": 1,
+   "state": 0,
+   "title": "A competition pistol",
+   "verdict": ""
+  },
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Ingrid Y. (Casper, WY)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 22,
+   "hands": 2,
+   "id": 39,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1600.0,
+   "qty": 1,
+   "state": 0,
+   "title": "A deer rifle",
+   "verdict": ""
+  }
+ ],
+ "day": 11,
+ "flawed": {
+  "Rifle": 1
+ },
+ "gunsmithCareer": 1,
+ "here": 1,
+ "hoursPerDay": 8.0,
+ "jobs": [],
+ "listings": [
+  {
+   "active": true,
+   "gun": "Pistol",
+   "price": 450.0,
+   "sold": 3
+  },
+  {
+   "active": true,
+   "gun": "Rifle",
+   "price": 1150.0,
+   "sold": 2
+  }
+ ],
+ "money": 9441.991632742705,
+ "news": [
+  "Day 11.",
+  "Sold 2 boxes of accessories (magazines, ammunition, holsters...): $90."
+ ],
+ "nextId": 47,
+ "properties": [
+  {
+   "address": "7808 N Greer Ln, Amarillo, TX 79101",
+   "city": 5,
+   "id": 1,
+   "kind": "garage",
+   "name": "",
+   "rating": 0.0,
+   "role": "both",
+   "shown": [],
+   "stations": {
+    "bench": 1,
+    "counter": 1
+   }
+  }
+ ],
+ "reputation": 0.05,
+ "reviews": [
+  {
+   "day": 1,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Happy with it. Jammed 5 times in 312 rounds. Needs work. Soft shooter.",
+   "who": "Shonda D. (Macon, GA)"
+  },
+  {
+   "day": 3,
+   "gun": "Pistol",
+   "stars": 3,
+   "text": "Does the job, mostly. Couldn't get through a magazine without a jam (44 in 357 rounds). Gentle on the hands. Overpriced for what it is. Mine must be a lemon.",
+   "who": "Dale G. (Tulsa, OK)"
+  },
+  {
+   "day": 7,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Good piece. Jammed 4 times in 218 rounds. Needs work. Soft shooter.",
+   "who": "Darnell W. (Boise, ID)"
+  },
+  {
+   "day": 9,
+   "gun": "Rifle",
+   "stars": 2,
+   "text": "Not great. Couldn't get through a magazine without a jam (35 in 283 rounds). Barely moves when it fires. Overpriced for what it is. Mine must be a lemon.",
+   "who": "Lucia C. (Spokane, WA)"
+  }
+ ],
+ "rng": 990082522,
+ "sheets": {
+  "Pistol": {
+   "barrelMm": 90.0,
+   "buildHours": 7.200000000000003,
+   "caliber": ".380 ACP",
+   "capacity": 7,
+   "cheats": "",
+   "energy": 258.6075,
+   "fired": 30,
+   "jamRate": 1.5,
+   "manual": false,
+   "massKg": 0.9163735024999999,
+   "materialCost": 89.99296405999999,
+   "moa": 4.333333333333334,
+   "parts": 29,
+   "posed": true,
+   "rated": true,
+   "recoil": 2.627449389829995,
+   "steps": [
+    {
+     "hours": 2.9672727272727286,
+     "kind": "mill",
+     "part": "Frame (right)",
+     "parts": 20,
+     "shape": [
+      [
+       -74.6,
+       -29.1
+      ],
+      [
+       -74.6,
+       -29.4
+      ],
+      [
+       -74.5,
+       -29.7
+      ],
+      [
+       -74.4,
+       -30.1
+      ],
+      [
+       -74.2,
+       -30.4
+      ],
+      [
+       -73.9,
+       -30.6
+      ],
+      [
+       -73.6,
+       -30.8
+      ],
+      [
+       -73.3,
+       -30.9
+      ],
+      [
+       -73.0,
+       -31.0
+      ],
+      [
+       -72.6,
+       -31.1
+      ],
+      [
+       83.4,
+       -31.1
+      ],
+      [
+       83.7,
+       -31.0
+      ],
+      [
+       84.1,
+       -30.9
+      ],
+      [
+       84.4,
+       -30.8
+      ],
+      [
+       84.7,
+       -30.6
+      ],
+      [
+       84.9,
+       -30.4
+      ],
+      [
+       85.1,
+       -30.1
+      ],
+      [
+       85.2,
+       -29.7
+      ],
+      [
+       85.3,
+       -29.4
+      ],
+      [
+       85.4,
+       -29.1
+      ],
+      [
+       85.4,
+       -22.1
+      ],
+      [
+       85.3,
+       -21.7
+      ],
+      [
+       85.2,
+       -21.4
+      ],
+      [
+       85.1,
+       -21.1
+      ],
+      [
+       84.9,
+       -20.8
+      ],
+      [
+       84.7,
+       -20.5
+      ],
+      [
+       84.4,
+       -20.3
+      ],
+      [
+       84.1,
+       -20.2
+      ],
+      [
+       83.7,
+       -20.1
+      ],
+      [
+       83.4,
+       -20.1
+      ],
+      [
+       47.0,
+       -20.1
+      ],
+      [
+       46.5,
+       -20.0
+      ],
+      [
+       46.0,
+       -19.9
+      ],
+      [
+       45.6,
+       -19.7
+      ],
+      [
+       45.1,
+       -19.4
+      ],
+      [
+       44.8,
+       -19.1
+      ],
+      [
+       44.5,
+       -18.7
+      ],
+      [
+       42.3,
+       -15.4
+      ],
+      [
+       42.0,
+       -15.0
+      ],
+      [
+       41.6,
+       -14.7
+      ],
+      [
+       41.2,
+       -14.4
+      ],
+      [
+       40.7,
+       -14.2
+      ],
+      [
+       40.3,
+       -14.1
+      ],
+      [
+       39.8,
+       -14.1
+      ],
+      [
+       27.4,
+       -14.1
+      ],
+      [
+       19.4,
+       45.6
+      ],
+      [
+       19.3,
+       45.9
+      ],
+      [
+       19.2,
+       46.2
+      ],
+      [
+       18.2,
+       48.3
+      ],
+      [
+       18.0,
+       48.7
+      ],
+      [
+       17.6,
+       49.0
+      ],
+      [
+       17.3,
+       49.4
+      ],
+      [
+       16.9,
+       49.6
+      ],
+      [
+       16.4,
+       49.8
+      ],
+      [
+       16.0,
+       49.9
+      ],
+      [
+       15.5,
+       49.9
+      ],
+      [
+       -17.7,
+       49.9
+      ],
+      [
+       -18.2,
+       49.9
+      ],
+      [
+       -18.6,
+       49.8
+      ],
+      [
+       -19.0,
+       49.6
+      ],
+      [
+       -19.4,
+       49.4
+      ],
+      [
+       -23.9,
+       46.4
+      ],
+      [
+       -24.2,
+       46.2
+      ],
+      [
+       -24.4,
+       46.0
+      ],
+      [
+       -24.6,
+       45.7
+      ],
+      [
+       -24.7,
+       45.4
+      ],
+      [
+       -24.8,
+       45.1
+      ],
+      [
+       -36.6,
+       -20.1
+      ],
+      [
+       -72.6,
+       -20.1
+      ],
+      [
+       -73.0,
+       -20.1
+      ],
+      [
+       -73.3,
+       -20.2
+      ],
+      [
+       -73.6,
+       -20.3
+      ],
+      [
+       -73.9,
+       -20.5
+      ],
+      [
+       -74.2,
+       -20.8
+      ],
+      [
+       -74.4,
+       -21.1
+      ],
+      [
+       -74.5,
+       -21.4
+      ],
+      [
+       -74.6,
+       -21.7
+      ],
+      [
+       -74.6,
+       -22.1
+      ]
+     ]
+    },
+    {
+     "hours": 1.0014545454545456,
+     "kind": "weld",
+     "part": "Slide wall (left)",
+     "parts": 3,
+     "shape": [
+      [
+       -73.5,
+       -6.5
+      ],
+      [
+       -73.5,
+       -7.0
+      ],
+      [
+       -73.3,
+       -7.5
+      ],
+      [
+       -73.1,
+       -8.0
+      ],
+      [
+       -72.8,
+       -8.4
+      ],
+      [
+       -72.4,
+       -8.8
+      ],
+      [
+       -72.0,
+       -9.1
+      ],
+      [
+       -71.5,
+       -9.3
+      ],
+      [
+       -71.0,
+       -9.5
+      ],
+      [
+       -70.5,
+       -9.5
+      ],
+      [
+       70.5,
+       -9.5
+      ],
+      [
+       71.0,
+       -9.5
+      ],
+      [
+       71.5,
+       -9.3
+      ],
+      [
+       72.0,
+       -9.1
+      ],
+      [
+       72.4,
+       -8.8
+      ],
+      [
+       72.8,
+       -8.4
+      ],
+      [
+       73.1,
+       -8.0
+      ],
+      [
+       73.3,
+       -7.5
+      ],
+      [
+       73.5,
+       -7.0
+      ],
+      [
+       73.5,
+       -6.5
+      ],
+      [
+       73.5,
+       9.5
+      ],
+      [
+       -73.5,
+       9.5
+      ]
+     ]
+    },
+    {
+     "hours": 1.3352727272727276,
+     "kind": "fold",
+     "part": "Striker",
+     "parts": 9,
+     "shape": [
+      [
+       -25.2,
+       -1.0
+      ],
+      [
+       24.6,
+       -1.0
+      ],
+      [
+       24.7,
+       -1.0
+      ],
+      [
+       24.8,
+       -1.0
+      ],
+      [
+       25.0,
+       -0.9
+      ],
+      [
+       25.1,
+       -0.8
+      ],
+      [
+       25.2,
+       -0.7
+      ],
+      [
+       25.3,
+       -0.6
+      ],
+      [
+       25.3,
+       -0.5
+      ],
+      [
+       25.4,
+       -0.3
+      ],
+      [
+       25.4,
+       -0.2
+      ],
+      [
+       25.4,
+       0.2
+      ],
+      [
+       25.4,
+       0.3
+      ],
+      [
+       25.3,
+       0.5
+      ],
+      [
+       25.3,
+       0.6
+      ],
+      [
+       25.2,
+       0.7
+      ],
+      [
+       25.1,
+       0.8
+      ],
+      [
+       25.0,
+       0.9
+      ],
+      [
+       24.8,
+       1.0
+      ],
+      [
+       24.7,
+       1.0
+      ],
+      [
+       24.6,
+       1.0
+      ],
+      [
+       -25.2,
+       1.0
+      ]
+     ]
+    },
+    {
+     "hours": 0.8160000000000002,
+     "kind": "heat",
+     "part": "the bolt and springs",
+     "parts": 7,
+     "shape": []
+    }
+   ],
+   "twoHands": false,
+   "velocity": 290.0
+  },
+  "Rifle": {
+   "barrelMm": 300.0,
+   "buildHours": 5.900000000000001,
+   "caliber": "5.56x45mm",
+   "capacity": 5,
+   "cheats": "",
+   "energy": 1767.2,
+   "fired": 30,
+   "jamRate": 3.0,
+   "manual": false,
+   "massKg": 8.143247630000001,
+   "materialCost": 253.43794311999994,
+   "moa": 2.0,
+   "parts": 24,
+   "posed": true,
+   "rated": true,
+   "recoil": 0.6233385291268614,
+   "steps": [
+    {
+     "hours": 3.1499173553719015,
+     "kind": "mill",
+     "part": "Stock",
+     "parts": 19,
+     "shape": [
+      [
+       121.5,
+       -41.4
+      ],
+      [
+       -122.7,
+       -31.6
+      ],
+      [
+       -123.7,
+       -31.5
+      ],
+      [
+       -124.7,
+       -31.2
+      ],
+      [
+       -125.6,
+       -30.7
+      ],
+      [
+       -126.4,
+       -30.1
+      ],
+      [
+       -127.1,
+       -29.4
+      ],
+      [
+       -127.7,
+       -28.6
+      ],
+      [
+       -128.1,
+       -27.6
+      ],
+      [
+       -128.4,
+       -26.6
+      ],
+      [
+       -128.5,
+       -25.6
+      ],
+      [
+       -128.5,
+       53.6
+      ],
+      [
+       -128.4,
+       54.6
+      ],
+      [
+       -128.1,
+       55.7
+      ],
+      [
+       -127.7,
+       56.6
+      ],
+      [
+       -127.1,
+       57.5
+      ],
+      [
+       -126.3,
+       58.2
+      ],
+      [
+       -125.5,
+       58.8
+      ],
+      [
+       -124.5,
+       59.2
+      ],
+      [
+       -123.5,
+       59.5
+      ],
+      [
+       -122.5,
+       59.6
+      ],
+      [
+       -99.1,
+       59.6
+      ],
+      [
+       -98.5,
+       59.6
+      ],
+      [
+       -97.9,
+       59.4
+      ],
+      [
+       68.5,
+       5.6
+      ],
+      [
+       71.6,
+       4.8
+      ],
+      [
+       74.7,
+       4.6
+      ],
+      [
+       167.4,
+       4.6
+      ],
+      [
+       168.9,
+       4.7
+      ],
+      [
+       170.5,
+       5.1
+      ],
+      [
+       171.9,
+       5.7
+      ],
+      [
+       173.3,
+       6.5
+      ],
+      [
+       174.5,
+       7.5
+      ],
+      [
+       194.4,
+       27.4
+      ],
+      [
+       194.8,
+       27.8
+      ],
+      [
+       195.4,
+       28.2
+      ],
+      [
+       195.9,
+       28.4
+      ],
+      [
+       196.6,
+       28.6
+      ],
+      [
+       197.2,
+       28.6
+      ],
+      [
+       206.0,
+       28.6
+      ],
+      [
+       206.6,
+       28.6
+      ],
+      [
+       207.2,
+       28.4
+      ],
+      [
+       207.8,
+       28.1
+      ],
+      [
+       208.4,
+       27.8
+      ],
+      [
+       208.9,
+       27.4
+      ],
+      [
+       209.3,
+       26.9
+      ],
+      [
+       209.6,
+       26.3
+      ],
+      [
+       209.8,
+       25.7
+      ],
+      [
+       209.9,
+       25.1
+      ],
+      [
+       212.8,
+       0.5
+      ],
+      [
+       212.9,
+       -0.6
+      ],
+      [
+       212.7,
+       -1.6
+      ],
+      [
+       212.4,
+       -2.6
+      ],
+      [
+       211.9,
+       -3.5
+      ],
+      [
+       211.3,
+       -4.3
+      ],
+      [
+       210.5,
+       -5.0
+      ],
+      [
+       209.6,
+       -5.5
+      ],
+      [
+       208.7,
+       -5.9
+      ],
+      [
+       207.7,
+       -6.2
+      ],
+      [
+       121.5,
+       -17.4
+      ]
+     ]
+    },
+    {
+     "hours": 0.37301652892561976,
+     "kind": "weld",
+     "part": "Bolt",
+     "parts": 2,
+     "shape": [
+      [
+       -48.1,
+       -2.7
+      ],
+      [
+       -48.1,
+       -3.1
+      ],
+      [
+       -48.0,
+       -3.4
+      ],
+      [
+       -47.9,
+       -3.7
+      ],
+      [
+       -47.7,
+       -4.0
+      ],
+      [
+       -47.4,
+       -4.3
+      ],
+      [
+       -47.1,
+       -4.5
+      ],
+      [
+       -46.8,
+       -4.6
+      ],
+      [
+       -46.5,
+       -4.7
+      ],
+      [
+       -46.1,
+       -4.7
+      ],
+      [
+       61.4,
+       -4.7
+      ],
+      [
+       61.4,
+       -4.7
+      ],
+      [
+       61.5,
+       -4.7
+      ],
+      [
+       61.6,
+       -4.7
+      ],
+      [
+       61.7,
+       -4.6
+      ],
+      [
+       61.7,
+       -4.5
+      ],
+      [
+       61.8,
+       -4.5
+      ],
+      [
+       61.8,
+       -4.4
+      ],
+      [
+       61.8,
+       -4.3
+      ],
+      [
+       61.9,
+       -4.2
+      ],
+      [
+       61.9,
+       1.8
+      ],
+      [
+       10.2,
+       1.8
+      ],
+      [
+       10.2,
+       6.3
+      ],
+      [
+       -46.1,
+       6.3
+      ],
+      [
+       -46.5,
+       6.2
+      ],
+      [
+       -46.8,
+       6.2
+      ],
+      [
+       -47.1,
+       6.0
+      ],
+      [
+       -47.4,
+       5.8
+      ],
+      [
+       -47.7,
+       5.6
+      ],
+      [
+       -47.9,
+       5.3
+      ],
+      [
+       -48.0,
+       5.0
+      ],
+      [
+       -48.1,
+       4.6
+      ],
+      [
+       -48.1,
+       4.3
+      ]
+     ]
+    },
+    {
+     "hours": 0.8289256198347107,
+     "kind": "fold",
+     "part": "Receiver wall (left)",
+     "parts": 5,
+     "shape": [
+      [
+       -100.0,
+       -9.0
+      ],
+      [
+       100.0,
+       -9.0
+      ],
+      [
+       100.0,
+       9.0
+      ],
+      [
+       -100.0,
+       9.0
+      ]
+     ]
+    },
+    {
+     "hours": 0.6631404958677686,
+     "kind": "heat",
+     "part": "the bolt and springs",
+     "parts": 5,
+     "shape": []
+    }
+   ],
+   "twoHands": true,
+   "velocity": 940.0
+  }
+ },
+ "shopTier": 0,
+ "staff": [],
+ "stations": {
+  "bench": 1,
+  "counter": 1
+ },
+ "stock": {
+  "Rifle": 2
+ },
+ "taxDay": 8,
+ "taxable": 769.5171300158679,
+ "taxesPaid": 710.4046146489065,
+ "walkins": [
+  {
+   "address": "2310 Fallowcreek Way, El Paso, TX 79901",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Atlanta, GA",
+   "budget": 1340.0,
+   "checked": false,
+   "dob": "06/10/1959",
+   "flaws": [],
+   "hands": 2,
+   "height": "5' 10\"",
+   "id": 43,
+   "idAddress": "2310 Fallowcreek Way, El Paso, TX 79901",
+   "idDob": "06/10/1959",
+   "idExpires": "01/2036",
+   "idName": "Earl T. Hensley",
+   "idNumber": "GH-5978138-G",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 0.0,
+   "minEnergy": 1800.0,
+   "name": "Earl T. Hensley",
+   "prop": 1,
+   "request": "A deer rifle for the season.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "146 lb"
+  },
+  {
+   "address": "1381 E Foxcrest Rd, Fargo, ND 58102",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "San Antonio, TX",
+   "budget": 790.0,
+   "checked": false,
+   "dob": "12/27/1960",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 10\"",
+   "id": 44,
+   "idAddress": "1381 E Foxcrest Rd, Fargo, ND 58102",
+   "idDob": "12/27/1960",
+   "idExpires": "01/2034",
+   "idName": "Tomas A. Quinlan",
+   "idNumber": "WL-3611966-W",
+   "idState": "ND",
+   "interest": "",
+   "maxEnergy": 0.0,
+   "minEnergy": 0.0,
+   "name": "Tomas A. Quinlan",
+   "prop": 1,
+   "request": "Show me what you've got.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "169 lb"
+  },
+  {
+   "address": "7309 Delmarhaven Pkwy, Shreveport, LA 71101",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Savannah, GA",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "12/13/1997",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 3\"",
+   "id": 45,
+   "idAddress": "7309 Delmarhaven Pkwy, Shreveport, LA 71101",
+   "idDob": "12/13/1997",
+   "idExpires": "07/2038",
+   "idName": "Tamsin G. Duval",
+   "idNumber": "IE-2234181-D",
+   "idState": "LA",
+   "interest": "",
+   "jobHours": 2.25,
+   "jobPay": 95.0,
+   "maxEnergy": 0.0,
+   "minEnergy": 0.0,
+   "name": "Tamsin G. Duval",
+   "prop": 1,
+   "qty": 1,
+   "request": "My service revolver's been sitting in the closet for years. Can you clean it up?",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "theirGun": "service revolver",
+   "trouble": "",
+   "txn": "",
+   "want": "cleaning",
+   "weight": "184 lb"
+  },
+  {
+   "address": "7168 N Ashbygate St, Houston, TX 77002",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Paducah, KY",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "10/06/2005",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 5\"",
+   "id": 46,
+   "idAddress": "7168 N Ashbygate St, Houston, TX 77002",
+   "idDob": "10/06/2005",
+   "idExpires": "04/2032",
+   "idName": "Marisol N. Hensley",
+   "idNumber": "TK-9891171-C",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 0.0,
+   "minEnergy": 400.0,
+   "name": "Marisol N. Hensley",
+   "prop": 1,
+   "qty": 2,
+   "request": "Whatever ammo you've got on the shelf.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "want": "ammo",
+   "weight": "200 lb"
+  }
+ ]
+}
+== day 11
+build pistols 1 
+counter 43 form 0 scan VALID check PROCEED
+counter 43 sell Rifle 1206: 0 "Bit light for what I need."
+counter 44 paperwork PROCEED
+counter 44 sell Pistol 711: 0 none in stock
+news Day 12.
+news Finished a Pistol.
+news Missed the deadline: A deer rifle for Hank Y. (Macon, GA). Your reputation took a knock.
+news Sold 1 box of accessories (magazines, ammunition, holsters...): $45.
+== day 12
+accessories 1 
+ammo 1 
+step mill 1 0 0 0 0: Poor work: Milling done on the Pistol.
+step weld 1 0 0 0 0: Perfect work: Welding done on the Pistol.
+step fold 1 0 0 0 0: Rough work: Folding done on the Pistol.
+step heat 1 0 1 1 0: Poor work: Heat treating done on the Pistol. Finished a Pistol.
+counter 47 form 1 scan VALID check PROCEED
+counter 47 sell Pistol 576: 1 
+counter 48 ammo 1: 1 
+accepted 35 A competition pistol (Tomas V. (Amarillo, TX)) x1 hands 1 demo 0
+news Day 13. Online sales yesterday: $1600.
+news Finished a Pistol.
+news Sold a Pistol online for $450 to Aiyana V. (Duluth, MN).
+news New 3-star review of the Pistol.
+news Sold a Rifle online for $1150 to Bea K. (Amarillo, TX).
+news New 4-star review of the Rifle.
+news New contract offered: A deer rifle (Hank C. (Amarillo, TX), $1500).
+== day 13
+counter 51 form 0 scan VALID check PROCEED
+counter 51 sell Pistol 594: 1 
+counter 52 cleaning: 1 
+news Day 14.
+news Cleaned Kim T. Brandt's bird gun: paid $60.
+== day 14
+counter 55 form 0 scan VALID check PROCEED
+counter 55 sell Pistol 720: 0 none in stock
+counter 56 accessory 2: 1 
+deliver 35 Pistol: 0 You need 1 built and in stock.
+news Day 15.
+news New contract offered: A ranch carbine (Bo X. (Tulsa, OK), $1790).
+== day 15
+loan 25000
+shack 1 
+address 2271 Orchardgate Way, Amarillo, TX 79101
+hire 1 
+hire 1 
+counter 59 form 0 scan VALID check PROCEED
+counter 59 sell Pistol 855: 0 none in stock
+counter 60 cleaning: 1 
+news Day 16.
+news Cleaned Ravi G. Larsen's grandad's shotgun: paid $60.
+news Paid $450 in wages.
+news New contract offered: A ranch carbine (Corinne T. (Ely, NV), $1460).
+news Sold 4 boxes of accessories (magazines, ammunition, holsters...): $180.
+news Rent and upkeep on your properties: $30.
+news Taxes for the week: $648 (21.0% of $3087 profit).
+== day 16
+build pistols 1 
+build rifles 1 
+accessories 1 
+counter 63 form 1 scan VALID check PROCEED
+counter 63 sell Rifle 981: 0 "Bit light for what I need."
+counter 64 cleaning: 1 
+deliver 35 Pistol: 0 You need 1 built and in stock.
+news Day 17. Online sales yesterday: $900.
+news Cleaned Otis N. Sato's old pistol: paid $60.
+news Finished a Pistol.
+news Finished a Pistol.
+news Finished a Pistol.
+news Paid $450 in wages.
+news Sold a Pistol online for $450 to Delbert B. (Ely, NV).
+news New 5-star review of the Pistol.
+news Sold a Pistol online for $450 to Bo F. (Casper, WY).
+news New 4-star review of the Pistol.
+news Sold 4 boxes of accessories (magazines, ammunition, holsters...): $180.
+news Rent and upkeep on your properties: $30.
+== day 17
+counter 72 form 0 scan VALID check PROCEED
+counter 72 sell Pistol 1089: 0 "Bit light for what I need."
+counter 73 paperwork PROCEED
+counter 73 sell Rifle 1440: 0 "Bit light for what I need."
+news Day 18.
+news Finished a Rifle.
+news Finished a Rifle.
+news Paid $450 in wages.
+news Sold 4 boxes of accessories (magazines, ammunition, holsters...): $180.
+news Rent and upkeep on your properties: $30.
+== day 18
+ammo 1 
+counter 78 form 0 scan VALID check PROCEED
+counter 78 sell Pistol 810: 1 
+counter 79 ammo 4: 1 
+deliver 35 Pistol: 0 You need 1 built and in stock.
+news Day 19.
+news Paid $450 in wages.
+news New contract offered: Something cursed (Gus M. (Spokane, WA), $920).
+news Rent and upkeep on your properties: $30.
+== day 19
+counter 85 form 1 scan VALID check PROCEED
+counter 85 sell Pistol 567: 0 none in stock
+counter 86 ammo 2: 1 
+news Day 20. Online sales yesterday: $1150.
+news Paid $450 in wages.
+news Sold a Rifle online for $1150 to Nadia Z. (Erie, PA).
+news Rent and upkeep on your properties: $30.
+== day 20
+accessories 1 
+counter 92 form 0 scan VALID check PROCEED
+counter 92 sell Pistol 603: 0 none in stock
+counter 93 ammo 3: 1 
+deliver 35 Pistol: 0 You need 1 built and in stock.
+news Day 21.
+news Paid $450 in wages.
+news Missed the deadline: A competition pistol for Tomas V. (Amarillo, TX). Your reputation took a knock.
+news New contract offered: A pocket pistol (Marisol A. (Erie, PA), $960).
+news Sold 2 boxes of accessories (magazines, ammunition, holsters...): $90.
+news Rent and upkeep on your properties: $30.
+== day 21
+build pistols 1 
+step mill 1 0 0 0 0: Rough work: Milling done on the Pistol.
+step weld 1 0 0 0 0: Good work: Welding done on the Pistol.
+step fold 1 0 0 0 0: Perfect work: Folding done on the Pistol.
+step heat 1 0 1 0 0: Rough work: Heat treating done on the Pistol. Finished a Pistol.
+counter 101 form 0 scan VALID check PROCEED
+counter 101 sell Pistol 621: 0 "Bit light for what I need."
+counter 102 ammo 2: 1 
+accepted 50 A deer rifle (Hank C. (Amarillo, TX)) x1 hands 2 demo 0
+news Day 22. Online sales yesterday: $1600.
+news Finished a Pistol.
+news Finished a Pistol.
+news Paid $450 in wages.
+news Sold a Pistol online for $450 to Ravi T. (Dothan, AL).
+news Sold a Rifle online for $1150 to Rusty A. (Boise, ID).
+news Sold 3 boxes of accessories (magazines, ammunition, holsters...): $135.
+news Rent and upkeep on your properties: $30.
+== day 22
+counter 107 form 0 scan VALID check PROCEED
+counter 107 sell Pistol 711: 0 "Bit light for what I need."
+counter 108 accessory 2: 0 no accessories in stock: order some on the computer (Online store)
+deliver 50 Rifle: 0 Turned down: its round is too weak (1767 J, they want 1800 J or more).
+news Day 23.
+news Paid $450 in wages.
+news Rent and upkeep on your properties: $30.
+news Taxes for the week: $149 (21.0% of $710 profit).
+== day 23
+build rifles 1 
+counter 115 form 0 scan VALID check PROCEED
+counter 115 sell Pistol 702: 1 
+counter 116 ammo 1: 1 
+news Day 24. Online sales yesterday: $450.
+news Finished a Rifle.
+news Finished a Rifle.
+news Paid $450 in wages.
+news Sold a Pistol online for $450 to Lucia G. (Casper, WY).
+news New 4-star review of the Pistol.
+news Rent and upkeep on your properties: $30.
+== day 24
+accessories 1 
+ammo 1 
+counter 121 form 1 scan VALID check PROCEED
+counter 121 sell Pistol 702: 0 none in stock
+counter 122 ammo 4: 1 
+deliver 50 Rifle: 0 Turned down: its round is too weak (1767 J, they want 1800 J or more).
+news Day 25.
+news Paid $450 in wages.
+news New contract offered: A big-bore revolver substitute (Floyd Y. (Ely, NV), $1170).
+news Sold 3 boxes of accessories (magazines, ammunition, holsters...): $135.
+news Rent and upkeep on your properties: $30.
+== day 25
+loan 20000
+machine 1  working 1
+counter 128 form 0 scan VALID check PROCEED
+counter 128 sell Rifle 1080: 1 
+counter 129 ammo 4: 1 
+news Day 26. Online sales yesterday: $1150.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Rifle online for $1150 to Bo G. (Ely, NV).
+news Sold 2 boxes of accessories (magazines, ammunition, holsters...): $90.
+news Rent and upkeep on your properties: $30.
+== day 26
+build pistols 1 
+counter 135 form 0 scan VALID check PROCEED
+counter 135 sell Pistol 693: 0 none in stock
+counter 136 paperwork PROCEED
+counter 136 sell Rifle 1341: 1 
+deliver 50 Rifle: 0 You need 1 built and in stock.
+news Day 27.
+news Your CNC mill did the Milling for 3 copies.
+news Power and upkeep for your machines: $45.
+news Finished a Pistol.
+news Finished a Pistol.
+news Finished a Pistol.
+news Paid $450 in wages.
+news Missed the deadline: A deer rifle for Hank C. (Amarillo, TX). Your reputation took a knock.
+news New contract offered: A deer rifle (Tamsin Q. (Spokane, WA), $1760).
+news Rent and upkeep on your properties: $30.
+== day 27
+counter 144 form 0 scan VALID check PROCEED
+counter 144 sell Rifle 1224: 0 none in stock
+counter 145 cleaning: 1 
+accepted 127 A big-bore revolver substitute (Floyd Y. (Ely, NV)) x1 hands 1 demo 0
+news Day 28.
+news Cleaned Kenji I. Sato's service revolver: paid $60.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news New contract offered: A deer rifle (Otis V. (Billings, MT), $1670).
+news Rent and upkeep on your properties: $30.
+== day 28
+accessories 1 
+counter 154 form 1 scan VALID check PROCEED
+counter 154 refused (prohibited)
+counter 155 paperwork PROCEED
+counter 155 sell Pistol 792: 1 
+deliver 127 Pistol: 0 Turned down: its round is too weak (259 J, they want 1000 J or more).
+news Day 29. Online sales yesterday: $450.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Pistol online for $450 to Delbert W. (Boise, ID).
+news New 4-star review of the Pistol.
+news New contract offered: Something cursed (Lucia O. (Bangor, ME), $1040).
+news Sold 4 boxes of accessories (magazines, ammunition, holsters...): $180.
+news Rent and upkeep on your properties: $30.
+== day 29
+counter 161 form 0 scan VALID check PROCEED
+counter 161 sell Pistol 666: 0 "Bit light for what I need."
+counter 162 paperwork PROCEED
+counter 162 sell Pistol 657: 0 "Bit light for what I need."
+news Day 30. Online sales yesterday: $450.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Pistol online for $450 to Marisol A. (Duluth, MN).
+news Sold 1 box of accessories (magazines, ammunition, holsters...): $45.
+news Rent and upkeep on your properties: $30.
+news No tax this week: no profit ($-15473).
+== day 30
+build rifles 1 
+ammo 1 
+step mill 1 0 0 0 0: Perfect work: Milling done on the Rifle.
+step weld 0 1 0 0 16.0231427: Scrapped: the Welding for the Rifle is ruined ($16 of material). Try again.
+step fold 1 0 0 0 0: Good work: Folding done on the Rifle.
+step heat 1 0 0 0 0: Perfect work: Heat treating done on the Rifle.
+counter 169 form 0 scan VALID check PROCEED
+counter 169 sell Rifle 1467: 0 none in stock
+counter 170 paperwork PROCEED
+counter 170 sell Rifle 1314: 0 none in stock
+deliver 127 Pistol: 0 You need 1 built and in stock.
+news Day 31. Online sales yesterday: $1150.
+news Your CNC mill did the Milling for 1 copy.
+news Power and upkeep for your machines: $45.
+news Finished a Rifle.
+news Finished a Rifle.
+news Paid $450 in wages.
+news Sold a Rifle online for $1150 to Jo F. (Bangor, ME).
+news Rent and upkeep on your properties: $30.
+status work 24.0691041 tax 21 tier Garage gunsmith room 6 staff room 3 upkeep 30 chance 0.33
+json day 30
+{
+ "accPrice": 45.0,
+ "accessories": 0,
+ "ammo": 14,
+ "ammoPrice": 24.0,
+ "badForms": 0,
+ "builds": [],
+ "candidates": [
+  {
+   "days": 0,
+   "name": "Corinne Ruiz",
+   "skill": 0.29073240971565245,
+   "specialty": "finisher",
+   "wage": 165.0
+  },
+  {
+   "days": 0,
+   "name": "Darnell Nakamura",
+   "skill": 0.6672908327579498,
+   "specialty": "machinist",
+   "wage": 265.0
+  },
+  {
+   "days": 0,
+   "name": "Bea Larsen",
+   "skill": 0.6333133242130279,
+   "specialty": "assembler",
+   "wage": 255.0
+  }
+ ],
+ "candidatesDay": 24,
+ "contracts": [
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Hank Y. (Macon, GA)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 11,
+   "hands": 2,
+   "id": 1,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1760.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A deer rifle",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "For steel matches: accurate, soft-shooting, and it must not jam.",
+   "client": "Tomas V. (Amarillo, TX)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 20,
+   "hands": 1,
+   "id": 35,
+   "maxEnergy": 800.0,
+   "maxJam": 1.5,
+   "maxKg": 0.0,
+   "maxMoa": 4.0,
+   "minCapacity": 10,
+   "minEnergy": 300.0,
+   "pay": 1020.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A competition pistol",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Hank C. (Amarillo, TX)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 26,
+   "hands": 2,
+   "id": 50,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1500.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A deer rifle",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "I want a handgun that hits like a truck. Weight and kick don't scare me.",
+   "client": "Floyd Y. (Ely, NV)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 33,
+   "hands": 1,
+   "id": 127,
+   "maxEnergy": 0.0,
+   "maxJam": 8.0,
+   "maxKg": 0.0,
+   "maxMoa": 0.0,
+   "minCapacity": 0,
+   "minEnergy": 1000.0,
+   "pay": 1170.0,
+   "qty": 1,
+   "state": 1,
+   "title": "A big-bore revolver substitute",
+   "verdict": "You need 1 built and in stock."
+  },
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Tamsin Q. (Spokane, WA)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 40,
+   "hands": 2,
+   "id": 143,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1760.0,
+   "qty": 1,
+   "state": 0,
+   "title": "A deer rifle",
+   "verdict": ""
+  },
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Otis V. (Billings, MT)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 40,
+   "hands": 2,
+   "id": 153,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1670.0,
+   "qty": 1,
+   "state": 0,
+   "title": "A deer rifle",
+   "verdict": ""
+  },
+  {
+   "brief": "I run a YouTube channel. Build me the weirdest thing you can that still goes bang now and then.",
+   "client": "Lucia O. (Bangor, ME)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 42,
+   "hands": 0,
+   "id": 160,
+   "maxEnergy": 0.0,
+   "maxJam": 30.0,
+   "maxKg": 0.0,
+   "maxMoa": 0.0,
+   "minCapacity": 0,
+   "minEnergy": 0.0,
+   "pay": 1040.0,
+   "qty": 1,
+   "state": 0,
+   "title": "Something cursed",
+   "verdict": ""
+  }
+ ],
+ "day": 31,
+ "flawed": {},
+ "gunsmithCareer": 1,
+ "here": 1,
+ "hoursPerDay": 8.0,
+ "jobs": [],
+ "listings": [
+  {
+   "active": true,
+   "gun": "Pistol",
+   "price": 520.0,
+   "sold": 10
+  },
+  {
+   "active": true,
+   "gun": "Rifle",
+   "price": 1150.0,
+   "sold": 7
+  }
+ ],
+ "machines": {
+  "cnc": 1
+ },
+ "money": 23229.11730349832,
+ "news": [
+  "Day 31. Online sales yesterday: $1150.",
+  "Your CNC mill did the Milling for 1 copy.",
+  "Power and upkeep for your machines: $45.",
+  "Finished a Rifle.",
+  "Finished a Rifle.",
+  "Paid $450 in wages.",
+  "Sold a Rifle online for $1150 to Jo F. (Bangor, ME).",
+  "Rent and upkeep on your properties: $30."
+ ],
+ "nextId": 184,
+ "properties": [
+  {
+   "address": "7808 N Greer Ln, Amarillo, TX 79101",
+   "city": 5,
+   "id": 1,
+   "kind": "garage",
+   "name": "",
+   "rating": 0.0,
+   "role": "both",
+   "shown": [],
+   "stations": {
+    "bench": 1,
+    "counter": 1
+   }
+  },
+  {
+   "address": "2271 Orchardgate Way, Amarillo, TX 79101",
+   "city": 5,
+   "id": 2,
+   "kind": "shack",
+   "name": "",
+   "rating": 2.5,
+   "role": "both",
+   "shown": [
+    "Pistol"
+   ],
+   "stations": {
+    "bench": 2,
+    "cnc": 1,
+    "counter": 1,
+    "lathe": 1,
+    "mill": 1,
+    "qc": 1
+   }
+  }
+ ],
+ "reputation": 2.1000000000000005,
+ "reviews": [
+  {
+   "day": 1,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Happy with it. Jammed 5 times in 312 rounds. Needs work. Soft shooter.",
+   "who": "Shonda D. (Macon, GA)"
+  },
+  {
+   "day": 3,
+   "gun": "Pistol",
+   "stars": 3,
+   "text": "Does the job, mostly. Couldn't get through a magazine without a jam (44 in 357 rounds). Gentle on the hands. Overpriced for what it is. Mine must be a lemon.",
+   "who": "Dale G. (Tulsa, OK)"
+  },
+  {
+   "day": 7,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Good piece. Jammed 4 times in 218 rounds. Needs work. Soft shooter.",
+   "who": "Darnell W. (Boise, ID)"
+  },
+  {
+   "day": 9,
+   "gun": "Rifle",
+   "stars": 2,
+   "text": "Not great. Couldn't get through a magazine without a jam (35 in 283 rounds). Barely moves when it fires. Overpriced for what it is. Mine must be a lemon.",
+   "who": "Lucia C. (Spokane, WA)"
+  },
+  {
+   "day": 12,
+   "gun": "Pistol",
+   "stars": 3,
+   "text": "It's okay. Couldn't get through a magazine without a jam (38 in 269 rounds). Gentle on the hands. Overpriced for what it is. Mine must be a lemon.",
+   "who": "Aiyana V. (Duluth, MN)"
+  },
+  {
+   "day": 12,
+   "gun": "Rifle",
+   "stars": 4,
+   "text": "Good piece. Jammed 8 times in 305 rounds. Needs work. Soft shooter.",
+   "who": "Bea K. (Amarillo, TX)"
+  },
+  {
+   "day": 16,
+   "gun": "Pistol",
+   "stars": 5,
+   "text": "Buying another. 1 stoppage in 344 rounds. Not bad. Shipped fast, well packed. Soft shooter.",
+   "who": "Delbert B. (Ely, NV)"
+  },
+  {
+   "day": 16,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Happy with it. Jammed 4 times in 422 rounds. Needs work. Took it to the range with my dad, he wants one now. Barely moves when it fires.",
+   "who": "Bo F. (Casper, WY)"
+  },
+  {
+   "day": 23,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Solid gun. 2 stoppages in 196 rounds. Not bad. Gentle on the hands.",
+   "who": "Lucia G. (Casper, WY)"
+  },
+  {
+   "day": 28,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Solid gun. Jammed 5 times in 434 rounds. Needs work. Soft shooter.",
+   "who": "Delbert W. (Boise, ID)"
+  }
+ ],
+ "rng": 154753804,
+ "sheets": {
+  "Pistol": {
+   "barrelMm": 90.0,
+   "buildHours": 7.200000000000003,
+   "caliber": ".380 ACP",
+   "capacity": 7,
+   "cheats": "",
+   "energy": 258.6075,
+   "fired": 30,
+   "jamRate": 1.5,
+   "manual": false,
+   "massKg": 0.9163735024999999,
+   "materialCost": 89.99296405999999,
+   "moa": 4.333333333333334,
+   "parts": 29,
+   "posed": true,
+   "rated": true,
+   "recoil": 2.627449389829995,
+   "steps": [
+    {
+     "hours": 2.9672727272727286,
+     "kind": "mill",
+     "part": "Frame (right)",
+     "parts": 20,
+     "shape": [
+      [
+       -74.6,
+       -29.1
+      ],
+      [
+       -74.6,
+       -29.4
+      ],
+      [
+       -74.5,
+       -29.7
+      ],
+      [
+       -74.4,
+       -30.1
+      ],
+      [
+       -74.2,
+       -30.4
+      ],
+      [
+       -73.9,
+       -30.6
+      ],
+      [
+       -73.6,
+       -30.8
+      ],
+      [
+       -73.3,
+       -30.9
+      ],
+      [
+       -73.0,
+       -31.0
+      ],
+      [
+       -72.6,
+       -31.1
+      ],
+      [
+       83.4,
+       -31.1
+      ],
+      [
+       83.7,
+       -31.0
+      ],
+      [
+       84.1,
+       -30.9
+      ],
+      [
+       84.4,
+       -30.8
+      ],
+      [
+       84.7,
+       -30.6
+      ],
+      [
+       84.9,
+       -30.4
+      ],
+      [
+       85.1,
+       -30.1
+      ],
+      [
+       85.2,
+       -29.7
+      ],
+      [
+       85.3,
+       -29.4
+      ],
+      [
+       85.4,
+       -29.1
+      ],
+      [
+       85.4,
+       -22.1
+      ],
+      [
+       85.3,
+       -21.7
+      ],
+      [
+       85.2,
+       -21.4
+      ],
+      [
+       85.1,
+       -21.1
+      ],
+      [
+       84.9,
+       -20.8
+      ],
+      [
+       84.7,
+       -20.5
+      ],
+      [
+       84.4,
+       -20.3
+      ],
+      [
+       84.1,
+       -20.2
+      ],
+      [
+       83.7,
+       -20.1
+      ],
+      [
+       83.4,
+       -20.1
+      ],
+      [
+       47.0,
+       -20.1
+      ],
+      [
+       46.5,
+       -20.0
+      ],
+      [
+       46.0,
+       -19.9
+      ],
+      [
+       45.6,
+       -19.7
+      ],
+      [
+       45.1,
+       -19.4
+      ],
+      [
+       44.8,
+       -19.1
+      ],
+      [
+       44.5,
+       -18.7
+      ],
+      [
+       42.3,
+       -15.4
+      ],
+      [
+       42.0,
+       -15.0
+      ],
+      [
+       41.6,
+       -14.7
+      ],
+      [
+       41.2,
+       -14.4
+      ],
+      [
+       40.7,
+       -14.2
+      ],
+      [
+       40.3,
+       -14.1
+      ],
+      [
+       39.8,
+       -14.1
+      ],
+      [
+       27.4,
+       -14.1
+      ],
+      [
+       19.4,
+       45.6
+      ],
+      [
+       19.3,
+       45.9
+      ],
+      [
+       19.2,
+       46.2
+      ],
+      [
+       18.2,
+       48.3
+      ],
+      [
+       18.0,
+       48.7
+      ],
+      [
+       17.6,
+       49.0
+      ],
+      [
+       17.3,
+       49.4
+      ],
+      [
+       16.9,
+       49.6
+      ],
+      [
+       16.4,
+       49.8
+      ],
+      [
+       16.0,
+       49.9
+      ],
+      [
+       15.5,
+       49.9
+      ],
+      [
+       -17.7,
+       49.9
+      ],
+      [
+       -18.2,
+       49.9
+      ],
+      [
+       -18.6,
+       49.8
+      ],
+      [
+       -19.0,
+       49.6
+      ],
+      [
+       -19.4,
+       49.4
+      ],
+      [
+       -23.9,
+       46.4
+      ],
+      [
+       -24.2,
+       46.2
+      ],
+      [
+       -24.4,
+       46.0
+      ],
+      [
+       -24.6,
+       45.7
+      ],
+      [
+       -24.7,
+       45.4
+      ],
+      [
+       -24.8,
+       45.1
+      ],
+      [
+       -36.6,
+       -20.1
+      ],
+      [
+       -72.6,
+       -20.1
+      ],
+      [
+       -73.0,
+       -20.1
+      ],
+      [
+       -73.3,
+       -20.2
+      ],
+      [
+       -73.6,
+       -20.3
+      ],
+      [
+       -73.9,
+       -20.5
+      ],
+      [
+       -74.2,
+       -20.8
+      ],
+      [
+       -74.4,
+       -21.1
+      ],
+      [
+       -74.5,
+       -21.4
+      ],
+      [
+       -74.6,
+       -21.7
+      ],
+      [
+       -74.6,
+       -22.1
+      ]
+     ]
+    },
+    {
+     "hours": 1.0014545454545456,
+     "kind": "weld",
+     "part": "Slide wall (left)",
+     "parts": 3,
+     "shape": [
+      [
+       -73.5,
+       -6.5
+      ],
+      [
+       -73.5,
+       -7.0
+      ],
+      [
+       -73.3,
+       -7.5
+      ],
+      [
+       -73.1,
+       -8.0
+      ],
+      [
+       -72.8,
+       -8.4
+      ],
+      [
+       -72.4,
+       -8.8
+      ],
+      [
+       -72.0,
+       -9.1
+      ],
+      [
+       -71.5,
+       -9.3
+      ],
+      [
+       -71.0,
+       -9.5
+      ],
+      [
+       -70.5,
+       -9.5
+      ],
+      [
+       70.5,
+       -9.5
+      ],
+      [
+       71.0,
+       -9.5
+      ],
+      [
+       71.5,
+       -9.3
+      ],
+      [
+       72.0,
+       -9.1
+      ],
+      [
+       72.4,
+       -8.8
+      ],
+      [
+       72.8,
+       -8.4
+      ],
+      [
+       73.1,
+       -8.0
+      ],
+      [
+       73.3,
+       -7.5
+      ],
+      [
+       73.5,
+       -7.0
+      ],
+      [
+       73.5,
+       -6.5
+      ],
+      [
+       73.5,
+       9.5
+      ],
+      [
+       -73.5,
+       9.5
+      ]
+     ]
+    },
+    {
+     "hours": 1.3352727272727276,
+     "kind": "fold",
+     "part": "Striker",
+     "parts": 9,
+     "shape": [
+      [
+       -25.2,
+       -1.0
+      ],
+      [
+       24.6,
+       -1.0
+      ],
+      [
+       24.7,
+       -1.0
+      ],
+      [
+       24.8,
+       -1.0
+      ],
+      [
+       25.0,
+       -0.9
+      ],
+      [
+       25.1,
+       -0.8
+      ],
+      [
+       25.2,
+       -0.7
+      ],
+      [
+       25.3,
+       -0.6
+      ],
+      [
+       25.3,
+       -0.5
+      ],
+      [
+       25.4,
+       -0.3
+      ],
+      [
+       25.4,
+       -0.2
+      ],
+      [
+       25.4,
+       0.2
+      ],
+      [
+       25.4,
+       0.3
+      ],
+      [
+       25.3,
+       0.5
+      ],
+      [
+       25.3,
+       0.6
+      ],
+      [
+       25.2,
+       0.7
+      ],
+      [
+       25.1,
+       0.8
+      ],
+      [
+       25.0,
+       0.9
+      ],
+      [
+       24.8,
+       1.0
+      ],
+      [
+       24.7,
+       1.0
+      ],
+      [
+       24.6,
+       1.0
+      ],
+      [
+       -25.2,
+       1.0
+      ]
+     ]
+    },
+    {
+     "hours": 0.8160000000000002,
+     "kind": "heat",
+     "part": "the bolt and springs",
+     "parts": 7,
+     "shape": []
+    }
+   ],
+   "twoHands": false,
+   "velocity": 290.0
+  },
+  "Rifle": {
+   "barrelMm": 300.0,
+   "buildHours": 5.900000000000001,
+   "caliber": "5.56x45mm",
+   "capacity": 5,
+   "cheats": "",
+   "energy": 1767.2,
+   "fired": 30,
+   "jamRate": 3.0,
+   "manual": false,
+   "massKg": 8.143247630000001,
+   "materialCost": 253.43794311999994,
+   "moa": 2.0,
+   "parts": 24,
+   "posed": true,
+   "rated": true,
+   "recoil": 0.6233385291268614,
+   "steps": [
+    {
+     "hours": 3.1499173553719015,
+     "kind": "mill",
+     "part": "Stock",
+     "parts": 19,
+     "shape": [
+      [
+       121.5,
+       -41.4
+      ],
+      [
+       -122.7,
+       -31.6
+      ],
+      [
+       -123.7,
+       -31.5
+      ],
+      [
+       -124.7,
+       -31.2
+      ],
+      [
+       -125.6,
+       -30.7
+      ],
+      [
+       -126.4,
+       -30.1
+      ],
+      [
+       -127.1,
+       -29.4
+      ],
+      [
+       -127.7,
+       -28.6
+      ],
+      [
+       -128.1,
+       -27.6
+      ],
+      [
+       -128.4,
+       -26.6
+      ],
+      [
+       -128.5,
+       -25.6
+      ],
+      [
+       -128.5,
+       53.6
+      ],
+      [
+       -128.4,
+       54.6
+      ],
+      [
+       -128.1,
+       55.7
+      ],
+      [
+       -127.7,
+       56.6
+      ],
+      [
+       -127.1,
+       57.5
+      ],
+      [
+       -126.3,
+       58.2
+      ],
+      [
+       -125.5,
+       58.8
+      ],
+      [
+       -124.5,
+       59.2
+      ],
+      [
+       -123.5,
+       59.5
+      ],
+      [
+       -122.5,
+       59.6
+      ],
+      [
+       -99.1,
+       59.6
+      ],
+      [
+       -98.5,
+       59.6
+      ],
+      [
+       -97.9,
+       59.4
+      ],
+      [
+       68.5,
+       5.6
+      ],
+      [
+       71.6,
+       4.8
+      ],
+      [
+       74.7,
+       4.6
+      ],
+      [
+       167.4,
+       4.6
+      ],
+      [
+       168.9,
+       4.7
+      ],
+      [
+       170.5,
+       5.1
+      ],
+      [
+       171.9,
+       5.7
+      ],
+      [
+       173.3,
+       6.5
+      ],
+      [
+       174.5,
+       7.5
+      ],
+      [
+       194.4,
+       27.4
+      ],
+      [
+       194.8,
+       27.8
+      ],
+      [
+       195.4,
+       28.2
+      ],
+      [
+       195.9,
+       28.4
+      ],
+      [
+       196.6,
+       28.6
+      ],
+      [
+       197.2,
+       28.6
+      ],
+      [
+       206.0,
+       28.6
+      ],
+      [
+       206.6,
+       28.6
+      ],
+      [
+       207.2,
+       28.4
+      ],
+      [
+       207.8,
+       28.1
+      ],
+      [
+       208.4,
+       27.8
+      ],
+      [
+       208.9,
+       27.4
+      ],
+      [
+       209.3,
+       26.9
+      ],
+      [
+       209.6,
+       26.3
+      ],
+      [
+       209.8,
+       25.7
+      ],
+      [
+       209.9,
+       25.1
+      ],
+      [
+       212.8,
+       0.5
+      ],
+      [
+       212.9,
+       -0.6
+      ],
+      [
+       212.7,
+       -1.6
+      ],
+      [
+       212.4,
+       -2.6
+      ],
+      [
+       211.9,
+       -3.5
+      ],
+      [
+       211.3,
+       -4.3
+      ],
+      [
+       210.5,
+       -5.0
+      ],
+      [
+       209.6,
+       -5.5
+      ],
+      [
+       208.7,
+       -5.9
+      ],
+      [
+       207.7,
+       -6.2
+      ],
+      [
+       121.5,
+       -17.4
+      ]
+     ]
+    },
+    {
+     "hours": 0.37301652892561976,
+     "kind": "weld",
+     "part": "Bolt",
+     "parts": 2,
+     "shape": [
+      [
+       -48.1,
+       -2.7
+      ],
+      [
+       -48.1,
+       -3.1
+      ],
+      [
+       -48.0,
+       -3.4
+      ],
+      [
+       -47.9,
+       -3.7
+      ],
+      [
+       -47.7,
+       -4.0
+      ],
+      [
+       -47.4,
+       -4.3
+      ],
+      [
+       -47.1,
+       -4.5
+      ],
+      [
+       -46.8,
+       -4.6
+      ],
+      [
+       -46.5,
+       -4.7
+      ],
+      [
+       -46.1,
+       -4.7
+      ],
+      [
+       61.4,
+       -4.7
+      ],
+      [
+       61.4,
+       -4.7
+      ],
+      [
+       61.5,
+       -4.7
+      ],
+      [
+       61.6,
+       -4.7
+      ],
+      [
+       61.7,
+       -4.6
+      ],
+      [
+       61.7,
+       -4.5
+      ],
+      [
+       61.8,
+       -4.5
+      ],
+      [
+       61.8,
+       -4.4
+      ],
+      [
+       61.8,
+       -4.3
+      ],
+      [
+       61.9,
+       -4.2
+      ],
+      [
+       61.9,
+       1.8
+      ],
+      [
+       10.2,
+       1.8
+      ],
+      [
+       10.2,
+       6.3
+      ],
+      [
+       -46.1,
+       6.3
+      ],
+      [
+       -46.5,
+       6.2
+      ],
+      [
+       -46.8,
+       6.2
+      ],
+      [
+       -47.1,
+       6.0
+      ],
+      [
+       -47.4,
+       5.8
+      ],
+      [
+       -47.7,
+       5.6
+      ],
+      [
+       -47.9,
+       5.3
+      ],
+      [
+       -48.0,
+       5.0
+      ],
+      [
+       -48.1,
+       4.6
+      ],
+      [
+       -48.1,
+       4.3
+      ]
+     ]
+    },
+    {
+     "hours": 0.8289256198347107,
+     "kind": "fold",
+     "part": "Receiver wall (left)",
+     "parts": 5,
+     "shape": [
+      [
+       -100.0,
+       -9.0
+      ],
+      [
+       100.0,
+       -9.0
+      ],
+      [
+       100.0,
+       9.0
+      ],
+      [
+       -100.0,
+       9.0
+      ]
+     ]
+    },
+    {
+     "hours": 0.6631404958677686,
+     "kind": "heat",
+     "part": "the bolt and springs",
+     "parts": 5,
+     "shape": []
+    }
+   ],
+   "twoHands": true,
+   "velocity": 940.0
+  }
+ },
+ "shopTier": 0,
+ "staff": [
+  {
+   "days": 16,
+   "name": "Earl Abernathy",
+   "skill": 0.4417661261558533,
+   "specialty": "machinist",
+   "wage": 190.0
+  },
+  {
+   "days": 16,
+   "name": "Marisol Castillo",
+   "skill": 0.706544531583786,
+   "specialty": "assembler",
+   "wage": 260.0
+  }
+ ],
+ "stations": {
+  "bench": 3,
+  "cnc": 1,
+  "counter": 2,
+  "lathe": 1,
+  "mill": 1,
+  "qc": 1
+ },
+ "stock": {
+  "Rifle": 1
+ },
+ "taxDay": 29,
+ "taxable": 30.100971075140478,
+ "taxesPaid": 1507.712573768439,
+ "walkins": [
+  {
+   "address": "8902 E Droverstone Ln, Austin, TX 78705",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Albany, NY",
+   "budget": 1250.0,
+   "checked": false,
+   "dob": "10/51/1984",
+   "flaws": [
+    "dob"
+   ],
+   "hands": 2,
+   "height": "5' 5\"",
+   "id": 177,
+   "idAddress": "8902 E Droverstone Ln, Austin, TX 78705",
+   "idDob": "10/15/1984",
+   "idExpires": "10/2035",
+   "idName": "Shonda H. Okafor",
+   "idNumber": "QP-9925088-N",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 0.0,
+   "minEnergy": 1800.0,
+   "name": "Shonda H. Okafor",
+   "prop": 1,
+   "request": "A deer rifle for the season.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "134 lb"
+  },
+  {
+   "address": "6620 W Vesperhaven Ln, Austin, TX 78705",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Roanoke, VA",
+   "budget": 980.0,
+   "checked": false,
+   "dob": "12/25/1996",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 1\"",
+   "id": 178,
+   "idAddress": "6620 W Vesperhaven Ln, Austin, TX 78705",
+   "idDob": "12/25/1996",
+   "idExpires": "09/2037",
+   "idName": "Nadia D. Ruiz",
+   "idNumber": "LK-6014926-N",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 0.0,
+   "minEnergy": 1500.0,
+   "name": "Nadia D. Ruiz",
+   "prop": 1,
+   "request": "Anything with some real punch.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "152 lb"
+  },
+  {
+   "address": "2145 Brambleridge Loop, El Paso, TX 79901",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Sioux Falls, SD",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "02/05/1965",
+   "flaws": [],
+   "hands": 2,
+   "height": "5' 7\"",
+   "id": 179,
+   "idAddress": "2145 Brambleridge Loop, El Paso, TX 79901",
+   "idDob": "02/05/1965",
+   "idExpires": "08/2032",
+   "idName": "Lucia I. Abernathy",
+   "idNumber": "HT-6675615-Z",
+   "idState": "TX",
+   "interest": "",
+   "jobHours": 2.25,
+   "jobPay": 95.0,
+   "maxEnergy": 2500.0,
+   "minEnergy": 400.0,
+   "name": "Lucia I. Abernathy",
+   "prop": 1,
+   "qty": 1,
+   "request": "Clean and oil my bird gun before the season?",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "theirGun": "bird gun",
+   "trouble": "",
+   "txn": "",
+   "want": "cleaning",
+   "weight": "200 lb"
+  },
+  {
+   "address": "2454 S Shale Cir, Houston, TX 77002",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Mobile, AL",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "03/03/1991",
+   "flaws": [],
+   "hands": 2,
+   "height": "5' 11\"",
+   "id": 180,
+   "idAddress": "2454 S Shale Cir, Houston, TX 77002",
+   "idDob": "03/03/1991",
+   "idExpires": "01/2036",
+   "idName": "Rusty T. Castillo",
+   "idNumber": "MZ-5826089-C",
+   "idState": "TX",
+   "interest": "",
+   "jobHours": 1.75,
+   "jobPay": 75.0,
+   "maxEnergy": 0.0,
+   "minEnergy": 1800.0,
+   "name": "Rusty T. Castillo",
+   "prop": 1,
+   "qty": 1,
+   "request": "My bird gun's been sitting in the closet for years. Can you clean it up?",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "theirGun": "bird gun",
+   "trouble": "",
+   "txn": "",
+   "want": "cleaning",
+   "weight": "151 lb"
+  },
+  {
+   "address": "4095 E Foxwood Cir, El Paso, TX 79901",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Jacksonville, FL",
+   "budget": 580.0,
+   "checked": false,
+   "dob": "05/09/1964",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 3\"",
+   "id": 181,
+   "idAddress": "4095 E Foxwood Cir, El Paso, TX 79901",
+   "idDob": "05/09/1964",
+   "idExpires": "04/2035",
+   "idName": "Mei H. Petrov",
+   "idNumber": "FT-2821974-B",
+   "idState": "TX",
+   "interest": "Pistol",
+   "maxEnergy": 500.0,
+   "minEnergy": 0.0,
+   "name": "Mei H. Petrov",
+   "prop": 2,
+   "request": "Just something fun to plink with.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "111 lb"
+  },
+  {
+   "address": "7413 S Kestrelview Pkwy, Austin, TX 78705",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Raleigh, NC",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "10/15/1978",
+   "flaws": [],
+   "hands": 0,
+   "height": "6' 3\"",
+   "id": 182,
+   "idAddress": "7413 S Kestrelview Pkwy, Austin, TX 78705",
+   "idDob": "10/15/1978",
+   "idExpires": "06/2037",
+   "idName": "Darnell E. Brandt",
+   "idNumber": "MJ-1851124-X",
+   "idState": "TX",
+   "interest": "",
+   "jobHours": 1.25,
+   "jobPay": 60.0,
+   "maxEnergy": 0.0,
+   "minEnergy": 1500.0,
+   "name": "Darnell E. Brandt",
+   "prop": 2,
+   "qty": 1,
+   "request": "The bird gun keeps jamming. I think it just needs a good clean.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "theirGun": "bird gun",
+   "trouble": "",
+   "txn": "",
+   "want": "cleaning",
+   "weight": "183 lb"
+  },
+  {
+   "address": "5702 W Ivorycrest Dr, Austin, TX 78705",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Birmingham, AL",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "07/05/1959",
+   "flaws": [],
+   "hands": 1,
+   "height": "5' 1\"",
+   "id": 183,
+   "idAddress": "5702 W Ivorycrest Dr, Austin, TX 78705",
+   "idDob": "07/05/1959",
+   "idExpires": "04/2037",
+   "idName": "Mei M. Larsen",
+   "idNumber": "QV-8563027-F",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 700.0,
+   "minEnergy": 150.0,
+   "name": "Mei M. Larsen",
+   "prop": 2,
+   "qty": 3,
+   "request": "A couple of boxes of ammo, please.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "want": "ammo",
+   "weight": "168 lb"
+  }
+ ]
+}
+== day 31
+build pistols 1 
+counter 177 form 1 scan VALID check PROCEED
+counter 177 sell Rifle 1125: 0 "Bit light for what I need."
+counter 178 paperwork PROCEED
+counter 178 sell Pistol 882: 0 none in stock
+news Day 32.
+news Your CNC mill did the Milling for 3 copies.
+news Power and upkeep for your machines: $45.
+news Finished a Pistol.
+news Finished a Pistol.
+news Finished a Pistol.
+news Paid $450 in wages.
+news New contract offered: A pocket pistol (Darnell P. (Ely, NV), $920).
+news Rent and upkeep on your properties: $30.
+== day 32
+accessories 1 
+counter 185 form 0 scan VALID check PROCEED
+counter 185 sell Pistol 828: 0 "Bit light for what I need."
+counter 186 paperwork PROCEED
+counter 186 sell Pistol 819: 1 
+deliver 127 Pistol: 0 Turned down: its round is too weak (259 J, they want 1000 J or more).
+news Day 33.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold 3 boxes of accessories (magazines, ammunition, holsters...): $135.
+news Rent and upkeep on your properties: $30.
+== day 33
+counter 192 form 0 scan VALID check PROCEED
+counter 192 sell Pistol 666: 1 
+counter 193 cleaning: 1 
+news Day 34. Online sales yesterday: $1150.
+news Cleaned Gus V. Whitlock's bird gun: paid $75.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Rifle online for $1150 to Aiyana X. (Amarillo, TX).
+news New 3-star review of the Rifle.
+news Missed the deadline: A big-bore revolver substitute for Floyd Y. (Ely, NV). Your reputation took a knock.
+news Sold 2 boxes of accessories (magazines, ammunition, holsters...): $90.
+news Rent and upkeep on your properties: $30.
+== day 34
+counter 199 form 0 scan VALID check PROCEED
+counter 199 sell Pistol 747: 1 
+counter 200 paperwork PROCEED
+counter 200 sell Pistol 468: 0 none in stock
+accepted 143 A deer rifle (Tamsin Q. (Spokane, WA)) x1 hands 2 demo 0
+news Day 35.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Rent and upkeep on your properties: $30.
+== day 35
+counter 206 form 1 scan VALID check PROCEED
+counter 206 sell Pistol 522: 0 none in stock
+counter 207 ammo 1: 1 
+news Day 36.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news New contract offered: A big-bore revolver substitute (Delbert Z. (Spokane, WA), $1050).
+news Rent and upkeep on your properties: $30.
+== day 36
+build pistols 1 
+accessories 1 
+ammo 1 
+step mill 1 0 0 0 0: Rough work: Milling done on the Pistol.
+step weld 1 0 0 0 0: Good work: Welding done on the Pistol.
+step fold 1 0 0 0 0: Perfect work: Folding done on the Pistol.
+step heat 1 0 1 0 0: Rough work: Heat treating done on the Pistol. Finished a Pistol.
+counter 214 form 0 scan VALID check PROCEED
+counter 214 sell Rifle 999: 0 none in stock
+counter 215 paperwork PROCEED
+counter 215 sell Rifle 1206: 0 none in stock
+deliver 143 Rifle: 0 You need 1 built and in stock.
+news Day 37.
+news Your CNC mill did the Milling for 2 copies.
+news Power and upkeep for your machines: $45.
+news Finished a Pistol.
+news Finished a Pistol.
+news Paid $450 in wages.
+news New contract offered: A ranch carbine (Kim K. (Macon, GA), $1730).
+news Sold 1 box of accessories (magazines, ammunition, holsters...): $45.
+news Rent and upkeep on your properties: $30.
+news No tax this week: no profit ($-161).
+== day 37
+build rifles 1 
+counter 221 form 1 scan VALID check PROCEED
+counter 221 sell Pistol 702: 1 
+  problem The form isn't signed. Hand it back.
+counter 222 paperwork PROCEED
+counter 222 sell Pistol 630: 1 
+news Day 38. Online sales yesterday: $520.
+news Your CNC mill did the Milling for 2 copies.
+news Power and upkeep for your machines: $45.
+news Finished a Rifle.
+news Finished a Rifle.
+news Paid $450 in wages.
+news Sold a Pistol online for $520 to Arturo P. (Macon, GA).
+news Sold 2 boxes of accessories (magazines, ammunition, holsters...): $90.
+news Rent and upkeep on your properties: $30.
+== day 38
+counter 226 form 0 scan VALID check PROCEED
+counter 226 sell Pistol 684: 0 none in stock
+counter 227 paperwork PROCEED
+counter 227 sell Pistol 594: 0 none in stock
+deliver 143 Rifle: 0 Turned down: its round is too weak (1767 J, they want 1800 J or more).
+news Day 39.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold 2 boxes of accessories (magazines, ammunition, holsters...): $90.
+news Rent and upkeep on your properties: $30.
+== day 39
+counter 231 form 0 scan VALID check PROCEED
+counter 231 sell Pistol 837: 0 none in stock
+counter 232 ammo 4: 1 
+news Day 40. Online sales yesterday: $1150.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Rifle online for $1150 to Bo B. (Ely, NV).
+news New 4-star review of the Rifle.
+news New contract offered: A ranch carbine (Corinne T. (Macon, GA), $1450).
+news Rent and upkeep on your properties: $30.
+== day 40
+accessories 1 
+loan 70000
+store 1  here 3 props 2
+address 6856 E Carrowwick Cir, Ste 100, Los Angeles, CA 90012
+counter 239 form 0 scan VALID check PROCEED
+counter 239 sell Pistol 720: 0 none in stock
+counter 240 accessory 2: 1 
+deliver 143 Rifle: 0 Turned down: its round is too weak (1767 J, they want 1800 J or more).
+news Day 41. Online sales yesterday: $1150.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Rifle online for $1150 to Alex D. (Casper, WY).
+news New 4-star review of the Rifle.
+news Missed the deadline: A deer rifle for Tamsin Q. (Spokane, WA). Your reputation took a knock.
+news Sold 3 boxes of accessories (magazines, ammunition, holsters...): $135.
+news Rent and upkeep on your properties: $150.
+== day 41
+build pistols 1 
+counter 246 form 0 scan VALID check PROCEED
+counter 246 sell Pistol 666: 0 none in stock
+counter 247 paperwork DELAYED
+counter 247 sell Pistol 891: 0 the check came back DELAYED: not today
+accepted 213 A big-bore revolver substitute (Delbert Z. (Spokane, WA)) x1 hands 1 demo 0
+news Day 42.
+news Your CNC mill did the Milling for 3 copies.
+news Power and upkeep for your machines: $45.
+news Finished a Pistol.
+news Finished a Pistol.
+news Finished a Pistol.
+news Paid $450 in wages.
+news New contract offered: A competition pistol (Tomas E. (Boise, ID), $970).
+news Rent and upkeep on your properties: $150.
+== day 42
+ammo 1 
+featured: reputation 70
+counter 257 form 0 scan VALID check PROCEED
+counter 257 sell Rifle 1350: 0 none in stock
+  problem Question 12 is left blank. Hand the form back.
+counter 258 paperwork PROCEED
+counter 258 sell Pistol 819: 0 "Bit light for what I need."
+deliver 213 Pistol: 0 Turned down: its round is too weak (259 J, they want 1000 J or more).
+news Day 43. Online sales yesterday: $1040.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Pistol online for $520 to Earl H. (Macon, GA).
+news Sold a Pistol online for $520 to Lucia T. (Tulsa, OK).
+news Rent and upkeep on your properties: $150.
+== day 43
+counter 266 form 0 scan VALID check PROCEED
+counter 266 sell Pistol 783: 0 "Bit light for what I need."
+counter 267 paperwork PROCEED
+counter 267 sell Pistol 873: 0 "Bit light for what I need."
+news Day 44. Online sales yesterday: $520.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Pistol online for $520 to Alex I. (Spokane, WA).
+news Rent and upkeep on your properties: $150.
+news Taxes for the week: $235 (21.0% of $1119 profit).
+== day 44
+build rifles 1 
+accessories 1 
+counter 284 form 0 scan VALID check PROCEED
+counter 284 sell Pistol 693: 0 none in stock
+counter 285 paperwork PROCEED
+counter 285 sell Rifle 1548: 0 none in stock
+deliver 213 Pistol: 0 You need 1 built and in stock.
+news Day 45.
+news Your CNC mill did the Milling for 2 copies.
+news Power and upkeep for your machines: $45.
+news Finished a Rifle.
+news Finished a Rifle.
+news Paid $450 in wages.
+news New contract offered: Something cursed (Bo R. (Flagstaff, AZ), $890).
+news Sold 5 boxes of accessories (magazines, ammunition, holsters...): $225.
+news Rent and upkeep on your properties: $150.
+== day 45
+counter 302 form 0 scan VALID check PROCEED
+counter 302 sell Pistol 693: 0 none in stock
+counter 303 paperwork PROCEED
+counter 303 sell Pistol 756: 0 none in stock
+news Day 46. Online sales yesterday: $2300.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Rifle online for $1150 to Tamsin B. (Ely, NV).
+news Sold a Rifle online for $1150 to Shonda Z. (Boise, ID).
+news New 3-star review of the Rifle.
+news Rent and upkeep on your properties: $150.
+== day 46
+build pistols 1 
+counter 320 form 0 scan VALID check PROCEED
+counter 320 sell Pistol 666: 0 none in stock
+counter 321 paperwork PROCEED
+counter 321 sell Pistol 909: 0 none in stock
+deliver 213 Pistol: 0 You need 1 built and in stock.
+news Day 47. Online sales yesterday: $520.
+news Your CNC mill did the Milling for 3 copies.
+news Power and upkeep for your machines: $45.
+news Finished a Pistol.
+news Finished a Pistol.
+news Finished a Pistol.
+news Paid $450 in wages.
+news Sold a Pistol online for $520 to Ravi B. (Dothan, AL).
+news New contract offered: A pocket pistol (Luis B. (Dothan, AL), $950).
+news Rent and upkeep on your properties: $150.
+== day 47
+counter 339 form 1 scan VALID check PROCEED
+counter 339 sell Pistol 684: 0 "Bit light for what I need."
+counter 340 paperwork PROCEED
+counter 340 sell Rifle 1323: 0 none in stock
+news Day 48.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Rent and upkeep on your properties: $150.
+== day 48
+accessories 1 
+ammo 1 
+counter 357 form 0 scan VALID check PROCEED
+counter 357 sell Rifle 1323: 0 none in stock
+  problem The form isn't signed. Hand it back.
+counter 358 paperwork PROCEED
+counter 358 sell Pistol 729: 1 
+deliver 213 Pistol: 0 Turned down: its round is too weak (259 J, they want 1000 J or more).
+news Day 49. Online sales yesterday: $520.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Sold a Pistol online for $520 to Jo S. (Billings, MT).
+news New 4-star review of the Pistol.
+news New contract offered: A pocket pistol (Priya R. (Dothan, AL), $1010).
+news Sold 5 boxes of accessories (magazines, ammunition, holsters...): $225.
+news Rent and upkeep on your properties: $150.
+== day 49
+counter 374 form 1 scan VALID check PROCEED
+counter 374 sell Rifle 1395: 0 none in stock
+counter 375 paperwork PROCEED
+counter 375 sell Pistol 864: 0 none in stock
+news Day 50.
+news Power and upkeep for your machines: $45.
+news Paid $450 in wages.
+news Missed the deadline: A big-bore revolver substitute for Delbert Z. (Spokane, WA). Your reputation took a knock.
+news Rent and upkeep on your properties: $150.
+== day 50
+let go, staff 1
+counter 393 form 0 scan VALID check PROCEED
+counter 393 sell Pistol 729: 0 none in stock
+counter 394 paperwork PROCEED
+counter 394 sell Pistol 954: 0 none in stock
+accepted 256 A competition pistol (Tomas E. (Boise, ID)) x1 hands 1 demo 0
+news Day 51.
+news Power and upkeep for your machines: $45.
+news Paid $190 in wages.
+news New contract offered: Rifles for a hunting lodge (Redline Protection, $6340).
+news Rent and upkeep on your properties: $150.
+news No tax this week: no profit ($-765).
+== day 51
+build pistols 1 
+build rifles 1 
+step weld 1 0 0 0 0: Good work: Welding done on the Pistol.
+step fold 1 0 0 0 0: Perfect work: Folding done on the Pistol.
+step heat 1 0 0 0 0: Rough work: Heat treating done on the Pistol.
+counter 414 form 0 scan VALID check PROCEED
+counter 414 sell Pistol 711: 0 none in stock
+counter 415 paperwork PROCEED
+counter 415 sell Pistol 774: 0 none in stock
+news Day 52. Online sales yesterday: $1670.
+news Your CNC mill did the Milling for 5 copies.
+news Finished a Pistol (machine made).
+news Power and upkeep for your machines: $45.
+news Finished a Pistol.
+news Finished a Pistol.
+news Finished a Rifle.
+news Finished a Rifle.
+news Paid $190 in wages.
+news Sold a Pistol online for $520 to Earl M. (Duluth, MN).
+news Sold a Rifle online for $1150 to Bea Z. (Spokane, WA).
+news New 4-star review of the Rifle.
+news New contract offered: Something cursed (Mei Z. (Bangor, ME), $1110).
+news Rent and upkeep on your properties: $150.
+== day 52
+accessories 1 
+counter 432 form 0 scan VALID check PROCEED
+counter 432 sell Pistol 927: 0 "Bit light for what I need."
+counter 433 paperwork PROCEED
+counter 433 sell Pistol 1017: 0 "Bit light for what I need."
+deliver 256 Pistol: 0 Turned down: its round is too weak (259 J, they want 300 J or more); holds too few (7, they want 10); not accurate enough (4.3 MOA, they want 4.0).
+news Day 53. Online sales yesterday: $1670.
+news Power and upkeep for your machines: $45.
+news Paid $190 in wages.
+news Sold a Pistol online for $520 to Earl H. (Dothan, AL).
+news New 4-star review of the Pistol.
+news Sold a Rifle online for $1150 to Tamsin A. (Paducah, KY).
+news Sold 5 boxes of accessories (magazines, ammunition, holsters...): $225.
+news Rent and upkeep on your properties: $150.
+== day 53
+counter 449 form 0 scan VALID check PROCEED
+counter 449 sell Pistol 828: 1 
+counter 450 paperwork PROCEED
+counter 450 sell Rifle 1080: 0 none in stock
+news Day 54.
+news Power and upkeep for your machines: $45.
+news Paid $190 in wages.
+news Rent and upkeep on your properties: $150.
+== day 54
+ammo 1 
+counter 466 form 0 scan VALID check PROCEED
+counter 466 sell Pistol 765: 0 none in stock
+counter 467 paperwork PROCEED
+counter 467 sell Pistol 675: 0 none in stock
+deliver 256 Pistol: 0 You need 1 built and in stock.
+news Day 55.
+news Power and upkeep for your machines: $45.
+news Paid $190 in wages.
+news Rent and upkeep on your properties: $150.
+== day 55
+counter 482 form 0 scan VALID check PROCEED
+counter 482 sell Pistol 810: 0 none in stock
+counter 483 paperwork PROCEED
+counter 483 sell Pistol 702: 0 none in stock
+news Day 56.
+news Power and upkeep for your machines: $45.
+news Paid $190 in wages.
+news Missed the deadline: A competition pistol for Tomas E. (Boise, ID). Your reputation took a knock.
+news Rent and upkeep on your properties: $150.
+== day 56
+build pistols 1 
+accessories 1 
+counter 498 form 0 scan VALID check PROCEED
+counter 498 sell Pistol 720: 0 none in stock
+counter 499 paperwork PROCEED
+counter 499 sell Pistol 918: 0 none in stock
+accepted 338 A pocket pistol (Luis B. (Dothan, AL)) x1 hands 1 demo 0
+news Day 57. Online sales yesterday: $520.
+news Your CNC mill did the Milling for 3 copies.
+news Power and upkeep for your machines: $45.
+news Finished a Pistol.
+news Finished a Pistol.
+news Finished a Pistol.
+news Paid $190 in wages.
+news Sold a Pistol online for $520 to Priya Y. (Duluth, MN).
+news New 4-star review of the Pistol.
+news New contract offered: Patrol rifles for the state police (State Police, Troop C, $28530).
+news Sold 5 boxes of accessories (magazines, ammunition, holsters...): $225.
+news Rent and upkeep on your properties: $150.
+== day 57
+counter 518 form 0 scan VALID check PROCEED
+counter 518 sell Pistol 819: 1 
+counter 519 paperwork PROCEED
+counter 519 sell Pistol 783: 1 
+accepted demo 517 Patrol rifles for the state police (State Police, Troop C) x10 hands 2
+news Day 58.
+news Power and upkeep for your machines: $45.
+news Paid $190 in wages.
+news Rent and upkeep on your properties: $150.
+news Taxes for the week: $577 (21.0% of $2746 profit).
+== day 58
+build rifles 1 
+counter 536 form 0 scan VALID check PROCEED
+counter 536 sell Pistol 693: 0 none in stock
+counter 537 paperwork PROCEED
+counter 537 sell Rifle 1080: 0 none in stock
+deliver 338 Pistol: 0 You need 1 built and in stock.
+deliver demo 517 Rifle: 0 Passed their bench test. Now the range demonstration: hit the paper 12 times in 20 rounds.
+news Day 59. Online sales yesterday: $3450.
+news Your CNC mill did the Milling for 2 copies.
+news Power and upkeep for your machines: $45.
+news Finished a Rifle.
+news Finished a Rifle.
+news Paid $190 in wages.
+news Sold a Rifle online for $1150 to Tomas O. (Boise, ID).
+news New 4-star review of the Rifle.
+news Sold a Rifle online for $1150 to Bea Y. (Bangor, ME).
+news New 5-star review of the Rifle.
+news Sold a Rifle online for $1150 to Delbert G. (Flagstaff, AZ).
+news Rent and upkeep on your properties: $150.
+== day 59
+counter 554 form 0 scan VALID check PROCEED
+counter 554 sell Pistol 1179: 0 none in stock
+counter 555 paperwork PROCEED
+counter 555 sell Rifle 1368: 0 "Bit light for what I need."
+demo 517: 0 The demonstration fell short: 9 hits in 20 rounds (they want 12). You can try again before the deadline.
+news Day 60. Online sales yesterday: $2300.
+news Power and upkeep for your machines: $45.
+news Paid $190 in wages.
+news Sold a Rifle online for $1150 to Arturo U. (Dothan, AL).
+news Sold a Rifle online for $1150 to Tamsin D. (Flagstaff, AZ).
+news New contract offered: Rifles for a hunting lodge (Big Sky Outfitters, $4670).
+news Rent and upkeep on your properties: $150.
+== day 60
+accessories 1 
+ammo 1 
+counter 570 form 0 scan VALID check PROCEED
+counter 570 sell Rifle 1179: 0 "Bit light for what I need."
+counter 571 paperwork PROCEED
+counter 571 sell Pistol 648: 0 none in stock
+deliver 338 Pistol: 0 You need 1 built and in stock.
+demo 517: 1 Delivered and paid $28530. The demonstration went well: 14 hits in 20 rounds.
+news Day 61.
+news Power and upkeep for your machines: $45.
+news Paid $190 in wages.
+news Missed the deadline: A pocket pistol for Luis B. (Dothan, AL). Your reputation took a knock.
+news Sold 5 boxes of accessories (magazines, ammunition, holsters...): $225.
+news Rent and upkeep on your properties: $150.
+status work 15.995349 tax 21 tier National brand room 5 staff room 3 upkeep 150 chance 0.42
+json day 60
+{
+ "accPrice": 45.0,
+ "accessories": 0,
+ "ammo": 39,
+ "ammoPrice": 24.0,
+ "badForms": 0,
+ "builds": [],
+ "candidates": [
+  {
+   "days": 0,
+   "name": "Bea Brandt",
+   "skill": 0.42512498140335103,
+   "specialty": "machinist",
+   "wage": 200.0
+  },
+  {
+   "days": 0,
+   "name": "Marisol Larsen",
+   "skill": 0.5845178747177127,
+   "specialty": "assembler",
+   "wage": 240.0
+  },
+  {
+   "days": 0,
+   "name": "Gus Mbeki",
+   "skill": 0.5285413348674777,
+   "specialty": "finisher",
+   "wage": 225.0
+  }
+ ],
+ "candidatesDay": 59,
+ "contracts": [
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Hank Y. (Macon, GA)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 11,
+   "hands": 2,
+   "id": 1,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1760.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A deer rifle",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "For steel matches: accurate, soft-shooting, and it must not jam.",
+   "client": "Tomas V. (Amarillo, TX)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 20,
+   "hands": 1,
+   "id": 35,
+   "maxEnergy": 800.0,
+   "maxJam": 1.5,
+   "maxKg": 0.0,
+   "maxMoa": 4.0,
+   "minCapacity": 10,
+   "minEnergy": 300.0,
+   "pay": 1020.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A competition pistol",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Hank C. (Amarillo, TX)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 26,
+   "hands": 2,
+   "id": 50,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1500.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A deer rifle",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "I want a handgun that hits like a truck. Weight and kick don't scare me.",
+   "client": "Floyd Y. (Ely, NV)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 33,
+   "hands": 1,
+   "id": 127,
+   "maxEnergy": 0.0,
+   "maxJam": 8.0,
+   "maxKg": 0.0,
+   "maxMoa": 0.0,
+   "minCapacity": 0,
+   "minEnergy": 1000.0,
+   "pay": 1170.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A big-bore revolver substitute",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "A rifle for whitetail out to 200 yards. Accuracy matters more than anything.",
+   "client": "Tamsin Q. (Spokane, WA)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 40,
+   "hands": 2,
+   "id": 143,
+   "maxEnergy": 0.0,
+   "maxJam": 6.0,
+   "maxKg": 0.0,
+   "maxMoa": 2.5,
+   "minCapacity": 0,
+   "minEnergy": 1800.0,
+   "pay": 1760.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A deer rifle",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "I want a handgun that hits like a truck. Weight and kick don't scare me.",
+   "client": "Delbert Z. (Spokane, WA)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 49,
+   "hands": 1,
+   "id": 213,
+   "maxEnergy": 0.0,
+   "maxJam": 8.0,
+   "maxKg": 0.0,
+   "maxMoa": 0.0,
+   "minCapacity": 0,
+   "minEnergy": 1000.0,
+   "pay": 1050.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A big-bore revolver substitute",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "For steel matches: accurate, soft-shooting, and it must not jam.",
+   "client": "Tomas E. (Boise, ID)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 55,
+   "hands": 1,
+   "id": 256,
+   "maxEnergy": 800.0,
+   "maxJam": 1.5,
+   "maxKg": 0.0,
+   "maxMoa": 4.0,
+   "minCapacity": 10,
+   "minEnergy": 300.0,
+   "pay": 970.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A competition pistol",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "Something small and light I can carry every day. It has to work every time.",
+   "client": "Luis B. (Dothan, AL)",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 60,
+   "hands": 1,
+   "id": 338,
+   "maxEnergy": 700.0,
+   "maxJam": 3.0,
+   "maxKg": 1.0,
+   "maxMoa": 0.0,
+   "minCapacity": 6,
+   "minEnergy": 150.0,
+   "pay": 950.0,
+   "qty": 1,
+   "state": 3,
+   "title": "A pocket pistol",
+   "verdict": "Not delivered in time."
+  },
+  {
+   "brief": "Loaner rifles for our guests. Accurate and dependable.",
+   "client": "Redline Protection",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 71,
+   "hands": 2,
+   "id": 413,
+   "maxEnergy": 0.0,
+   "maxJam": 4.0,
+   "maxKg": 9.0,
+   "maxMoa": 3.0,
+   "minCapacity": 3,
+   "minEnergy": 1800.0,
+   "pay": 6340.0,
+   "qty": 5,
+   "state": 0,
+   "title": "Rifles for a hunting lodge",
+   "verdict": ""
+  },
+  {
+   "brief": "Rifles for our troopers' cars: accurate and reliable. A range demonstration first.",
+   "client": "State Police, Troop C",
+   "delivered": "Rifle",
+   "demo": true,
+   "dueDay": 78,
+   "hands": 2,
+   "id": 517,
+   "maxEnergy": 3500.0,
+   "maxJam": 2.0,
+   "maxKg": 0.0,
+   "maxMoa": 3.0,
+   "minCapacity": 20,
+   "minEnergy": 1200.0,
+   "pay": 28530.0,
+   "qty": 10,
+   "state": 2,
+   "title": "Patrol rifles for the state police",
+   "verdict": "Delivered and paid $28530. The demonstration went well: 14 hits in 20 rounds."
+  },
+  {
+   "brief": "Loaner rifles for our guests. Accurate and dependable.",
+   "client": "Big Sky Outfitters",
+   "delivered": "",
+   "demo": false,
+   "dueDay": 73,
+   "hands": 2,
+   "id": 569,
+   "maxEnergy": 0.0,
+   "maxJam": 4.0,
+   "maxKg": 9.0,
+   "maxMoa": 3.0,
+   "minCapacity": 3,
+   "minEnergy": 1800.0,
+   "pay": 4670.0,
+   "qty": 3,
+   "state": 0,
+   "title": "Rifles for a hunting lodge",
+   "verdict": ""
+  }
+ ],
+ "day": 61,
+ "flawed": {},
+ "gunsmithCareer": 1,
+ "here": 3,
+ "hoursPerDay": 8.0,
+ "jobs": [],
+ "listings": [
+  {
+   "active": true,
+   "gun": "Pistol",
+   "price": 520.0,
+   "sold": 19
+  },
+  {
+   "active": true,
+   "gun": "Rifle",
+   "price": 1150.0,
+   "sold": 19
+  }
+ ],
+ "machines": {
+  "cnc": 1
+ },
+ "money": 63008.02497975253,
+ "news": [
+  "Day 61.",
+  "Power and upkeep for your machines: $45.",
+  "Paid $190 in wages.",
+  "Missed the deadline: A pocket pistol for Luis B. (Dothan, AL). Your reputation took a knock.",
+  "Sold 5 boxes of accessories (magazines, ammunition, holsters...): $225.",
+  "Rent and upkeep on your properties: $150."
+ ],
+ "nextId": 609,
+ "properties": [
+  {
+   "address": "2271 Orchardgate Way, Amarillo, TX 79101",
+   "city": 5,
+   "id": 2,
+   "kind": "shack",
+   "name": "",
+   "rating": 2.5,
+   "role": "both",
+   "shown": [
+    "Pistol"
+   ],
+   "stations": {
+    "bench": 2,
+    "cnc": 1,
+    "counter": 1,
+    "lathe": 1,
+    "mill": 1,
+    "qc": 1
+   }
+  },
+  {
+   "address": "6856 E Carrowwick Cir, Ste 100, Los Angeles, CA 90012",
+   "city": 12,
+   "id": 3,
+   "kind": "retail",
+   "name": "",
+   "rating": 4.0,
+   "role": "store",
+   "shown": [
+    "Rifle",
+    "Pistol"
+   ],
+   "stations": {
+    "counter": 1
+   }
+  }
+ ],
+ "reputation": 67.40000000000009,
+ "reviews": [
+  {
+   "day": 1,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Happy with it. Jammed 5 times in 312 rounds. Needs work. Soft shooter.",
+   "who": "Shonda D. (Macon, GA)"
+  },
+  {
+   "day": 3,
+   "gun": "Pistol",
+   "stars": 3,
+   "text": "Does the job, mostly. Couldn't get through a magazine without a jam (44 in 357 rounds). Gentle on the hands. Overpriced for what it is. Mine must be a lemon.",
+   "who": "Dale G. (Tulsa, OK)"
+  },
+  {
+   "day": 7,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Good piece. Jammed 4 times in 218 rounds. Needs work. Soft shooter.",
+   "who": "Darnell W. (Boise, ID)"
+  },
+  {
+   "day": 9,
+   "gun": "Rifle",
+   "stars": 2,
+   "text": "Not great. Couldn't get through a magazine without a jam (35 in 283 rounds). Barely moves when it fires. Overpriced for what it is. Mine must be a lemon.",
+   "who": "Lucia C. (Spokane, WA)"
+  },
+  {
+   "day": 12,
+   "gun": "Pistol",
+   "stars": 3,
+   "text": "It's okay. Couldn't get through a magazine without a jam (38 in 269 rounds). Gentle on the hands. Overpriced for what it is. Mine must be a lemon.",
+   "who": "Aiyana V. (Duluth, MN)"
+  },
+  {
+   "day": 12,
+   "gun": "Rifle",
+   "stars": 4,
+   "text": "Good piece. Jammed 8 times in 305 rounds. Needs work. Soft shooter.",
+   "who": "Bea K. (Amarillo, TX)"
+  },
+  {
+   "day": 16,
+   "gun": "Pistol",
+   "stars": 5,
+   "text": "Buying another. 1 stoppage in 344 rounds. Not bad. Shipped fast, well packed. Soft shooter.",
+   "who": "Delbert B. (Ely, NV)"
+  },
+  {
+   "day": 16,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Happy with it. Jammed 4 times in 422 rounds. Needs work. Took it to the range with my dad, he wants one now. Barely moves when it fires.",
+   "who": "Bo F. (Casper, WY)"
+  },
+  {
+   "day": 23,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Solid gun. 2 stoppages in 196 rounds. Not bad. Gentle on the hands.",
+   "who": "Lucia G. (Casper, WY)"
+  },
+  {
+   "day": 28,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Solid gun. Jammed 5 times in 434 rounds. Needs work. Soft shooter.",
+   "who": "Delbert W. (Boise, ID)"
+  },
+  {
+   "day": 33,
+   "gun": "Rifle",
+   "stars": 3,
+   "text": "Does the job, mostly. Couldn't get through a magazine without a jam (15 in 342 rounds). Gentle on the hands.",
+   "who": "Aiyana X. (Amarillo, TX)"
+  },
+  {
+   "day": 39,
+   "gun": "Rifle",
+   "stars": 4,
+   "text": "Solid gun. Couldn't get through a magazine without a jam (13 in 477 rounds). Soft shooter.",
+   "who": "Bo B. (Ely, NV)"
+  },
+  {
+   "day": 40,
+   "gun": "Rifle",
+   "stars": 4,
+   "text": "Solid gun. Jammed 7 times in 370 rounds. Needs work. Feels good in the hand. Barely moves when it fires.",
+   "who": "Alex D. (Casper, WY)"
+  },
+  {
+   "day": 45,
+   "gun": "Rifle",
+   "stars": 3,
+   "text": "It's okay. Couldn't get through a magazine without a jam (23 in 184 rounds). Trigger breaks nice and crisp. Soft shooter. Overpriced for what it is. Mine must be a lemon.",
+   "who": "Shonda Z. (Boise, ID)"
+  },
+  {
+   "day": 48,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Good piece. Jammed 8 times in 443 rounds. Needs work. Gentle on the hands.",
+   "who": "Jo S. (Billings, MT)"
+  },
+  {
+   "day": 51,
+   "gun": "Rifle",
+   "stars": 4,
+   "text": "Solid gun. Couldn't get through a magazine without a jam (16 in 410 rounds). Gentle on the hands.",
+   "who": "Bea Z. (Spokane, WA)"
+  },
+  {
+   "day": 52,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Good piece. Jammed 4 times in 293 rounds. Needs work. Trigger breaks nice and crisp. Soft shooter.",
+   "who": "Earl H. (Dothan, AL)"
+  },
+  {
+   "day": 56,
+   "gun": "Pistol",
+   "stars": 4,
+   "text": "Happy with it. Jammed 6 times in 228 rounds. Needs work. Soft shooter.",
+   "who": "Priya Y. (Duluth, MN)"
+  },
+  {
+   "day": 58,
+   "gun": "Rifle",
+   "stars": 4,
+   "text": "Good piece. Jammed 3 times in 342 rounds. Needs work. Feels good in the hand. More accurate than I am. Barely moves when it fires.",
+   "who": "Tomas O. (Boise, ID)"
+  },
+  {
+   "day": 58,
+   "gun": "Rifle",
+   "stars": 5,
+   "text": "Buying another. Jammed 3 times in 202 rounds. Needs work. Shipped fast, well packed. Tight little groups at 100. Gentle on the hands.",
+   "who": "Bea Y. (Bangor, ME)"
+  }
+ ],
+ "rng": 1001270087,
+ "sheets": {
+  "Pistol": {
+   "barrelMm": 90.0,
+   "buildHours": 7.200000000000003,
+   "caliber": ".380 ACP",
+   "capacity": 7,
+   "cheats": "",
+   "energy": 258.6075,
+   "fired": 30,
+   "jamRate": 1.5,
+   "manual": false,
+   "massKg": 0.9163735024999999,
+   "materialCost": 89.99296405999999,
+   "moa": 4.333333333333334,
+   "parts": 29,
+   "posed": true,
+   "rated": true,
+   "recoil": 2.627449389829995,
+   "steps": [
+    {
+     "hours": 2.9672727272727286,
+     "kind": "mill",
+     "part": "Frame (right)",
+     "parts": 20,
+     "shape": [
+      [
+       -74.6,
+       -29.1
+      ],
+      [
+       -74.6,
+       -29.4
+      ],
+      [
+       -74.5,
+       -29.7
+      ],
+      [
+       -74.4,
+       -30.1
+      ],
+      [
+       -74.2,
+       -30.4
+      ],
+      [
+       -73.9,
+       -30.6
+      ],
+      [
+       -73.6,
+       -30.8
+      ],
+      [
+       -73.3,
+       -30.9
+      ],
+      [
+       -73.0,
+       -31.0
+      ],
+      [
+       -72.6,
+       -31.1
+      ],
+      [
+       83.4,
+       -31.1
+      ],
+      [
+       83.7,
+       -31.0
+      ],
+      [
+       84.1,
+       -30.9
+      ],
+      [
+       84.4,
+       -30.8
+      ],
+      [
+       84.7,
+       -30.6
+      ],
+      [
+       84.9,
+       -30.4
+      ],
+      [
+       85.1,
+       -30.1
+      ],
+      [
+       85.2,
+       -29.7
+      ],
+      [
+       85.3,
+       -29.4
+      ],
+      [
+       85.4,
+       -29.1
+      ],
+      [
+       85.4,
+       -22.1
+      ],
+      [
+       85.3,
+       -21.7
+      ],
+      [
+       85.2,
+       -21.4
+      ],
+      [
+       85.1,
+       -21.1
+      ],
+      [
+       84.9,
+       -20.8
+      ],
+      [
+       84.7,
+       -20.5
+      ],
+      [
+       84.4,
+       -20.3
+      ],
+      [
+       84.1,
+       -20.2
+      ],
+      [
+       83.7,
+       -20.1
+      ],
+      [
+       83.4,
+       -20.1
+      ],
+      [
+       47.0,
+       -20.1
+      ],
+      [
+       46.5,
+       -20.0
+      ],
+      [
+       46.0,
+       -19.9
+      ],
+      [
+       45.6,
+       -19.7
+      ],
+      [
+       45.1,
+       -19.4
+      ],
+      [
+       44.8,
+       -19.1
+      ],
+      [
+       44.5,
+       -18.7
+      ],
+      [
+       42.3,
+       -15.4
+      ],
+      [
+       42.0,
+       -15.0
+      ],
+      [
+       41.6,
+       -14.7
+      ],
+      [
+       41.2,
+       -14.4
+      ],
+      [
+       40.7,
+       -14.2
+      ],
+      [
+       40.3,
+       -14.1
+      ],
+      [
+       39.8,
+       -14.1
+      ],
+      [
+       27.4,
+       -14.1
+      ],
+      [
+       19.4,
+       45.6
+      ],
+      [
+       19.3,
+       45.9
+      ],
+      [
+       19.2,
+       46.2
+      ],
+      [
+       18.2,
+       48.3
+      ],
+      [
+       18.0,
+       48.7
+      ],
+      [
+       17.6,
+       49.0
+      ],
+      [
+       17.3,
+       49.4
+      ],
+      [
+       16.9,
+       49.6
+      ],
+      [
+       16.4,
+       49.8
+      ],
+      [
+       16.0,
+       49.9
+      ],
+      [
+       15.5,
+       49.9
+      ],
+      [
+       -17.7,
+       49.9
+      ],
+      [
+       -18.2,
+       49.9
+      ],
+      [
+       -18.6,
+       49.8
+      ],
+      [
+       -19.0,
+       49.6
+      ],
+      [
+       -19.4,
+       49.4
+      ],
+      [
+       -23.9,
+       46.4
+      ],
+      [
+       -24.2,
+       46.2
+      ],
+      [
+       -24.4,
+       46.0
+      ],
+      [
+       -24.6,
+       45.7
+      ],
+      [
+       -24.7,
+       45.4
+      ],
+      [
+       -24.8,
+       45.1
+      ],
+      [
+       -36.6,
+       -20.1
+      ],
+      [
+       -72.6,
+       -20.1
+      ],
+      [
+       -73.0,
+       -20.1
+      ],
+      [
+       -73.3,
+       -20.2
+      ],
+      [
+       -73.6,
+       -20.3
+      ],
+      [
+       -73.9,
+       -20.5
+      ],
+      [
+       -74.2,
+       -20.8
+      ],
+      [
+       -74.4,
+       -21.1
+      ],
+      [
+       -74.5,
+       -21.4
+      ],
+      [
+       -74.6,
+       -21.7
+      ],
+      [
+       -74.6,
+       -22.1
+      ]
+     ]
+    },
+    {
+     "hours": 1.0014545454545456,
+     "kind": "weld",
+     "part": "Slide wall (left)",
+     "parts": 3,
+     "shape": [
+      [
+       -73.5,
+       -6.5
+      ],
+      [
+       -73.5,
+       -7.0
+      ],
+      [
+       -73.3,
+       -7.5
+      ],
+      [
+       -73.1,
+       -8.0
+      ],
+      [
+       -72.8,
+       -8.4
+      ],
+      [
+       -72.4,
+       -8.8
+      ],
+      [
+       -72.0,
+       -9.1
+      ],
+      [
+       -71.5,
+       -9.3
+      ],
+      [
+       -71.0,
+       -9.5
+      ],
+      [
+       -70.5,
+       -9.5
+      ],
+      [
+       70.5,
+       -9.5
+      ],
+      [
+       71.0,
+       -9.5
+      ],
+      [
+       71.5,
+       -9.3
+      ],
+      [
+       72.0,
+       -9.1
+      ],
+      [
+       72.4,
+       -8.8
+      ],
+      [
+       72.8,
+       -8.4
+      ],
+      [
+       73.1,
+       -8.0
+      ],
+      [
+       73.3,
+       -7.5
+      ],
+      [
+       73.5,
+       -7.0
+      ],
+      [
+       73.5,
+       -6.5
+      ],
+      [
+       73.5,
+       9.5
+      ],
+      [
+       -73.5,
+       9.5
+      ]
+     ]
+    },
+    {
+     "hours": 1.3352727272727276,
+     "kind": "fold",
+     "part": "Striker",
+     "parts": 9,
+     "shape": [
+      [
+       -25.2,
+       -1.0
+      ],
+      [
+       24.6,
+       -1.0
+      ],
+      [
+       24.7,
+       -1.0
+      ],
+      [
+       24.8,
+       -1.0
+      ],
+      [
+       25.0,
+       -0.9
+      ],
+      [
+       25.1,
+       -0.8
+      ],
+      [
+       25.2,
+       -0.7
+      ],
+      [
+       25.3,
+       -0.6
+      ],
+      [
+       25.3,
+       -0.5
+      ],
+      [
+       25.4,
+       -0.3
+      ],
+      [
+       25.4,
+       -0.2
+      ],
+      [
+       25.4,
+       0.2
+      ],
+      [
+       25.4,
+       0.3
+      ],
+      [
+       25.3,
+       0.5
+      ],
+      [
+       25.3,
+       0.6
+      ],
+      [
+       25.2,
+       0.7
+      ],
+      [
+       25.1,
+       0.8
+      ],
+      [
+       25.0,
+       0.9
+      ],
+      [
+       24.8,
+       1.0
+      ],
+      [
+       24.7,
+       1.0
+      ],
+      [
+       24.6,
+       1.0
+      ],
+      [
+       -25.2,
+       1.0
+      ]
+     ]
+    },
+    {
+     "hours": 0.8160000000000002,
+     "kind": "heat",
+     "part": "the bolt and springs",
+     "parts": 7,
+     "shape": []
+    }
+   ],
+   "twoHands": false,
+   "velocity": 290.0
+  },
+  "Rifle": {
+   "barrelMm": 300.0,
+   "buildHours": 5.900000000000001,
+   "caliber": "5.56x45mm",
+   "capacity": 30,
+   "cheats": "",
+   "energy": 1767.2,
+   "fired": 30,
+   "jamRate": 0.5,
+   "manual": false,
+   "massKg": 1.0,
+   "materialCost": 253.43794311999994,
+   "moa": 1.5,
+   "parts": 24,
+   "posed": true,
+   "rated": true,
+   "recoil": 0.6233385291268614,
+   "steps": [
+    {
+     "hours": 3.1499173553719015,
+     "kind": "mill",
+     "part": "Stock",
+     "parts": 19,
+     "shape": [
+      [
+       121.5,
+       -41.4
+      ],
+      [
+       -122.7,
+       -31.6
+      ],
+      [
+       -123.7,
+       -31.5
+      ],
+      [
+       -124.7,
+       -31.2
+      ],
+      [
+       -125.6,
+       -30.7
+      ],
+      [
+       -126.4,
+       -30.1
+      ],
+      [
+       -127.1,
+       -29.4
+      ],
+      [
+       -127.7,
+       -28.6
+      ],
+      [
+       -128.1,
+       -27.6
+      ],
+      [
+       -128.4,
+       -26.6
+      ],
+      [
+       -128.5,
+       -25.6
+      ],
+      [
+       -128.5,
+       53.6
+      ],
+      [
+       -128.4,
+       54.6
+      ],
+      [
+       -128.1,
+       55.7
+      ],
+      [
+       -127.7,
+       56.6
+      ],
+      [
+       -127.1,
+       57.5
+      ],
+      [
+       -126.3,
+       58.2
+      ],
+      [
+       -125.5,
+       58.8
+      ],
+      [
+       -124.5,
+       59.2
+      ],
+      [
+       -123.5,
+       59.5
+      ],
+      [
+       -122.5,
+       59.6
+      ],
+      [
+       -99.1,
+       59.6
+      ],
+      [
+       -98.5,
+       59.6
+      ],
+      [
+       -97.9,
+       59.4
+      ],
+      [
+       68.5,
+       5.6
+      ],
+      [
+       71.6,
+       4.8
+      ],
+      [
+       74.7,
+       4.6
+      ],
+      [
+       167.4,
+       4.6
+      ],
+      [
+       168.9,
+       4.7
+      ],
+      [
+       170.5,
+       5.1
+      ],
+      [
+       171.9,
+       5.7
+      ],
+      [
+       173.3,
+       6.5
+      ],
+      [
+       174.5,
+       7.5
+      ],
+      [
+       194.4,
+       27.4
+      ],
+      [
+       194.8,
+       27.8
+      ],
+      [
+       195.4,
+       28.2
+      ],
+      [
+       195.9,
+       28.4
+      ],
+      [
+       196.6,
+       28.6
+      ],
+      [
+       197.2,
+       28.6
+      ],
+      [
+       206.0,
+       28.6
+      ],
+      [
+       206.6,
+       28.6
+      ],
+      [
+       207.2,
+       28.4
+      ],
+      [
+       207.8,
+       28.1
+      ],
+      [
+       208.4,
+       27.8
+      ],
+      [
+       208.9,
+       27.4
+      ],
+      [
+       209.3,
+       26.9
+      ],
+      [
+       209.6,
+       26.3
+      ],
+      [
+       209.8,
+       25.7
+      ],
+      [
+       209.9,
+       25.1
+      ],
+      [
+       212.8,
+       0.5
+      ],
+      [
+       212.9,
+       -0.6
+      ],
+      [
+       212.7,
+       -1.6
+      ],
+      [
+       212.4,
+       -2.6
+      ],
+      [
+       211.9,
+       -3.5
+      ],
+      [
+       211.3,
+       -4.3
+      ],
+      [
+       210.5,
+       -5.0
+      ],
+      [
+       209.6,
+       -5.5
+      ],
+      [
+       208.7,
+       -5.9
+      ],
+      [
+       207.7,
+       -6.2
+      ],
+      [
+       121.5,
+       -17.4
+      ]
+     ]
+    },
+    {
+     "hours": 0.37301652892561976,
+     "kind": "weld",
+     "part": "Bolt",
+     "parts": 2,
+     "shape": [
+      [
+       -48.1,
+       -2.7
+      ],
+      [
+       -48.1,
+       -3.1
+      ],
+      [
+       -48.0,
+       -3.4
+      ],
+      [
+       -47.9,
+       -3.7
+      ],
+      [
+       -47.7,
+       -4.0
+      ],
+      [
+       -47.4,
+       -4.3
+      ],
+      [
+       -47.1,
+       -4.5
+      ],
+      [
+       -46.8,
+       -4.6
+      ],
+      [
+       -46.5,
+       -4.7
+      ],
+      [
+       -46.1,
+       -4.7
+      ],
+      [
+       61.4,
+       -4.7
+      ],
+      [
+       61.4,
+       -4.7
+      ],
+      [
+       61.5,
+       -4.7
+      ],
+      [
+       61.6,
+       -4.7
+      ],
+      [
+       61.7,
+       -4.6
+      ],
+      [
+       61.7,
+       -4.5
+      ],
+      [
+       61.8,
+       -4.5
+      ],
+      [
+       61.8,
+       -4.4
+      ],
+      [
+       61.8,
+       -4.3
+      ],
+      [
+       61.9,
+       -4.2
+      ],
+      [
+       61.9,
+       1.8
+      ],
+      [
+       10.2,
+       1.8
+      ],
+      [
+       10.2,
+       6.3
+      ],
+      [
+       -46.1,
+       6.3
+      ],
+      [
+       -46.5,
+       6.2
+      ],
+      [
+       -46.8,
+       6.2
+      ],
+      [
+       -47.1,
+       6.0
+      ],
+      [
+       -47.4,
+       5.8
+      ],
+      [
+       -47.7,
+       5.6
+      ],
+      [
+       -47.9,
+       5.3
+      ],
+      [
+       -48.0,
+       5.0
+      ],
+      [
+       -48.1,
+       4.6
+      ],
+      [
+       -48.1,
+       4.3
+      ]
+     ]
+    },
+    {
+     "hours": 0.8289256198347107,
+     "kind": "fold",
+     "part": "Receiver wall (left)",
+     "parts": 5,
+     "shape": [
+      [
+       -100.0,
+       -9.0
+      ],
+      [
+       100.0,
+       -9.0
+      ],
+      [
+       100.0,
+       9.0
+      ],
+      [
+       -100.0,
+       9.0
+      ]
+     ]
+    },
+    {
+     "hours": 0.6631404958677686,
+     "kind": "heat",
+     "part": "the bolt and springs",
+     "parts": 5,
+     "shape": []
+    }
+   ],
+   "twoHands": true,
+   "velocity": 940.0
+  }
+ },
+ "shopTier": 0,
+ "staff": [
+  {
+   "days": 46,
+   "name": "Earl Abernathy",
+   "skill": 0.5317661261558534,
+   "specialty": "machinist",
+   "wage": 190.0
+  }
+ ],
+ "stations": {
+  "bench": 2,
+  "cnc": 1,
+  "counter": 2,
+  "lathe": 1,
+  "mill": 1,
+  "qc": 1
+ },
+ "stock": {},
+ "taxDay": 57,
+ "taxable": 32681.12411376,
+ "taxesPaid": 2319.427999474239,
+ "walkins": [
+  {
+   "address": "9821 W Shalehaven St, Houston, TX 77002",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Cleveland, OH",
+   "budget": 700.0,
+   "checked": false,
+   "dob": "06/16/1965",
+   "flaws": [
+    "unsigned"
+   ],
+   "hands": 0,
+   "height": "5' 9\"",
+   "id": 589,
+   "idAddress": "9821 W Shalehaven St, Houston, TX 77002",
+   "idDob": "06/16/1965",
+   "idExpires": "10/2035",
+   "idName": "Priya Z. Quinlan",
+   "idNumber": "SR-8631835-H",
+   "idState": "TX",
+   "interest": "Pistol",
+   "maxEnergy": 500.0,
+   "minEnergy": 0.0,
+   "name": "Priya Z. Quinlan",
+   "prop": 2,
+   "request": "Just something fun to plink with.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": false,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "128 lb"
+  },
+  {
+   "address": "5718 68th St, Houston, TX 77002",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Roanoke, VA",
+   "budget": 730.0,
+   "checked": false,
+   "dob": "08/13/1992",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 10\"",
+   "id": 590,
+   "idAddress": "5718 68th St, Houston, TX 77002",
+   "idDob": "08/13/1992",
+   "idExpires": "09/2032",
+   "idName": "Mei O. Abernathy",
+   "idNumber": "KR-1647687-I",
+   "idState": "TX",
+   "interest": "Pistol",
+   "maxEnergy": 0.0,
+   "minEnergy": 400.0,
+   "name": "Mei O. Abernathy",
+   "prop": 2,
+   "request": "Something for home defense.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "123 lb"
+  },
+  {
+   "address": "3279 W Alderford Rd, Austin, TX 78705",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Des Moines, IA",
+   "budget": 650.0,
+   "checked": false,
+   "dob": "05/06/1999",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 6\"",
+   "id": 591,
+   "idAddress": "3279 W Alderford Rd, Austin, TX 78705",
+   "idDob": "05/06/1999",
+   "idExpires": "05/2034",
+   "idName": "Tomas S. Castillo",
+   "idNumber": "MA-6912839-W",
+   "idState": "TX",
+   "interest": "Pistol",
+   "maxEnergy": 500.0,
+   "minEnergy": 0.0,
+   "name": "Tomas S. Castillo",
+   "prop": 2,
+   "request": "Just something fun to plink with.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "193 lb"
+  },
+  {
+   "address": "5497 Vesperfield Way, San Antonio, TX 78205",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Charleston, WV",
+   "budget": 850.0,
+   "checked": false,
+   "dob": "02/17/1963",
+   "flaws": [],
+   "hands": 0,
+   "height": "6' 3\"",
+   "id": 592,
+   "idAddress": "5497 Vesperfield Way, San Antonio, TX 78205",
+   "idDob": "02/17/1963",
+   "idExpires": "03/2032",
+   "idName": "Gus V. Okafor",
+   "idNumber": "HG-4207866-E",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 500.0,
+   "minEnergy": 0.0,
+   "name": "Gus V. Okafor",
+   "prop": 2,
+   "request": "Just something fun to plink with.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "179 lb"
+  },
+  {
+   "address": "3307 W Mercerwick Cir, El Paso, TX 79901",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Birmingham, AL",
+   "budget": 1300.0,
+   "checked": false,
+   "dob": "04/17/1962",
+   "flaws": [],
+   "hands": 2,
+   "height": "5' 9\"",
+   "id": 593,
+   "idAddress": "3307 W Mercerwick Cir, El Paso, TX 79901",
+   "idDob": "04/17/1962",
+   "idExpires": "03/2036",
+   "idName": "Bea W. Duval",
+   "idNumber": "AG-8190053-O",
+   "idState": "TX",
+   "interest": "Pistol",
+   "maxEnergy": 0.0,
+   "minEnergy": 1800.0,
+   "name": "Bea W. Duval",
+   "prop": 2,
+   "request": "A deer rifle for the season.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "165 lb"
+  },
+  {
+   "address": "9031 Cutlergate Pass, Dallas, TX 75201",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Detroit, MI",
+   "budget": 760.0,
+   "checked": false,
+   "dob": "12/20/1952",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 1\"",
+   "id": 594,
+   "idAddress": "9031 Cutlergate Pass, Dallas, TX 75201",
+   "idDob": "12/20/1952",
+   "idExpires": "07/2037",
+   "idName": "Priya C. Duval",
+   "idNumber": "EA-4351202-Y",
+   "idState": "TX",
+   "interest": "Pistol",
+   "maxEnergy": 0.0,
+   "minEnergy": 400.0,
+   "name": "Priya C. Duval",
+   "prop": 2,
+   "request": "Something for home defense.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "202 lb"
+  },
+  {
+   "address": "3736 S Granite Way, Houston, TX 77002",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Philadelphia, PA",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "08/21/1954",
+   "flaws": [],
+   "hands": 1,
+   "height": "5' 8\"",
+   "id": 595,
+   "idAddress": "3736 S Granite Way, Houston, TX 77002",
+   "idDob": "08/21/1954",
+   "idExpires": "04/2033",
+   "idName": "Aiyana X. Brandt",
+   "idNumber": "NU-0904211-V",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 700.0,
+   "minEnergy": 150.0,
+   "name": "Aiyana X. Brandt",
+   "prop": 2,
+   "qty": 2,
+   "request": "Stocking up. Ammo, please.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "want": "ammo",
+   "weight": "145 lb"
+  },
+  {
+   "address": "226 N Briarbrook Trl, Charleston, WV 25301",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Flagstaff, AZ",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "06/11/1950",
+   "flaws": [],
+   "hands": 2,
+   "height": "5' 4\"",
+   "id": 596,
+   "idAddress": "226 N Briarbrook Trl, Charleston, WV 25301",
+   "idDob": "06/11/1950",
+   "idExpires": "09/2035",
+   "idName": "Rusty I. Castillo",
+   "idNumber": "RL-4436842-X",
+   "idState": "WV",
+   "interest": "",
+   "jobHours": 1.0,
+   "jobPay": 50.0,
+   "maxEnergy": 2500.0,
+   "minEnergy": 400.0,
+   "name": "Rusty I. Castillo",
+   "prop": 2,
+   "qty": 1,
+   "request": "Could you give my deer rifle a proper clean? It's filthy.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "theirGun": "deer rifle",
+   "trouble": "",
+   "txn": "",
+   "want": "cleaning",
+   "weight": "243 lb"
+  },
+  {
+   "address": "7857 W Prairiecreek Cir, El Paso, TX 79901",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Phoenix, AZ",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "01/10/1962",
+   "flaws": [],
+   "hands": 1,
+   "height": "5' 6\"",
+   "id": 597,
+   "idAddress": "7857 W Prairiecreek Cir, El Paso, TX 79901",
+   "idDob": "01/10/1962",
+   "idExpires": "07/2037",
+   "idName": "Lucia V. Castillo",
+   "idNumber": "DX-8129167-Z",
+   "idState": "TX",
+   "interest": "",
+   "jobHours": 2.25,
+   "jobPay": 95.0,
+   "maxEnergy": 700.0,
+   "minEnergy": 150.0,
+   "name": "Lucia V. Castillo",
+   "prop": 2,
+   "qty": 1,
+   "request": "The service revolver keeps jamming. I think it just needs a good clean.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "theirGun": "service revolver",
+   "trouble": "",
+   "txn": "",
+   "want": "cleaning",
+   "weight": "205 lb"
+  },
+  {
+   "address": "1099 Granitegate Trl, El Paso, TX 79901",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Pittsburgh, PA",
+   "budget": 1170.0,
+   "checked": false,
+   "dob": "08/15/1967",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 4\"",
+   "id": 598,
+   "idAddress": "1099 Granitegate Trl, El Paso, TX 79901",
+   "idDob": "08/15/1967",
+   "idExpires": "12/2036",
+   "idName": "Bo B. Sato",
+   "idNumber": "PC-2939711-K",
+   "idState": "TX",
+   "interest": "Rifle",
+   "maxEnergy": 0.0,
+   "minEnergy": 1500.0,
+   "name": "Bo B. Sato",
+   "prop": 3,
+   "request": "Anything with some real punch.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "210 lb"
+  },
+  {
+   "address": "2620 Copperbrook Trl, Dallas, TX 75201",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Charleston, WV",
+   "budget": 860.0,
+   "checked": false,
+   "dob": "08/22/1956",
+   "flaws": [],
+   "hands": 1,
+   "height": "5' 4\"",
+   "id": 599,
+   "idAddress": "2620 Copperbrook Trl, Dallas, TX 75201",
+   "idDob": "08/22/1956",
+   "idExpires": "12/2034",
+   "idName": "Tamsin J. Hensley",
+   "idNumber": "MC-8010007-C",
+   "idState": "TX",
+   "interest": "Pistol",
+   "maxEnergy": 700.0,
+   "minEnergy": 150.0,
+   "name": "Tamsin J. Hensley",
+   "prop": 3,
+   "request": "A carry gun. Small, if you've got it.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "136 lb"
+  },
+  {
+   "address": "6431 W Vespercrest Ave, Austin, TX 78705",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Cleveland, OH",
+   "budget": 1010.0,
+   "checked": false,
+   "dob": "10/03/1952",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 4\"",
+   "id": 600,
+   "idAddress": "6431 W Vespercrest Ave, Austin, TX 78705",
+   "idDob": "10/03/1952",
+   "idExpires": "04/2034",
+   "idName": "Bo G. Hensley",
+   "idNumber": "PU-0205583-E",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 0.0,
+   "minEnergy": 1500.0,
+   "name": "Bo G. Hensley",
+   "prop": 3,
+   "request": "Anything with some real punch.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "178 lb"
+  },
+  {
+   "address": "2734 W Wren St, El Paso, TX 79901",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Denver, CO",
+   "budget": 1100.0,
+   "checked": false,
+   "dob": "01/18/1976",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 3\"",
+   "id": 601,
+   "idAddress": "2734 W Wren St, El Paso, TX 79901",
+   "idDob": "01/18/1976",
+   "idExpires": "07/2038",
+   "idName": "Ingrid E. Ruiz",
+   "idNumber": "BQ-9216448-D",
+   "idState": "TX",
+   "interest": "Pistol",
+   "maxEnergy": 0.0,
+   "minEnergy": 1500.0,
+   "name": "Ingrid E. Ruiz",
+   "prop": 3,
+   "request": "Anything with some real punch.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "146 lb"
+  },
+  {
+   "address": "1252 Kettlecrest Row, Dallas, TX 75201",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Erie, PA",
+   "budget": 720.0,
+   "checked": false,
+   "dob": "08/14/1951",
+   "flaws": [],
+   "hands": 1,
+   "height": "5' 8\"",
+   "id": 602,
+   "idAddress": "1252 Kettlecrest Row, Dallas, TX 75201",
+   "idDob": "08/14/1951",
+   "idExpires": "05/2037",
+   "idName": "Corinne V. Quinlan",
+   "idNumber": "AM-0717605-I",
+   "idState": "TX",
+   "interest": "Rifle",
+   "maxEnergy": 700.0,
+   "minEnergy": 150.0,
+   "name": "Corinne V. Quinlan",
+   "prop": 3,
+   "request": "My first handgun. Something easy to shoot.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "167 lb"
+  },
+  {
+   "address": "510 S Millwood Pass, El Paso, TX 79901",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Richmond, VA",
+   "budget": 1830.0,
+   "checked": false,
+   "dob": "11/01/1964",
+   "flaws": [],
+   "hands": 2,
+   "height": "5' 0\"",
+   "id": 603,
+   "idAddress": "510 S Millwood Pass, El Paso, TX 79901",
+   "idDob": "11/01/1964",
+   "idExpires": "11/2033",
+   "idName": "Yvette T. Abernathy",
+   "idNumber": "AK-7770013-D",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 0.0,
+   "minEnergy": 1800.0,
+   "name": "Yvette T. Abernathy",
+   "prop": 3,
+   "request": "A deer rifle for the season.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "132 lb"
+  },
+  {
+   "address": "2274 Mesahaven Ln, Dallas, TX 75201",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Duluth, MN",
+   "budget": 880.0,
+   "checked": false,
+   "dob": "02/05/1952",
+   "flaws": [],
+   "hands": 0,
+   "height": "5' 10\"",
+   "id": 604,
+   "idAddress": "2274 Mesahaven Ln, Dallas, TX 75201",
+   "idDob": "02/05/1952",
+   "idExpires": "12/2033",
+   "idName": "Shonda I. Quinlan",
+   "idNumber": "KS-7939905-E",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 0.0,
+   "minEnergy": 0.0,
+   "name": "Shonda I. Quinlan",
+   "prop": 3,
+   "request": "Show me what you've got.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "F",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "167 lb"
+  },
+  {
+   "address": "2806 E Gilmoredale Pkwy, Amarillo, TX 79101",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Houston, TX",
+   "budget": 610.0,
+   "checked": false,
+   "dob": "03/09/1973",
+   "flaws": [],
+   "hands": 0,
+   "height": "6' 4\"",
+   "id": 605,
+   "idAddress": "2806 E Gilmoredale Pkwy, Amarillo, TX 79101",
+   "idDob": "03/09/1973",
+   "idExpires": "09/2034",
+   "idName": "Sam Q. Brandt",
+   "idNumber": "XC-8274603-K",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 500.0,
+   "minEnergy": 0.0,
+   "name": "Sam Q. Brandt",
+   "prop": 3,
+   "request": "Just something fun to plink with.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "weight": "175 lb"
+  },
+  {
+   "address": "8050 17th St, Amarillo, TX 79101",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Detroit, MI",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "11/19/1950",
+   "flaws": [],
+   "hands": 1,
+   "height": "5' 6\"",
+   "id": 606,
+   "idAddress": "8050 17th St, Amarillo, TX 79101",
+   "idDob": "11/19/1950",
+   "idExpires": "08/2032",
+   "idName": "Darnell R. Brandt",
+   "idNumber": "TP-6261188-E",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 700.0,
+   "minEnergy": 150.0,
+   "name": "Darnell R. Brandt",
+   "prop": 3,
+   "qty": 3,
+   "request": "A couple of boxes of ammo, please.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "want": "ammo",
+   "weight": "182 lb"
+  },
+  {
+   "address": "1858 W Cutlerhaven Rd, Houston, TX 77002",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Concord, NH",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "03/22/1997",
+   "flaws": [],
+   "hands": 2,
+   "height": "6' 2\"",
+   "id": 607,
+   "idAddress": "1858 W Cutlerhaven Rd, Houston, TX 77002",
+   "idDob": "03/22/1997",
+   "idExpires": "03/2033",
+   "idName": "Jo G. Abernathy",
+   "idNumber": "AY-6680810-Q",
+   "idState": "TX",
+   "interest": "",
+   "jobHours": 1.5,
+   "jobPay": 70.0,
+   "maxEnergy": 0.0,
+   "minEnergy": 1800.0,
+   "name": "Jo G. Abernathy",
+   "prop": 3,
+   "qty": 1,
+   "request": "The lever-action rifle keeps jamming. I think it just needs a good clean.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "theirGun": "lever-action rifle",
+   "trouble": "",
+   "txn": "",
+   "want": "cleaning",
+   "weight": "163 lb"
+  },
+  {
+   "address": "5202 Junipercrest Cir, San Antonio, TX 78205",
+   "answers": "YNNNNNNNN",
+   "badPaper": false,
+   "birthPlace": "Buffalo, NY",
+   "budget": 0.0,
+   "checked": false,
+   "dob": "10/52/1958",
+   "flaws": [],
+   "hands": 2,
+   "height": "5' 9\"",
+   "id": 608,
+   "idAddress": "5202 Junipercrest Cir, San Antonio, TX 78205",
+   "idDob": "10/25/1958",
+   "idExpires": "02/2033",
+   "idName": "Dale R. Petrov",
+   "idNumber": "WE-5946707-A",
+   "idState": "TX",
+   "interest": "",
+   "maxEnergy": 0.0,
+   "minEnergy": 1800.0,
+   "name": "Dale R. Petrov",
+   "prop": 3,
+   "qty": 3,
+   "request": "Just here for ammunition.",
+   "result": "",
+   "scan": "",
+   "scanned": false,
+   "sex": "M",
+   "signed": true,
+   "state": 0,
+   "trouble": "",
+   "txn": "",
+   "want": "ammo",
+   "weight": "165 lb"
+  }
+ ]
+}
+roundtrip 1 1 retired 0

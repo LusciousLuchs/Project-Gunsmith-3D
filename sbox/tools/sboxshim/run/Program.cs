@@ -25,7 +25,9 @@ sealed class DiskFiles : IFiles {
 	public List<string> dirs(string d) => Directory.Exists(P(d)) ? Directory.GetDirectories(P(d)).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToList() : new List<string>();
 }
 
-static class Run {
+static partial class Run {
+	static partial void OperationChecks();   // (OperationChecks.cs: the Operation tab)
+	static partial void JointChecks();       // (JointChecks.cs: the joint panel)
 	static int fails;
 	static void CHECK(bool ok, string what) { if (!ok) fails++; Console.WriteLine((ok ? "ok:   " : "FAIL: ") + what); }
 
@@ -138,6 +140,8 @@ static class Run {
 
 		BuildChecks();
 		PanelChecks();
+		OperationChecks();
+		JointChecks();
 
 		try { Directory.Delete(tmp, true); } catch (Exception) { }
 		Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");
@@ -319,7 +323,7 @@ static class Run {
 		CHECK(crashed == 0 && drawn > 200, $"the Part tab drawn {drawn} times (every part of 15 guns, everyday and every setting): {crashed} crashed");
 		CHECK(changed == 0, $"drawing it changes nothing in the gun ({changed} changed)");
 
-		// every tab of the side panel (Part, Look, Parts, Layers), with each part picked and with nothing picked
+		// every tab of the side panel (Part, Look, Operation, Parts, Layers), with each part picked and with nothing picked
 		var dp = new DesignPanel(w);
 		drawn = 0; crashed = 0; changed = 0;
 		int nGuns = 0;
@@ -328,7 +332,7 @@ static class Run {
 			nGuns++;
 			string json = designToJson(w.doc.design);
 			int ver = w.doc.version;
-			for (int tab = 0; tab < 4; tab++)
+			for (int tab = 0; tab < 5; tab++)
 				for (int i = -1; i < w.doc.design.bodies.Count; i++) {
 					w.sel = i; w.selJoint = -1;
 					dp.tab = tab;
@@ -347,7 +351,7 @@ static class Run {
 			}
 		}
 		w.sel = -1; w.selJoint = -1;
-		CHECK(crashed == 0 && drawn > 800, $"the side panel's four tabs drawn {drawn} times ({nGuns} guns, every part, every joint, nothing picked): {crashed} crashed");
+		CHECK(crashed == 0 && drawn > 800, $"the side panel's five tabs drawn {drawn} times ({nGuns} guns, every part, every joint, nothing picked): {crashed} crashed");
 		CHECK(changed == 0, $"drawing the tabs changes nothing in the gun ({changed} changed)");
 		CHECK(Looks.FINISHES.Length == 43 && Looks.FinishName("builtin:grain_burl") == "Wood: burl" && Looks.FinishScale("builtin:metal_knurled") == 25, "the 43 built-in finishes listed, named and sized as in the original");
 		var (m0, r0) = Looks.Surface("", 0); var (m1, r1) = Looks.Surface("", 1); var (mw, rw) = Looks.Surface("wood", 0);

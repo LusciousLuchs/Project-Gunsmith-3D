@@ -119,13 +119,35 @@ sounds) and `BenchFx` (render.cpp's muzzle flash in `materials/polygun/flash.vma
 `smoke.vmat`; cases thrown by guns that feed the simple way; a bench top at the height loose rounds lie on). The bench
 also runs the original's `tidy` each frame (spent cases go after 10 s).
 
-Building tools: `Build.cs` holds the work (faces.cpp push/pull: `FaceAt` classifies a picked surface by its normal,
+Building tools: `Building.cs` (class `Building`: `Build` is the career's) holds the work (faces.cpp push/pull: `FaceAt` classifies a picked surface by its normal,
 `Push.Begin/Apply/Snap`; editor.cpp's new shapes `Block/Rod/Disc/Barrel` and joints `Pin/Track/Spring`; carvetool.cpp
 `Hole/SizeHole`), with no s&box types, so the run checks it. `Workshop.Tools.cs` drives it from the mouse: `GunView.Pick`
 gives the surface's direction, a push follows the mouse along the face's direction on screen (`PointToScreenPixels`),
 up is out for a face looking at you; new shapes are drawn on the plane through the middle (design z 0), as in the
 original. Drafts and lit faces are `DebugOverlay` lines. The rail and option strip are in `Hud`. Not yet: typed
 numbers, turning a square hole before it's cut, the Outline, Knife, Mirror, Engrave, Rail and Mount tools, corners.
+
+Joints in the view (`Workshop.Joints.cs`, render.cpp's joint drawing): pins (rings at their ends, heads), coil springs
+(a helix, bowed on the bench when buckled; their own guide rods), leaf springs, tracks (faint unless theirs is picked,
+with the rider's line) and magazine wells (dashed), as `DebugOverlay` lines; on the bench only pins and springs, riding
+on their parts (`sim.designToWorld`). In Move a click within 9 px of a joint's dot or line picks it (`selJoint`, its
+panel opens); its dots drag (a pin's pivot, a spring's ends, a track's points and rider spot, a well's ends) on the
+0.5 mm grid unless Alt, one undo step on release.
+
+The side panel: `Im` (Im.cs) gives the original's Dear ImGui panels an immediate style over s&box's retained panels:
+each frame the panel code calls widgets in order, a widget is found again by its id (ImGui's "Text##id" and
+"Text###id" rules), widgets not called are deleted, a click or typed value comes back from the call on the next frame.
+Numbers drag by their name or take typed text (`Units.TryParse`: "3/8 in", "12 + 0.5"). `PanelTab` (LookPanel.cs) is
+the base of each tab: set `edited`, and it commits (one undo step) unless a number is being dragged (then `Touch`).
+`DesignPanel` holds the tabs: Part (`PartPanel` for a part, `JointPanel` for a joint), Look (`LookPanel`), Operation
+(`OperationPanel`: firing, feeding, the magazine, the bolt; Energy for an energy weapon), Parts (`OutlinePanel`),
+Layers (`LayersPanel`). Parts look like their material (`Looks.cs`: setSurfaceFor's metalness and roughness, the
+built-in finishes copied from `assets/textures` into `Assets/textures/finishes`, the player's pictures from the
+Textures folder) through three base materials in `materials/polygun` (plain, see-through, glowing) copied per look.
+Not yet: rust and scratch pictures (wornTexture), relief and parallax.
+
+Career mode's core (`Code/Core/Career*.cs`, `Places.cs`) is career.cpp and places.cpp as they are; `ref career <seed>`
+plays 60 days by a fixed script and must print exactly what `polyref career <seed>` prints (`Tests/ref/career_*.txt`).
 
 Blueprints from the original game open as they are: the Open screen lists every .json in those folders and shows where
 the Blueprints folder is on disk; a blueprint's text can also be pasted in.
@@ -142,4 +164,7 @@ it there.
 The rules check runs on the result too (`tools/sboxshim/bin/Debug/net8.0/PolyGunGameCheck.dll`). The run opens every
 blueprint in `Tests/ref` from a Blueprints folder, saves and reopens, moves a welded piece and undoes it, and plays the
 bench's keys on the examples, comparing each frame with the same keys replayed in the C++ (`tools/benchref.cpp`, saved
-in `Tests/ref/bench`). What it can't check: drawing, the mouse and panels; those need s&box.
+in `Tests/ref/bench`). The panels are drawn for every part and joint of the examples (nothing may change), and worked as
+a player would: `Im.Press(id)` and `Im.Type(id, text)` act on the widget whose id ends with that ("#btn:Delete joint",
+"#num:Diameter", "#combo:Look", "#sec:Guide rod"), seen on the panel's next frame. What it can't check: how things
+look, and the mouse in the 3D view; those need s&box.

@@ -8,22 +8,21 @@ public sealed class OutlinePanel : PanelTab {
 	public OutlinePanel(Workshop w) : base(w) { }
 	static string filter = "";
 
-	static string JT_LABEL(string t) => t switch {
-		"pin" => "Pin", "weld" => "Weld", "track" => "Track / cam slot", "spring" => "Spring", "cam" => "Helical cam",
-		"lug" => "Locking lugs", "latch" => "Catch", "magwell" => "Magazine well", _ => "?" };
-	string bname(string id) {
+	static string JT_LABEL(string t) => JointPanel.JT_LABEL(t);
+	static string bname(Design D, string id) {
 		if (id == "world") return "the world";
 		foreach (var b in D.bodies) if (b.id == id) return b.name;
 		return id;
 	}
-	public string jointDesc(JointDef j) {
-		if (j.type == "track") return bname(j.a) + " rides on " + bname(j.b);
-		if (j.type == "cam") return bname(j.a) + " turned by " + bname(j.b);
-		if (j.type == "lug") return bname(j.a) + " locks into " + bname(j.b);
-		if (j.type == "latch") return bname(j.a) + " held, released by " + bname(j.rel);
-		if (j.type == "magwell") return bname(j.a) + " seats in " + bname(j.b);
-		string r = bname(j.a) + " + " + bname(j.b);
-		if (j.type == "pin") foreach (var m in j.more) r += " + " + bname(m);
+	// common.cpp jointDesc: what a joint joins, in words
+	public static string jointDesc(Design D, JointDef j) {
+		if (j.type == "track") return bname(D, j.a) + " rides on " + bname(D, j.b);
+		if (j.type == "cam") return bname(D, j.a) + " turned by " + bname(D, j.b);
+		if (j.type == "lug") return bname(D, j.a) + " locks into " + bname(D, j.b);
+		if (j.type == "latch") return bname(D, j.a) + " held, released by " + bname(D, j.rel);
+		if (j.type == "magwell") return bname(D, j.a) + " seats in " + bname(D, j.b);
+		string r = bname(D, j.a) + " + " + bname(D, j.b);
+		if (j.type == "pin") foreach (var m in j.more) r += " + " + bname(D, m);
 		return r;
 	}
 	static bool Match(string s) => string.IsNullOrEmpty(filter) || (s ?? "").IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -46,9 +45,9 @@ public sealed class OutlinePanel : PanelTab {
 		if (im.Section("Joints and springs")) {
 			for (int i = 0; i < D.joints.Count; i++) {
 				var j = D.joints[i];
-				string d = jointDesc(j);
+				string d = jointDesc(D, j);
 				if (!Match(d) && !Match(JT_LABEL(j.type))) continue;
-				if (im.Selectable(d + "###j" + i, w.selJoint == i, JT_LABEL(j.type))) { w.selJoint = i; }
+				if (im.Selectable(d + "###j" + i, w.selJoint == i, JT_LABEL(j.type))) { w.selJoint = i; w.sel = -1; }
 			}
 			if (D.joints.Count == 0) im.Muted("No joints yet: pin, track, spring and weld parts with the JOIN tools.");
 		}
