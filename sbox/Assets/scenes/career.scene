@@ -1,0 +1,408 @@
+{
+  "__guid": "5008dd9b-f509-4a61-a227-d42f3cc5f526",
+  "GameObjects": [
+    {
+      "__guid": "d99f6df5-78ab-486f-8c1e-9901fec9c295",
+      "Flags": 0,
+      "Name": "Main Camera",
+      "Position": "0,0,64",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "936d1dd0-01bc-407c-902c-2b35586c5d1d",
+          "BackgroundColor": "0.33,0.46,0.52,1",
+          "ClearFlags": "All",
+          "FieldOfView": 80,
+          "IsMainCamera": true,
+          "Orthographic": false,
+          "OrthographicHeight": 1204,
+          "Priority": 1,
+          "RenderExcludeTags": "",
+          "RenderTags": "",
+          "TargetEye": "None",
+          "Viewport": "0,0,1,1",
+          "ZFar": 10000,
+          "ZNear": 4
+        }
+      ]
+    },
+    {
+      "__guid": "35ceb86f-b872-41ab-a2fd-be6d83340916",
+      "Flags": 0,
+      "Name": "Sun",
+      "Position": "0,0,300",
+      "Rotation": "-0.161728993,0.390448302,0.346828997,0.837319016",
+      "Scale": "1,1,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.DirectionalLight",
+          "__guid": "c24d05c5-4d5a-4f07-9ba3-4730ed9e136c",
+          "FogMode": "Enabled",
+          "FogStrength": 1,
+          "LightColor": "0.91373,0.98039,1,1",
+          "ShadowBias": 0.0005,
+          "ShadowCascadeCount": 4,
+          "ShadowCascadeSplitRatio": 0.91,
+          "ShadowHardness": 0,
+          "Shadows": true,
+          "SkyColor": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.AmbientLight",
+          "__guid": "05d7b74b-63f8-47d2-84ed-5aeafa5b82ab",
+          "Color": "0.3,0.3,0.3,1"
+        }
+      ]
+    },
+    {
+      "__guid": "a1b2b11e-78bb-4c9d-9df4-273faa4dc315",
+      "Flags": 0,
+      "Name": "Floor",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "6,6,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "75cb2807-3512-4804-99c8-2cda917433b1",
+          "BodyGroups": 18446744073709551615,
+          "CreateAttachments": false,
+          "MaterialGroup": null,
+          "MaterialOverride": "materials/dev/reflectivity_50b.vmat",
+          "Materials": null,
+          "Model": "models/dev/plane.vmdl",
+          "RenderOptions": {
+            "GameLayer": true,
+            "OverlayLayer": false,
+            "BloomLayer": false,
+            "AfterUILayer": false
+          },
+          "RenderType": "On",
+          "Tint": "1,1,1,1"
+        },
+        {
+          "__type": "Sandbox.PlaneCollider",
+          "__guid": "725b0262-7799-457a-9f54-2557d3295f5b",
+          "Center": "0,0,0",
+          "IsTrigger": false,
+          "Normal": "0,0,1",
+          "Scale": "100,100",
+          "Static": true
+        }
+      ]
+    },
+    {
+      "__guid": "98211a1f-4ee3-4884-be97-97c94243eb30",
+      "Flags": 0,
+      "Name": "Player",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "389d2ca6-fc39-4f80-8606-d19ed875e588",
+          "Flags": 1,
+          "AngularDamping": 1,
+          "Gravity": true,
+          "GravityScale": 1,
+          "LinearDamping": 0.1,
+          "Locking": {
+            "X": false,
+            "Y": false,
+            "Z": false,
+            "Pitch": true,
+            "Yaw": true,
+            "Roll": true
+          },
+          "MassCenterOverride": "0,0,36",
+          "MassOverride": 500,
+          "MotionEnabled": true
+        },
+        {
+          "__type": "Sandbox.PlayerController",
+          "__guid": "3dbfd72b-cb05-4d90-94c2-69c6b5438b42",
+          "Body": {
+            "_type": "component",
+            "component_id": "389d2ca6-fc39-4f80-8606-d19ed875e588",
+            "go": "98211a1f-4ee3-4884-be97-97c94243eb30",
+            "component_type": "Rigidbody"
+          },
+          "BodyHeight": 72,
+          "BodyMass": 500,
+          "BodyRadius": 16,
+          "DuckedHeight": 36,
+          "DuckedSpeed": 70,
+          "EnablePressing": false,
+          "EyeDistanceFromTop": 8,
+          "HideBodyInFirstPerson": true,
+          "JumpSpeed": 300,
+          "LookSensitivity": 1,
+          "PitchClamp": 90,
+          "ReachLength": 130,
+          "RunSpeed": 320,
+          "ThirdPerson": false,
+          "ToggleCameraModeButton": "view",
+          "UseAnimatorControls": false,
+          "UseButton": "use",
+          "UseCameraControls": true,
+          "UseInputControls": true,
+          "UseLookControls": true,
+          "WalkSpeed": 110
+        }
+      ]
+    },
+    {
+      "__guid": "6cef64d9-fb53-4355-b37b-4131273b8dcb",
+      "Flags": 0,
+      "Name": "PolyGun career",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ScreenPanel",
+          "__guid": "b699191d-9d93-455e-872f-4a0ed1287ffe",
+          "AutoScreenScale": true,
+          "Opacity": 1,
+          "Scale": 1,
+          "ZIndex": 100
+        },
+        {
+          "__type": "PolyGun.CareerMode",
+          "__guid": "cdb5e4c4-6f91-43e9-a311-d047240476cc",
+          "Player": {
+            "_type": "component",
+            "component_id": "3dbfd72b-cb05-4d90-94c2-69c6b5438b42",
+            "go": "98211a1f-4ee3-4884-be97-97c94243eb30",
+            "component_type": "PlayerController"
+          },
+          "ThisScene": "scenes/career.scene",
+          "GarageScene": "",
+          "ShackScene": "",
+          "RetailScene": "",
+          "WarehouseScene": ""
+        }
+      ]
+    },
+    {
+      "__guid": "8eb6f5e6-5b4d-4e6d-a0cf-8cf1943376cc",
+      "Flags": 0,
+      "Name": "Office computer",
+      "Position": "100,-70,20",
+      "Rotation": "0,0,0,1",
+      "Scale": "1.2,0.6,0.8",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a652cb49-d7a5-4c5d-ad77-9675b582e3b6",
+          "BodyGroups": 18446744073709551615,
+          "CreateAttachments": false,
+          "MaterialGroup": null,
+          "MaterialOverride": null,
+          "Materials": null,
+          "Model": "models/dev/box.vmdl",
+          "RenderOptions": {
+            "GameLayer": true,
+            "OverlayLayer": false,
+            "BloomLayer": false,
+            "AfterUILayer": false
+          },
+          "RenderType": "On",
+          "Tint": "0.35,0.45,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "c75de45f-80e9-4299-a5f5-c8a62d28f8fd",
+          "Center": "0,0,0",
+          "IsTrigger": false,
+          "Scale": "50,50,50",
+          "Static": true
+        },
+        {
+          "__type": "PolyGun.ShopThing",
+          "__guid": "fc1b2809-6cfa-4638-b792-0a4974230e20",
+          "Kind": "Computer",
+          "Guns": "",
+          "Decor": "",
+          "InStorefront": false
+        }
+      ]
+    },
+    {
+      "__guid": "d886e5c3-3bbf-43c5-bf0d-a3f01bfc656a",
+      "Flags": 0,
+      "Name": "Workbench",
+      "Position": "100,70,18",
+      "Rotation": "0,0,0,1",
+      "Scale": "1.6,0.6,0.72",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "275e8355-759d-4f3a-80a8-fd0a996f09a8",
+          "BodyGroups": 18446744073709551615,
+          "CreateAttachments": false,
+          "MaterialGroup": null,
+          "MaterialOverride": null,
+          "Materials": null,
+          "Model": "models/dev/box.vmdl",
+          "RenderOptions": {
+            "GameLayer": true,
+            "OverlayLayer": false,
+            "BloomLayer": false,
+            "AfterUILayer": false
+          },
+          "RenderType": "On",
+          "Tint": "0.6,0.45,0.3,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "7c2a282e-511b-40cd-a5e1-15e7b2284f14",
+          "Center": "0,0,0",
+          "IsTrigger": false,
+          "Scale": "50,50,50",
+          "Static": true
+        },
+        {
+          "__type": "PolyGun.ShopThing",
+          "__guid": "30191249-85d2-49b4-a802-a5595fd57501",
+          "Kind": "Bench",
+          "Guns": "",
+          "Decor": "",
+          "InStorefront": false
+        }
+      ]
+    },
+    {
+      "__guid": "784cbc88-ab5b-421d-b43b-acece2d42e29",
+      "Flags": 0,
+      "Name": "Counter",
+      "Position": "-40,130,20",
+      "Rotation": "0,0,0,1",
+      "Scale": "2.4,0.6,0.8",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "72d63093-ea27-4c90-ba83-325cd4ad5983",
+          "BodyGroups": 18446744073709551615,
+          "CreateAttachments": false,
+          "MaterialGroup": null,
+          "MaterialOverride": null,
+          "Materials": null,
+          "Model": "models/dev/box.vmdl",
+          "RenderOptions": {
+            "GameLayer": true,
+            "OverlayLayer": false,
+            "BloomLayer": false,
+            "AfterUILayer": false
+          },
+          "RenderType": "On",
+          "Tint": "0.55,0.55,0.5,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a7659ef5-398e-43a9-b954-bc684ce60830",
+          "Center": "0,0,0",
+          "IsTrigger": false,
+          "Scale": "50,50,50",
+          "Static": true
+        },
+        {
+          "__type": "PolyGun.ShopThing",
+          "__guid": "4f3fba1c-1d0b-4faf-95f6-e545dd2ce04b",
+          "Kind": "Counter",
+          "Guns": "",
+          "Decor": "",
+          "InStorefront": true
+        }
+      ]
+    },
+    {
+      "__guid": "f594763a-51ca-4cb4-ac62-57a078983e2b",
+      "Flags": 0,
+      "Name": "Front door",
+      "Position": "-130,0,42",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.1,0.8,1.68",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "dd91b44e-0097-4358-8602-5ba81ae4cd64",
+          "BodyGroups": 18446744073709551615,
+          "CreateAttachments": false,
+          "MaterialGroup": null,
+          "MaterialOverride": null,
+          "Materials": null,
+          "Model": "models/dev/box.vmdl",
+          "RenderOptions": {
+            "GameLayer": true,
+            "OverlayLayer": false,
+            "BloomLayer": false,
+            "AfterUILayer": false
+          },
+          "RenderType": "On",
+          "Tint": "0.4,0.3,0.25,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "5383563b-d7b4-4528-a0ba-4b539fa081ef",
+          "Center": "0,0,0",
+          "IsTrigger": false,
+          "Scale": "50,50,50",
+          "Static": true
+        },
+        {
+          "__type": "PolyGun.ShopThing",
+          "__guid": "795dc5d9-39b4-4f7c-b0af-1855cd2937c0",
+          "Kind": "Door",
+          "Guns": "",
+          "Decor": "",
+          "InStorefront": true
+        }
+      ]
+    }
+  ],
+  "SceneProperties": {
+    "FixedUpdateFrequency": 50,
+    "MaxFixedUpdates": 5,
+    "NetworkFrequency": 30,
+    "NetworkInterpolation": true,
+    "ThreadedAnimation": true,
+    "TimeScale": 1,
+    "UseFixedUpdate": true
+  },
+  "Title": "PolyGun career",
+  "Description": "Your shop on foot: a test shop with a computer, a workbench, a counter and a door",
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

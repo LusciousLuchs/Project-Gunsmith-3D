@@ -39,6 +39,15 @@ static partial class Run {
 		Directory.CreateDirectory(tmp);
 		files = new DiskFiles(tmp);
 		var toasts = new List<string>();
+		string only = Environment.GetEnvironmentVariable("GAMERUN_ONLY") ?? "";   // (one group of checks: pose, career, joint, operation)
+		if (only != "") {
+			if (only == "pose") PoseChecks();
+			else if (only == "career") CareerChecks();
+			else if (only == "joint") JointChecks();
+			else if (only == "operation") OperationChecks();
+			Console.WriteLine(fails == 0 ? "\nAll passed" : $"\n{fails} failed");
+			return fails == 0 ? 0 : 1;
+		}
 
 		// 1. your own guns from the original game: copied into Blueprints as they are, listed, opened
 		var sources = Directory.GetFiles(refDir, "*.json").Concat(Directory.GetFiles(Path.Combine(refDir, "blueprints"), "*.in.json")).ToList();

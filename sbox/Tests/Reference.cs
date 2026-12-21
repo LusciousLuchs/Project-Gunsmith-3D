@@ -208,6 +208,15 @@ static partial class Checks {
 			o.Write(sprintf("fired %d attempts %d jams %d reloads %d gaveUp %d manual %d single %d\n", r.fired, r.attempts, r.jams, r.reloads, r.gaveUp ? 1 : 0, r.manual ? 1 : 0, r.singleLoad ? 1 : 0));
 			foreach (var e in r.events) o.Write(sprintf("event shot %d malf %d power %.9g limp %.9g\n", e.shot, (int)e.malf, e.power, e.limp));
 			o.Write("note " + r.note + "\n");
+		} else if (cmd == "anim") {   // an animation made for you: its keys, and how long it took (stderr)
+			string slot = args.Length > 3 ? args[3] : "work_action";
+			var sw = System.Diagnostics.Stopwatch.StartNew();
+			var a = autoAnimate(d, slot, out var rep);
+			Console.Error.WriteLine(sprintf("autoAnimate %s: %.0f ms", slot, sw.Elapsed.TotalMilliseconds));
+			o.Write(sprintf("ok %d clips %d %d opened %.6g needed %.6g body %d %d keys %d\nnote %s\n", rep.ok ? 1 : 0, rep.clipsBefore, rep.clipsAfter, rep.opened, rep.needed, rep.bodyChecked ? 1 : 0, rep.bodyHits, a.keys.Count, rep.note));
+			foreach (var k in a.keys)
+				o.Write(sprintf("key %.6g F %d %s %.6g %.6g %.6g %d S %d %s %.6g %.6g %.6g %d ev %s gun %.6g %.6g %.6g %.6g %.6g %.6g\n", k.t, k.firing.on ? 1 : 0, k.firing.part, k.firing.at.x, k.firing.at.y, k.firing.angle, k.gripF ? 1 : 0,
+				                k.support.on ? 1 : 0, k.support.part, k.support.at.x, k.support.at.y, k.support.angle, k.gripS ? 1 : 0, k.@event, k.gun[0], k.gun[1], k.gun[2], k.gun[3], k.gun[4], k.gun[5]));
 		} else if (cmd == "trace") {
 			var S = build(d);
 			run(S, 0.003);

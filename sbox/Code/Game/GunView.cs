@@ -25,6 +25,8 @@ public sealed class GunView {
 
 	public static readonly Color Accent = Color.FromBytes(238, 122, 32);
 
+	public GameObject Root => root;   // (Pose turns the whole gun as the hold has it)
+
 	public GunView(GameObject parent) {
 		root = new GameObject(parent, true, "Gun");
 	}

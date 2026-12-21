@@ -6,7 +6,7 @@ using Sandbox.UI;
 
 namespace PolyGun;
 
-public enum Mode { Build, Test }
+public enum Mode { Build, Test, Pose }
 
 [Title("PolyGun workshop")]
 public sealed partial class Workshop : Component {
@@ -34,7 +34,7 @@ public sealed partial class Workshop : Component {
 	// The viewport panel tells us about presses and releases; Mouse.Position says where it is
 	public bool[] held = new bool[3];               // left, right, middle held in the view
 	Vector2 last, pressAt;
-	int dragKind = 0;                               // 0 none, 1 orbit, 2 pan, 3 move a part (designer), 4 the hand (bench), 5 a tool's drag
+	int dragKind = 0;                               // 0 none, 1 orbit, 2 pan, 3 move a part (designer), 4 the hand (bench), 5 a tool's drag, 6 a joint's point, 7 a pose dot
 	bool dragLive;                                  // past the 5 px that tell a drag from a click
 	V2 moveFrom;                                    // design mm where a part move started
 	double moveZ;                                   // the depth (mm) of the plane it moves in
@@ -88,19 +88,25 @@ public sealed partial class Workshop : Component {
 	// ---------------------------------------------------------------- modes
 	public void SetMode(Mode m) {
 		if (m == mode) return;
-		if (m == Mode.Test && doc.design.attach.on) { Toast("This is an attachment: it's tried on a gun's rails and mounts, not on the test bench."); return; }
+		if (m != Mode.Build && doc.design.attach.on) { Toast("This is an attachment: it's tried on a gun's rails and mounts, not on the test bench."); return; }
 		CancelTool();
+		var was = mode;
 		mode = m;
 		dragKind = 0;
-		if (m == Mode.Test) { bench.Build(doc.design); hoverBody = null; }
-		else { bench.Clear(); hoverBody = null; }
+		hoverBody = null;
+		if (m == Mode.Build) bench.Clear();
+		else if (bench.S == null || was == Mode.Build) bench.Build(doc.design);   // (the bench and Pose share one gun)
+		if (was == Mode.Pose) LeavePose();
+		if (m == Mode.Pose) EnterPose();
+		else if (was == Mode.Pose) bench.running = true;
 	}
-	public void Restart() { if (mode == Mode.Test) bench.Build(doc.design); }
+	public void Restart() { if (mode != Mode.Build) bench.Build(doc.design); if (mode == Mode.Pose) bench.running = false; }
 	public void Loaded() {   // a different design: start again on it
 		CancelTool();
 		sel = hover = -1;
 		hoverBody = null;
-		if (mode == Mode.Test) bench.Build(doc.design);
+		if (mode != Mode.Build) bench.Build(doc.design);
+		if (mode == Mode.Pose) { if (rig != null) { rig.animEdit = false; rig.animT = 0; } EnterPose(); return; }
 		FitView();
 	}
 
@@ -116,9 +122,11 @@ public sealed partial class Workshop : Component {
 			bench.Keys(doc.design, fire, !typing && Input.Keyboard.Down("m"), !typing && Input.Keyboard.Down("1"), !typing && Input.Keyboard.Down("2"), !typing && Input.Keyboard.Down("3"), !typing && Input.Keyboard.Down("4"));
 			bench.Step(Time.Delta);
 		}
-		view.Update(doc.design, doc.version, dragKind == 3 && dragLive, mode == Mode.Test ? bench.S : null, mode == Mode.Build, mode == Mode.Build ? sel : -1, mode == Mode.Build ? hover : -1, hoverBody);
+		else if (mode == Mode.Pose) bench.Step(Time.Delta);   // (still, unless an animation plays on the gun)
+		if (mode == Mode.Pose) PoseUpdate();
+		view.Update(doc.design, doc.version, dragKind == 3 && dragLive, mode != Mode.Build ? bench.S : null, mode == Mode.Build, mode == Mode.Build ? sel : -1, mode == Mode.Build ? hover : -1, mode == Mode.Test ? hoverBody : null);
 		ToolDraw();
-		DrawJoints();
+		if (mode != Mode.Pose) DrawJoints();
 		fx.Update(doc.design, mode == Mode.Test ? bench.S : null, mode == Mode.Test, Time.Delta);
 		if (mode == Mode.Test && bench.Holding) DrawHand();
 		autosaveT += Time.Delta;
@@ -136,11 +144,12 @@ public sealed partial class Workshop : Component {
 
 	void Keys() {
 		if (Ctrl && Input.Keyboard.Pressed("s")) { doc.Save(); return; }
-		if (Ctrl && Input.Keyboard.Pressed("z")) { if (mode == Mode.Build) { CancelTool(); doc.Undo(); sel = -1; } return; }
-		if (Ctrl && Input.Keyboard.Pressed("y")) { if (mode == Mode.Build) { CancelTool(); doc.Redo(); sel = -1; } return; }
+		if (Ctrl && Input.Keyboard.Pressed("z")) { Undo(); return; }
+		if (Ctrl && Input.Keyboard.Pressed("y")) { Redo(); return; }
 		if (Input.Keyboard.Pressed("tab")) SetMode(mode == Mode.Build ? Mode.Test : Mode.Build);
-		if (Input.Keyboard.Pressed("f")) FitView();
+		if (Input.Keyboard.Pressed("f")) { if (mode == Mode.Pose) PoseCamera(); else FitView(); }
 		if (Input.Keyboard.Pressed("v")) SideView();
+		if (mode == Mode.Pose) { if (Input.Keyboard.Pressed("escape") && rig != null) rig.posePicked = -1; return; }
 		if (mode == Mode.Test) {
 			if (Input.Keyboard.Pressed("space")) bench.FirePressed();
 			if (Input.Keyboard.Pressed("r")) bench.Reload(doc.design);
@@ -158,6 +167,16 @@ public sealed partial class Workshop : Component {
 		}
 	}
 
+	// undo and redo: the designer and Pose (the bench runs the gun as it was built)
+	public void Undo() {
+		if (mode == Mode.Build) { CancelTool(); doc.Undo(); sel = -1; }
+		else if (mode == Mode.Pose) { doc.Undo(); if (rig != null) rig.posePicked = -1; }
+	}
+	public void Redo() {
+		if (mode == Mode.Build) { CancelTool(); doc.Redo(); sel = -1; }
+		else if (mode == Mode.Pose) { doc.Redo(); if (rig != null) rig.posePicked = -1; }
+	}
+
 	// ---------------------------------------------------------------- the view's mouse
 	public void ViewPressed(int button) {
 		held[button] = true;
@@ -167,6 +186,7 @@ public sealed partial class Workshop : Component {
 		if (button == 2) { dragKind = 2; return; }
 		if (Cam == null) { dragKind = 0; return; }
 		var ray = Cam.ScreenPixelToRay(Mouse.Position);
+		if (mode == Mode.Pose) { PosePressed(ray); return; }
 		if (mode == Mode.Test) {
 			var hit = view.Pick(ray, out float t, s => s.sb != null);
 			if (hit == null) { dragKind = 0; return; }
@@ -194,9 +214,11 @@ public sealed partial class Workshop : Component {
 		if (dragKind == 4 && button == 0) bench.LetGo();
 		if (dragKind == 5 && button == 0) { ToolReleased(); dragKind = 0; }
 		if (dragKind == 6 && button == 0) { JointReleased(); dragKind = 0; }
+		if (dragKind == 7 && button == 0) PoseReleased();
 		if ((dragKind == 1 && button == 1) || (dragKind == 2 && button == 2) || ((dragKind == 3 || dragKind == 4) && button == 0)) dragKind = 0;
 	}
 	public void ViewWheel(float w) {
+		if (mode == Mode.Pose && dragKind == 0 && PoseWheel(w)) return;
 		if (dragKind == 4 && bench.Holding) { bench.Across(w * 2); return; }   // across the gun, 2 mm a click
 		dist *= MathF.Pow(0.88f, w);
 		dist = Math.Clamp(dist, 0.5f, 400f);
@@ -252,6 +274,9 @@ public sealed partial class Workshop : Component {
 			case 6:   // a joint's point (a pin's pivot, a spring's end, a track's point)
 				JointDragTo();
 				break;
+			case 7:   // a pose dot (a hand, the butt, an elbow, a finger, the body, the gun in an animation)
+				PoseDragTo(delta);
+				break;
 		}
 		if (dragKind == 0) Hover();
 	}
@@ -259,6 +284,7 @@ public sealed partial class Workshop : Component {
 	void Hover() {
 		hover = -1; hoverBody = null; hoverFace = Building.Face.None; hoverJoint = -1;
 		if ((hud != null && !hud.MouseInView) || Cam == null) return;
+		if (mode == Mode.Pose) { PoseHover(); return; }
 		var ray = Cam.ScreenPixelToRay(Mouse.Position);
 		if (mode == Mode.Test) {
 			var h = view.Pick(ray, out _, s => s.sb != null);
@@ -291,7 +317,7 @@ public sealed partial class Workshop : Component {
 		cam.ZFar = MathF.Max(500f, dist * 40f);
 		if (keyLight != null) keyLight.WorldRotation = Rotation.From(pitch + 35, yaw + 25, 0);   // the key light follows the view, from above and to the left
 	}
-	public void SideView() { yaw = 90; pitch = 0; }
+	public void SideView() { yaw = 90; pitch = 0; if (mode == Mode.Pose && rig != null) target = Space.FromDraw(rig.gunMidWorld().x, rig.gunMidWorld().y, rig.gunMidWorld().z); }
 	public void FitView() {
 		var d = doc.design;
 		double x0 = 1e30, y0 = 1e30, x1 = -1e30, y1 = -1e30, z0 = 1e30, z1 = -1e30;

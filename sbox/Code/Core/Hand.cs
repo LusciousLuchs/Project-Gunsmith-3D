@@ -1028,8 +1028,10 @@ file static class L {
 			v.Add(e);
 		}
 	}
-	// (thread_local in C++: one for cradleDigits, one for gripDigits)
-	public static readonly DigitCache cradleCache = new DigitCache(), gripCache = new DigitCache();
+	// (thread_local in C++: one for cradleDigits, one for gripDigits; each thread its own, made when first used)
+	[ThreadStatic] static DigitCache cradleCache_, gripCache_;
+	public static DigitCache cradleCache => cradleCache_ ??= new DigitCache();
+	public static DigitCache gripCache => gripCache_ ??= new DigitCache();
 
 	// ---------------------------------------------------------------- holds worked out from the gun
 	public class SolidMap {   // the gun as seen from the side (not magazines, unless asked), with the parts near a spot picked out first

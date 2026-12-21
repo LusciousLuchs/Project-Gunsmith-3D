@@ -148,6 +148,30 @@ Not yet: rust and scratch pictures (wornTexture), relief and parallax.
 
 Career mode's core (`Code/Core/Career*.cs`, `Places.cs`) is career.cpp and places.cpp as they are; `ref career <seed>`
 plays 60 days by a fixed script and must print exactly what `polyref career <seed>` prints (`Tests/ref/career_*.txt`).
+The s&box side: `CareerFiles` (careermode.cpp: careers under `Career/<name>/career.json`, the last played order in
+`Career/order.txt` since the data folder has no file times; the bench test on `GameTask.RunInThreadAsync`, polled each
+frame), `CareerScreens` (panel_career.cpp and the careers list: computer, workbench, counter, front door, machine; drawn
+papers are text cards, the US map a city list), `CareerMode` (shop3d.cpp: on a ScreenPanel object in a scene with s&box's
+PlayerController; the ShopThing faced within 2 m along the floor, E or F opens its screen; look and walking off while a
+screen is open; stations and the store rating counted from the ShopThings standing in the scene), `ShopThing` (what a map
+maker places: computer, bench, lathe, mill, QC, counter, door, displays, machines). `scenes/career.scene` is a test shop
+of grey boxes. The designer opened from the career writes the gun as the designer's autosave and goes to
+`scenes/designer.scene`; its bar's *Back to the shop* comes back. Not yet: customers walking as people, the minigames
+(the machine screen does a step at 0.7), the range demonstration, guns drawn on displays.
+
+Pose (`Code/Core/PoseRig.cs`, `Workshop.Pose.cs`, `PosePanel.cs`; the owner's: a generic posable mannequin, not the
+character maker): pose.cpp's mannequin and handles. `PoseRig` is the core: the upper-body mannequin (torso, head with ear
+defenders, two-bone IK arms that turn red when short, the skinned hand from `handSurface`), its dots (hands and their
+angles, elbows, placed hands, the gun, the body, every finger joint) and their drags, as numbers only, so the run checks
+them. In place of stance.cpp's whole-body solve the mannequin leans its chest, neck and head so the butt plate meets the
+shoulder pocket (no legs: a stance only changes how the elbows hang). The body's dot drags from the dot, not the eye
+(the original takes the eye as the drag's start, so the first move jumps the eye to the mouse: a bug there).
+`Workshop.Pose` draws the pieces as s&box models (the hands' skins cached, 48 at most, two built a frame) and the dots as
+`DebugOverlay` rings; `PosePanel` is posePanel/handControls/animSection with the original's wording. *Make it for me*
+runs `autoAnimate` on `GameTask.RunInThreadAsync` (5 s on the blowback's work action against 3 s in the C++, the same
+keys); the caches the C++ keeps `thread_local` (cradleCache, gripCache, playAnim's random versions) and the animation
+maker's body are `[ThreadStatic]` here, so the worker is handed the body when it starts. `ref anim <key> [slot]` prints
+the made animation key by key, as `polyref anim` does.
 
 Blueprints from the original game open as they are: the Open screen lists every .json in those folders and shows where
 the Blueprints folder is on disk; a blueprint's text can also be pasted in.
@@ -160,6 +184,7 @@ it there.
 
     dotnet build tools/sboxshim/GameCheck.csproj          # Code/Core + Code/Game against the stand-in
     cd tools/sboxshim/run && dotnet run -c Release        # the bench, opening, saving, moving and undo, played
+    GAMERUN_ONLY=pose dotnet run -c Release               # one group: pose, career, joint, operation
 
 The rules check runs on the result too (`tools/sboxshim/bin/Debug/net8.0/PolyGunGameCheck.dll`). The run opens every
 blueprint in `Tests/ref` from a Blueprints folder, saves and reopens, moves a welded piece and undoes it, and plays the

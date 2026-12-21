@@ -52,7 +52,10 @@ public static partial class G {
 }
 
 file static class L {
-	public static AnimBody gAnimBody = new AnimBody();   // (static AnimBody gAnimBody)
+	// (static AnimBody gAnimBody in C++; here each thread its own, so a worker working out an animation
+	// keeps the body it was given while the main thread poses another)
+	[ThreadStatic] static AnimBody gAnimBody_;
+	public static AnimBody gAnimBody { get => gAnimBody_ ??= new AnimBody(); set => gAnimBody_ = value; }
 
 	// std::remainder (IEEE: the nearest multiple, halves to even)
 	public static double remainder(double x, double y) => Math.IEEERemainder(x, y);

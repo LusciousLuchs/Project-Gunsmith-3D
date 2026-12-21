@@ -1,3 +1,4 @@
+#include <chrono>
 // Reference outputs of the C++ core, for checking the C# port against (sbox/Tests/ref). Build against the headless core:
 //   cmake -S . -B build && cmake --build build --target gunsmith_core
 //   g++ -std=c++17 -O2 -Isrc/core -Ithird_party -o polyref sbox/tools/polyref.cpp build/libgunsmith_core.a -lpthread
@@ -7,6 +8,7 @@
 #include "design.hpp"
 #include "solver.hpp"
 #include "reliability.hpp"
+#include "autoanim.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -205,6 +207,19 @@ int main(int argc, char** argv) {
         std::printf("fired %d attempts %d jams %d reloads %d gaveUp %d manual %d single %d\n", r.fired, r.attempts, r.jams, r.reloads, (int)r.gaveUp, (int)r.manual, (int)r.singleLoad);
         for (auto& e : r.events) std::printf("event shot %d malf %d power %.9g limp %.9g\n", e.shot, (int)e.malf, e.power, e.limp);
         std::printf("note %s\n", r.note.c_str());
+        return 0;
+    }
+    if (cmd == "anim") {   // an animation made for you: its keys, and how long it took (stderr)
+        std::string slot = argc > 3 ? argv[3] : "work_action";
+        auto t0 = std::chrono::steady_clock::now();
+        AutoAnimReport rep;
+        Animation a = autoAnimate(d, slot, &rep);
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::fprintf(stderr, "autoAnimate %s: %.0f ms\n", slot.c_str(), ms);
+        std::printf("ok %d clips %d %d opened %.6g needed %.6g body %d %d keys %d\nnote %s\n", (int)rep.ok, rep.clipsBefore, rep.clipsAfter, rep.opened, rep.needed, (int)rep.bodyChecked, rep.bodyHits, (int)a.keys.size(), rep.note.c_str());
+        for (auto& k : a.keys)
+            std::printf("key %.6g F %d %s %.6g %.6g %.6g %d S %d %s %.6g %.6g %.6g %d ev %s gun %.6g %.6g %.6g %.6g %.6g %.6g\n", k.t, (int)k.firing.on, k.firing.part.c_str(), k.firing.at.x, k.firing.at.y, k.firing.angle, (int)k.gripF,
+                        (int)k.support.on, k.support.part.c_str(), k.support.at.x, k.support.at.y, k.support.angle, (int)k.gripS, k.event.c_str(), k.gun[0], k.gun[1], k.gun[2], k.gun[3], k.gun[4], k.gun[5]);
         return 0;
     }
     if (cmd == "trace") {

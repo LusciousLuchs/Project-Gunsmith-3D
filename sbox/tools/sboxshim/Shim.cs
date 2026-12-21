@@ -38,6 +38,7 @@ public struct Vector4 {
 }
 public struct Rotation {
 	public static Rotation From(float pitch, float yaw, float roll) => default;
+	public static readonly Rotation Identity = default;
 	public static Rotation LookAt(in Vector3 forward, in Vector3 up) => default;
 	public readonly Rotation Inverse => default;
 	public readonly Vector3 Forward => default;
@@ -84,6 +85,9 @@ namespace Sandbox {
 	public struct Sphere { public Vector3 Center; public float Radius; public Sphere(Vector3 center, float radius) { Center = center; Radius = radius; } }
 	[Flags] public enum MouseButtons { None = 0, Left = 1, Right = 2, Middle = 4, Back = 8, Forward = 16 }
 	public enum MouseVisibility { Auto, Visible, Hidden }
+	[Flags] public enum TextFlag { None = 0, Left = 0x0001, Right = 0x0002, CenterHorizontally = 0x0004, Justify = 0x0008, Absolute = 0x0010, Top = 0x0020, Bottom = 0x0040, CenterVertically = 0x0080,
+		LeftTop = Left | Top, LeftCenter = Left | CenterVertically, LeftBottom = Left | Bottom, CenterTop = CenterHorizontally | Top, Center = CenterHorizontally | CenterVertically,
+		CenterBottom = CenterHorizontally | Bottom, RightTop = Right | Top }
 
 	public static class Mouse {
 		public static Vector2 Position { get; set; }
@@ -151,6 +155,8 @@ namespace Sandbox {
 		public static int lines;
 		public void Line(Vector3 from, Vector3 to, Color color = new Color(), float duration = 0, Transform transform = default, bool overlay = false) { lines++; }
 		public void Sphere(Sphere sphere, Color color = new Color(), float duration = 0, Transform transform = default, bool overlay = false) { }
+		public static int texts;
+		public void ScreenText(Vector2 pixelPosition, string text, float size = 14, TextFlag flags = TextFlag.Center, Color color = new Color(), float duration = 0) { texts++; }
 	}
 	public class ComponentList {
 		public T Get<T>(bool includeDisabled = false) => default;

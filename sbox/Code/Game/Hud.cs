@@ -14,11 +14,12 @@ public sealed class Hud : Panel {
 	readonly Panel partBody;
 	readonly Im im = new();
 	readonly DesignPanel designPanel;
+	readonly PosePanel posePanel;
 	public bool Typing => im.typing;
 	readonly List<(Tool t, Button b)> toolBtns = new();
 	Tool optsFor = (Tool)(-1);
 	readonly List<(Func<bool> on, Button b)> optBtns = new();
-	readonly Button buildBtn, testBtn;
+	readonly Button buildBtn, testBtn, poseBtn;
 	public readonly OpenScreen open;
 	public bool fireHeld;
 	public bool Busy => open.Showing;
@@ -62,20 +63,24 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		StyleSheet.Parse(CSS);
 		StyleSheet.Parse(Im.CSS);
 		designPanel = new DesignPanel(w);
+		posePanel = new PosePanel(w);
 		viewPanel = AddChild(new ViewPanel(w));
 
 		bar = AddChild(new Panel(this, "bar"));
+		if (CareerMode.ReturnScene != null) bar.AddChild(new Button("Back to the shop", () => CareerMode.BackToShop()));
 		bar.AddChild(new Button("Open", () => open.Show()));
 		bar.AddChild(new Button("Save", () => w.doc.Save()));
 		bar.AddChild(new Button("New", () => { w.doc.NewGun(); w.Loaded(); w.Toast("A new gun."); }));
 		bar.AddChild(new Panel(bar, "sep"));
 		buildBtn = bar.AddChild(new Button("Designer", () => w.SetMode(Mode.Build)));
 		testBtn = bar.AddChild(new Button("Test bench", () => w.SetMode(Mode.Test)));
+		poseBtn = bar.AddChild(new Button("Pose", () => w.SetMode(Mode.Pose)));
+		poseBtn.Tooltip = "Pose: how the gun is held (hands, the butt, the body) and its animations, on a posable mannequin.";
 		bar.AddChild(new Panel(bar, "sep"));
-		bar.AddChild(new Button("Undo", () => { if (w.mode == Mode.Build) { w.doc.Undo(); w.sel = -1; } }));
-		bar.AddChild(new Button("Redo", () => { if (w.mode == Mode.Build) { w.doc.Redo(); w.sel = -1; } }));
+		bar.AddChild(new Button("Undo", () => w.Undo()));
+		bar.AddChild(new Button("Redo", () => w.Redo()));
 		bar.AddChild(new Button("Side view", () => w.SideView()));
-		bar.AddChild(new Button("Fit", () => w.FitView()));
+		bar.AddChild(new Button("Fit", () => { if (w.mode == Mode.Pose) w.PoseCamera(); else w.FitView(); }));
 		title = bar.AddChild(new Label("", "title"));
 
 		card = AddChild(new Panel(this, "card"));
@@ -149,11 +154,13 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		Set(title, (string.IsNullOrEmpty(w.doc.fileName) ? d.name : w.doc.fileName) + (w.doc.dirty ? "  (not saved)" : ""));
 		buildBtn.SetClass("on", w.mode == Mode.Build);
 		testBtn.SetClass("on", w.mode == Mode.Test);
+		poseBtn.SetClass("on", w.mode == Mode.Pose);
 
-		bool designCard = w.mode == Mode.Build;
-		card.SetClass("hidden", !designCard);
+		bool designCard = w.mode == Mode.Build, poseCard = w.mode == Mode.Pose;
+		card.SetClass("hidden", !designCard && !poseCard);
 		im.Begin(partBody);
 		if (designCard) designPanel.Draw(im);
+		else if (poseCard) posePanel.Draw(im);
 		im.End();
 		benchCard.SetClass("hidden", w.mode != Mode.Test);
 		if (w.mode == Mode.Test) Set(benchText, BenchText());
@@ -168,6 +175,8 @@ OpenScreen .row { flex-direction: row; gap: 8px; align-items: center; }
 		Set(liveText, w.liveText);
 		Set(hintText, build
 			? w.ToolHint() + "   Right: turn the view   Middle: slide it   Wheel: zoom   Esc: back to Move   Tab: test bench"
+			: w.mode == Mode.Pose
+			? "Click a dot to pick it, then drag it (fingers drag at once; Shift-drag curls one, the wheel over one bends it)   Right: turn the view   Middle: slide it   Wheel: zoom   F: look again   Tab: designer"
 			: "Space: fire   R: reload   B: work the action   L: a loose round   Drag parts and rounds with the left button (wheel: across)   Backspace: restart   Tab: designer");
 		toastBox.SetClass("hidden", w.toastT <= 0 || string.IsNullOrEmpty(w.toastText));
 		Set(toastText, w.toastText);

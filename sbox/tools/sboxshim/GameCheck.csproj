@@ -17,7 +17,7 @@
     <Compile Include="../../Code/Assembly.cs" />
     <Compile Include="Shim.cs" />
     <Compile Include="Usings.cs" />
-    
+    <Compile Include="ShimCareer.cs" />
     
   </ItemGroup>
 </Project>

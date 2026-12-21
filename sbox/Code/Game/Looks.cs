@@ -91,6 +91,7 @@ public static class Looks {
 		if (kind == 2) return baseGlow ??= Material.Load("materials/polygun/part_glow.vmat");
 		return baseSolid ??= Material.Load("materials/polygun/part.vmat");
 	}
+	public static Material Clear => Base(1);   // (see-through things that aren't parts: the Pose mannequin's shoulder pocket)
 	public static Texture Picture(string file) {
 		if (string.IsNullOrEmpty(file)) return null;
 		if (pictures.TryGetValue(file, out var t)) return t;

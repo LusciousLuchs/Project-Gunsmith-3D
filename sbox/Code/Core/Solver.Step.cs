@@ -820,7 +820,11 @@ file static class L {
 	}
 
 	// ---------- recorded animations
-	internal static ulong animRs = 0x9E3779B97F4A7C15ul ^ (ulong)System.Diagnostics.Stopwatch.GetTimestamp();   // (thread_local in C++)
+	[ThreadStatic] static ulong animRs_;   // (thread_local in C++; seeded from the clock on each thread's first use)
+	internal static ulong animRs {
+		get { if (animRs_ == 0) animRs_ = 0x9E3779B97F4A7C15ul ^ (ulong)System.Diagnostics.Stopwatch.GetTimestamp(); return animRs_; }
+		set => animRs_ = value;
+	}
 	internal static Cheats cheatsC;   // (cheats(): static Cheats c)
 	internal static double stripNow(Sim S) { return S.stripClock >= 0 ? S.stripClock : S.animT; }
 	internal static int clipSizeOf(Sim S) {

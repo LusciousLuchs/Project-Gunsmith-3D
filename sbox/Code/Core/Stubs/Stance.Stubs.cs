@@ -7,8 +7,6 @@ namespace PolyGun;
 
 public static partial class G {
 	// ---------------------------------------------------------------- stance.cpp
-	// const char* stanceName(int kind);   // "Standing", "Kneeling", "Sitting", "Prone"
-	public static string stanceName(int kind) { throw new NotImplementedException("stanceName"); }
 #if POLYGUN_NPC
 	// The character's aiming (right) eye and its firing shoulder's pocket (where a butt beds in: inside the shoulder
 	// joint, just under the collarbone, on the front of the chest), in its own frame, P from npcPose
