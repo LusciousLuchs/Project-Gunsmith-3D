@@ -303,7 +303,9 @@ public sealed class CareerScreens {
 			if (k.demo) im.Muted("A big order: after their bench test, you show it on the range.");
 		} else if (k.state == 4) {   // passed the bench test: the range demonstration
 			im.Muted(k.verdict);
-			im.Warn(sprintf("They want to see it on the range: %d hits on the paper in %d rounds. The range isn't in this version yet.", DEMO_HITS, DEMO_SHOTS));
+			im.BeginDisabled(stockOf(k.delivered) < k.qty);
+			if (im.Button("Range demonstration##demo" + k.id, sprintf("Shoot the course for them on the range with the %s: %d hits on the paper in %d rounds.\nNeeds the %d copies still in stock. Leaving early counts what you've shot.", k.delivered, DEMO_HITS, DEMO_SHOTS, k.qty))) { im.EndDisabled(); startDemo?.Invoke(k.id); return; }
+			im.EndDisabled();
 		} else im.Muted(k.verdict);
 	}
 
@@ -648,6 +650,7 @@ public sealed class CareerScreens {
 	}
 
 	// ---------------------------------------------------------------- a machine: its step of a copy, done by hand (minigame.cpp: the game itself is Minigames.cs)
+	public static Action<int> startDemo;      // (CareerMode: off to the range for this contract's demonstration)
 	public static Action<string> startMini;   // (CareerMode: the minigame at this machine)
 	public static string kindsAt(string type) {
 		if (type == "station_mill") return "mill print";

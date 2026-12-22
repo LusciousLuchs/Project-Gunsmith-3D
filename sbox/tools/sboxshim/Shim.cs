@@ -162,7 +162,7 @@ namespace Sandbox {
 		public Model Create() => new Model();   // (checks: something to pick; nothing is drawn)
 	}
 
-	public class Scene : GameObject { public CameraComponent Camera { get; set; } public Scene() : base(null, true, "Scene") { } }
+	public partial class Scene : GameObject { public CameraComponent Camera { get; set; } public Scene() : base(null, true, "Scene") { } }
 	public class DebugOverlaySystem {
 		public static readonly DebugOverlaySystem Stub = new();   // (stand-in only: what the checks count)
 		public static int lines;

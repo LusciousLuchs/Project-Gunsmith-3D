@@ -18,7 +18,8 @@ public sealed class Bench {
 	public bool fitting;                     // the fitting bench is open: the gun stands still (FitBench.cs)
 	public List<fit.Item> fitItems = new();  // attachments fitted on it: their weight on what carries them, an extended magazine in the gun's place
 	public int maxLooseMags = 6;             // (Settings > Test bench in the original)
-	public double magLife = 30;
+	public double magLife = 30, caseLife = 10;
+	public Action<sim.Event> heard;          // told of everything that happens in the physics (the range fires its bullets on it)
 	public readonly List<(double t, List<float> row)> trace = new();   // each main moving part's travel (mm), for the graph
 	public readonly RelTest rel = new();     // the reliability test, and the test by hand (RelTest.cs)
 	public readonly EnergyBench energy = new();   // an energy weapon's charge, heat and shots (EnergyBench.cs)
@@ -82,8 +83,8 @@ public sealed class Bench {
 			double dir = ((bd.ctrlDir % 360) + 360) % 360;
 			toast((empty(bd.name) ? bd.id : bd.name) + sprintf(" is pressed but doesn't move. Its push direction is %.0f degrees; check that it can move that way (the arrow on it in the designer), and that a stop, catch or strong spring isn't holding it.", dir));
 		}
-		sim.tidy(S, Math.Min(dt, 0.05f), 10, magLife, maxLooseMags);   // real seconds: spent cases go after 10 s, magazines left alone after magLife; at most maxLooseMags lie out
-		foreach (var e in S.events) { Event(e); rel.HandEvent(S, e.kind, S.design.name, toast); }   // (the reliability test, recorded by hand)
+		sim.tidy(S, Math.Min(dt, 0.05f), caseLife, magLife, maxLooseMags);   // real seconds: spent cases go after 10 s, magazines left alone after magLife; at most maxLooseMags lie out
+		foreach (var e in S.events) { Event(e); heard?.Invoke(e); rel.HandEvent(S, e.kind, S.design.name, toast); }   // (the reliability test, recorded by hand)
 		S.events.Clear();
 		Sounds.ActionRoll(S);   // (worked by hand: the slide or bolt clacks at the back and home; a turning bolt lifts and locks)
 		HandLoad(false);

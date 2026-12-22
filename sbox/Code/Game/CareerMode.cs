@@ -5,8 +5,9 @@
 // screen is open the player can't look or walk, and Esc closes it. With no career being played it shows the list of
 // your careers first.
 // Customers walk in and queue as s&box citizens (ShopPeople.cs), the papers are laid on the counter (CounterPapers.cs),
-// your guns stand on the displays (Displays.cs) and the machines' steps are played as minigames (Minigames.cs).
-// (Not here yet: the range demonstration, the level editor's build mode: the shop is built in the s&box editor instead.)
+// your guns stand on the displays (Displays.cs) and the machines' steps are played as minigames (Minigames.cs). A big
+// contract's range demonstration is another scene (DemoRange.cs); its result is told when you're back.
+// (Not here: the level editor's build mode: the shop is built in the s&box editor instead.)
 using Sandbox;
 using Sandbox.UI;
 using static PolyGun.career;
@@ -29,6 +30,8 @@ public sealed class CareerMode : Component {
 	[Property] public PlayerController Player { get; set; }
 	// this scene's file, for coming back from the designer
 	[Property] public string ThisScene { get; set; } = "scenes/career.scene";
+	// where contracts' range demonstrations are shot
+	[Property] public string RangeScene { get; set; } = "scenes/range.scene";
 	// the building of each kind of property you can own ("" = this scene stands in for it)
 	[Property] public string GarageScene { get; set; } = "";
 	[Property] public string ShackScene { get; set; } = "";
@@ -47,6 +50,7 @@ public sealed class CareerMode : Component {
 	const double INCHES_A_METRE = 39.3700787;
 	// the shop's people, the guns on its displays, the minigame at a machine, and the plain shapes they draw with
 	public ShopPeople people;
+	IdPhotos photos;
 	public Displays displays;
 	public readonly Minigame mini = new();
 	ShopShapes shapes;
@@ -67,13 +71,45 @@ public sealed class CareerMode : Component {
 		gunsStale = true;
 		CareerScreens.startMini = st => StartMini(st);
 		shapes = new ShopShapes(GameObject);
-		people = new ShopPeople(GameObject) { Citizen = CitizenModel };
+		CareerScreens.startDemo = StartDemo;
+		people = new ShopPeople(GameObject) { Citizen = CitizenModel, Blocked = WallBetween };
+		photos = new IdPhotos(GameObject) { Citizen = CitizenModel };
+		IdCardPaper.Photo = w => photos.Of(w.name, w.id);
 		displays = new Displays(GameObject);
 		if (Player != null) startAt = Player.WorldPosition;
 		var sp = Components.Get<ScreenPanel>();
 		if (sp != null) { hud = new CareerHud(); sp.GetPanel().AddChild(hud); sp.GetPanel().AddChild(miniHud = new MiniHud()); }
 		if (!active) screens.Open(4);   // (no career being played: pick one first)
 		else NoteThings();
+		if (DemoCall.verdict.Length > 0) { Toast(DemoCall.verdict); toastT = 9; DemoCall.verdict = ""; }   // (back from a demonstration)
+	}
+	void StartDemo(int contract) {
+		if (!DemoCall.Ask(contract)) return;
+		careerSave();
+		ReturnScene = ThisScene;
+		Game.ChangeScene(RangeScene);
+	}
+
+	// is a wall (or anything that isn't one of the shop's things or you) in the way between two spots on the floor? Asked
+	// with a ball as wide as a person's middle at knee and chest height
+	SceneTrace walls; bool wallsReady;
+	void ReadyWalls() {
+		wallsReady = Scene != null;
+		if (!wallsReady) return;
+		walls = Scene.Trace.IgnoreDynamic();
+		if (Player?.GameObject != null) walls = walls.IgnoreGameObjectHierarchy(Player.GameObject);
+		foreach (var t in ShopThing.All) if (t.GameObject != null) walls = walls.IgnoreGameObjectHierarchy(t.GameObject);
+	}
+	bool WallBetween(double ax, double az, double bx, double bz) {
+		if (!wallsReady) return false;
+		float floor = people.Floor;
+		foreach (float h in new[] { 20f, 48f }) {
+			Vector3 a = ShopPeople.World(ax, az, floor + h), b = ShopPeople.World(bx, bz, floor + h);
+			var r = walls.Ray(a, b).Radius(7).Run();
+			if (r.StartedSolid) r = walls.Ray(a, b).Radius(0).Run();   // (already touching something: only a wall right across counts)
+			if (r.Hit) return true;
+		}
+		return false;
 	}
 
 	protected override void OnDestroy() {
@@ -186,6 +222,8 @@ public sealed class CareerMode : Component {
 			Displays.Load();
 			NoteThings();
 		}
+		ReadyWalls();
+		photos?.Step(dt);
 		shapes.Begin();
 		if (active) {
 			var things = ShopPeople.ThingsNow();

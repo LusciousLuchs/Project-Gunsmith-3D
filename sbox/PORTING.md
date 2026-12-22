@@ -202,8 +202,7 @@ PlayerController; the ShopThing faced within 2 m along the floor, E or F opens i
 screen is open; stations and the store rating counted from the ShopThings standing in the scene), `ShopThing` (what a map
 maker places: computer, bench, lathe, mill, QC, counter, door, displays, machines). `scenes/career.scene` is a test shop
 of grey boxes. The designer opened from the career writes the gun as the designer's autosave and goes to
-`scenes/designer.scene`; its bar's *Back to the shop* comes back. Not yet: customers walking as people, the minigames
-(the machine screen does a step at 0.7), the range demonstration, guns drawn on displays.
+`scenes/designer.scene`; its bar's *Back to the shop* comes back. People, papers, displays, minigames and the range are below.
 
 Picking and handles (the owner's: "I want a full editor and career mode port"; batch A): `Workshop.Select.cs` is
 editor.cpp's buildInput, pointGet/pointSet, snapMove, snapCorners, snapJointPoint, deleteSel/duplicateSel, pieces.cpp's
@@ -243,13 +242,14 @@ Tools: Outline, round path, one-click points (breech face and muzzle of any cham
 turn in 15 degree steps, cut dots dragged, cuts picked in the view), Mount, 3D vertices (G, E, M, J, Delete, Ctrl+A,
 arrows, rings), the engraving pen, typed Push/pull during and after (one undo step), E to pull a piece out, depth
 corners, side-edge splits, gas port dots (Workshop.Draft/Carve/MeshTool/Engrave/PushExtras.cs, panels in ToolPanels.cs).
-Not yet: depth corners on leaned parts. Checks: group `tools`.
+A leaned part's depth corners are dragged in the part's own drawing (`RayOnPart`); as in the original, a leaned part's
+depth shaping shows but its collisions keep the plain thickness. Checks: groups `tools`, `range`.
 
 Part card: PartPanel is partial; PartPanel.Sections.cs and PartPanel.Cuts.cs hold the rest of inspectPart (Hollow,
 Shape, Motion, Barrel, Control, Advanced, Copy and keep (to Parts), Mirror, Combine, the counter's look, Is it stable?,
 Where it's held) and the rail, attachment point and cut lists. MirrorPlanes.cs is the Parts tab's plane editor,
 LayerStrip.cs the original's layerStrip. Workshop.PanelDraw.cs draws mirror planes and counters as overlay lines (live
-rounds and barrel heat on the bench); with no hover, the last plane picked lights up for 1.5 s. Renaming in the Parts
+rounds and heat on the bench, an energy weapon's charge and heat from `EnergyBench`); with no hover, the last plane picked lights up for 1.5 s. Renaming in the Parts
 list is a second click (Im has no double-click). Checks: group `panel`.
 
 Test bench and attachments: BenchPanel.cs is testPanel (status, heat, muzzle loading, details, speed, reliability on a
@@ -274,11 +274,22 @@ Checks: group `view`.
 
 Career on foot: customers come in at the door, queue from the counter, browse displays or wait outside, and walk out
 when served; staff stand at the stations that suit them (ShopPeople.cs: s&box citizens dressed from s&box's clothing, a
-nav agent where the map has a nav mesh, else a straight line). The counter shows Form 7140 and the ID card as papers and
+nav agent where the map has a nav mesh, else their own way round walls on a 0.4 m grid, `Route`). The scene's walls count:
+`ShopPeople.Blocked` (CareerMode's `WallBetween`: a trace at knee and chest height past the shop's own things and you)
+keeps the queue, browsers, staff and those outside from standing behind or in one. The counter shows Form 7140 and the ID card as papers and
 lays them on the counter in 3D (CounterPapers.cs). Displays show guns lying, hanging, racked or turning (Displays.cs,
 kept in the career's displays.txt). Machines play the mill, lathe, weld, fold and heat-treat minigames in 3D
-(Minigames.cs). New careers and properties are placed on a US map (UsMap.cs). Not yet: the range demonstration; the ID
-photo is a silhouette. Checks: group `shop`.
+(Minigames.cs). New careers and properties are placed on a US map (UsMap.cs). The ID
+card's photo is that customer as a citizen in the same clothes, taken by a camera in a small studio under the shop
+(IdPhotos.cs; a silhouette for the first half second and when there's no citizen model). Checks: groups `shop`, `range`.
+
+The range demonstration (`scenes/range.scene`): a contract's button (`DemoCall.Ask`) goes to the range scene with their
+gun; `RangeShoot.cs` is range.cpp's armGun, placeGun, fireBullets, stepBullets, the cases and the demonstration's count as
+plain numbers (no scene types), `DemoRange.cs` the component (keys, camera, drawing, HUD) and `RangeTarget.cs` a paper
+target to place on your own map; without any, the original's practice range is built in code, plainer. Leaving or
+finishing writes the result into the contract and goes back to the shop. Not here: the reserve of ammunition (rounds are
+free), first-person arms, wood penetration, explosions, tripods (a gun that needs one is shot off a rest), energy weapons
+(the career never takes one). Checks: group `range` (needs guns that feed: the bolt-action example jams by chance).
 
 ### Checking the s&box side here
 

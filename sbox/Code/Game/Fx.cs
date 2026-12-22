@@ -30,6 +30,19 @@ public sealed class BenchFx {
 	readonly List<Puff> puffs = new();
 	readonly List<Shell> shells = new();
 
+	// on the range the gun moves about in your hands: no bench top, the range throws the cases itself, and the smoke stays
+	// where it was made (a place in the gun's frame -> its place in the world)
+	public Func<Vector3, Vector3> toWorld;
+	P3 Out(P3 p) {
+		if (toWorld == null) return p;
+		var q = Space.ToDraw(toWorld(W(p)));
+		return new P3(q.x, q.y, q.z);
+	}
+	void Smoke(Puff p) {
+		if (toWorld != null) { P3 a = Out(p.p), b = Out(Add(p.p, p.v)); p.p = a; p.v = Add(b, a, -1); }
+		puffs.Add(p);
+	}
+
 	public BenchFx(GameObject parent) {
 		root = new GameObject(parent, true, "Bench effects");
 		lightGo = new GameObject(root, true, "Muzzle flash light");
@@ -103,9 +116,9 @@ public sealed class BenchFx {
 	static P3 Draw(V2 mm, double zmm = 0) => new P3((float)(mm.x * partmesh.U), (float)(-mm.y * partmesh.U), (float)(zmm * partmesh.U));
 
 	// a ball (radius in drawing units)
-	void Ball(PartModel pm, P3 at, float r, Color c, bool shadows = false) {
+	void Ball(PartModel pm, P3 at, float r, Color c, bool shadows = false, bool world = false) {
 		var g = Take(pm, c, shadows);
-		g.LocalPosition = W(at);
+		if (world) g.WorldPosition = W(at); else g.LocalPosition = W(at);
 		g.LocalRotation = Rotation.LookAt(new Vector3(1, 0, 0), new Vector3(0, 0, 1));
 		g.LocalScale = new Vector3(r, r, r);
 	}
@@ -134,15 +147,16 @@ public sealed class BenchFx {
 		P3 m = Draw(sim.designToWorld(S, chb, mz));
 		float R(int lo, int hi) => rng.Next(lo, hi + 1) / 10f;
 		for (int i = 0; i < 6; i++)
-			puffs.Add(new Puff { p = Add(m, new P3(1.5f + i * 0.9f, 0, 0)), v = new P3(2.5f + R(0, 30), 0.8f + R(0, 10), R(-10, 10)), r = 0.35f + i * 0.08f, life = 1.3f, max = 1.3f });
+			Smoke(new Puff { p = Add(m, new P3(1.5f + i * 0.9f, 0, 0)), v = new P3(2.5f + R(0, 30), 0.8f + R(0, 10), R(-10, 10)), r = 0.35f + i * 0.08f, life = 1.3f, max = 1.3f });
 		float smoke = (float)ammo.powderOf(br.cart.powder).smoke;   // black powder: a white cloud, rolling out and hanging
 		for (int i = 0; i < (int)(smoke * 22); i++) {
 			float life = 3.2f + R(0, 15);
-			puffs.Add(new Puff { p = Add(m, new P3(1.0f + i * 0.6f, R(-10, 10), R(-10, 10))), v = new P3(1.5f + R(0, 50), 0.3f + R(0, 12), R(-15, 15)), r = 0.8f + i * 0.12f, life = life, max = 3.2f });
+			Smoke(new Puff { p = Add(m, new P3(1.0f + i * 0.6f, R(-10, 10), R(-10, 10))), v = new P3(1.5f + R(0, 50), 0.3f + R(0, 12), R(-15, 15)), r = 0.8f + i * 0.12f, life = life, max = 3.2f });
 		}
 	}
 	public void Broke() { Make(); flash = flashLen = 0.2f; }
 	public void ThrowCase(Design d, sim.Sim S) {   // a gun that feeds the simple way has no case part: one flies out of the port
+		if (toWorld != null) return;
 		Make();
 		var br = d.breech;
 		if (!br.hasFace) return;
@@ -163,7 +177,7 @@ public sealed class BenchFx {
 	public void Update(Design d, sim.Sim S, bool show, float dt) {
 		used = 0;
 		Make();
-		Table(d);
+		if (toWorld == null) Table(d);
 		if (!show) { Clear(); Finish(); return; }
 		flash = MathF.Max(0, flash - dt);
 		float py = (float)(-groundLevelMM(d) * partmesh.U);
@@ -189,7 +203,7 @@ public sealed class BenchFx {
 			g.LocalScale = new Vector3(1, 1, 1);
 		}
 		foreach (var p in puffs)
-			Ball(smokeBall, p.p, p.r, Color.FromBytes(215, 215, 220, (int)(Math.Clamp(p.life / p.max, 0, 1) * 0.28f * 255)));
+			Ball(smokeBall, p.p, p.r, Color.FromBytes(215, 215, 220, (int)(Math.Clamp(p.life / p.max, 0, 1) * 0.28f * 255)), false, toWorld != null);
 		Flash(d, S);
 		Finish();
 	}

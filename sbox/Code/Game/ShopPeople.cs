@@ -6,8 +6,10 @@
 // apart. They are s&box's citizens, dressed from s&box's clothing, walked by its animation helper; routes come from the
 // scene's nav mesh when it has one (a NavMeshAgent that only plans), else straight.
 // The spots are worked out on the floor in the original's own frame: x along s&box's x, z = -(s&box y), metres, so
-// "keep right" and the queue's turns are the original's. (The original also kept the queue out of walls with the map's
-// blocks; here the shop is a scene, so the queue keeps inside the box round the shop's things.)
+// "keep right" and the queue's turns are the original's. The queue keeps inside the box round the shop's things, and out
+// of the scene's real walls: `Blocked` asks whether one's in the way between two spots (CareerMode asks s&box's physics).
+// Nobody is given a spot behind a wall, nobody is nudged into one, and with no nav mesh they find their way round them
+// on a grid of their own (Route).
 using Sandbox;
 using Sandbox.Citizen;
 using static PolyGun.career;
@@ -27,11 +29,13 @@ public sealed class ShopPeople {
 		public double gx, gz, goalYaw;
 		public bool leaving, staff;
 		public double idle;                  // seconds standing at their spot (they glance about)
+		public float wallWait;               // seconds to the next look for a wall ahead
 		public float navWait;                // (waiting for the nav mesh's route)
 		public GameObject go; public SkinnedModelRenderer body; public CitizenAnimationHelper anim; public NavMeshAgent agent;
 	}
 	public readonly Dictionary<int, Walker> walkers = new();
 	readonly GameObject parent;
+	public Func<double, double, double, double, bool> Blocked;   // a wall between two spots on the floor? (x, z to x, z; null: no walls known)
 	public ShopPeople(GameObject parent) { this.parent = parent; }
 
 	static double atan2d(double y, double x) => Math.Atan2(y, x) * 180 / Math.PI;
@@ -60,7 +64,8 @@ public sealed class ShopPeople {
 	}
 
 	// ---------------------------------------------------------------- where the people stand
-	public static List<Spot> People(List<Thing> things, Career C) {
+	public static List<Spot> People(List<Thing> things, Career C, Func<double, double, double, double, bool> blocked = null) {
+		bool wall(double ax, double az, double bx, double bz) => blocked != null && blocked(ax, az, bx, bz);
 		var o = new List<Spot>();
 		var waitOut = new List<Spot>();   // (those waiting outside the door, left where they are)
 		var counter = find(things, "shop_counter");
@@ -72,6 +77,7 @@ public sealed class ShopPeople {
 				double tx = dd.x - cn.x, tz = dd.z - cn.z;
 				if (tx * fx + tz * fz > 0) { sx = fx; sz = fz; }
 			}
+			if (wall(cn.x, cn.z, cn.x + sx * 0.75, cn.z + sz * 0.75) && !wall(cn.x, cn.z, cn.x - sx * 0.75, cn.z - sz * 0.75)) { sx = -sx; sz = -sz; }   // (a wall on that side: the other)
 			double yaw = atan2d(-sz, -sx);
 			// the queue: a line straight back from the counter, 0.8 m apart, each facing the one ahead; where it would
 			// run into a fixture or out of the shop it turns along it. Anyone past the room in the line looks at the
@@ -94,9 +100,9 @@ public sealed class ShopPeople {
 				for (int k = 0; k < 10; k++) {
 					if (k > 0) {
 						double nx = ax + dx * 0.8, nz = az + dz * 0.8;
-						if (!freeAt(nx, nz)) {   // turn: whichever way along the obstacle has room
+						if (!freeAt(nx, nz) || wall(ax, az, nx, nz)) {   // turn: whichever way along the obstacle has room
 							double lx = -dz, lz = dx, rx = dz, rz = -dx;
-							int room(double ux, double uz) { int n = 0; while (n < 6 && freeAt(ax + ux * (0.8 * (n + 1)), az + uz * (0.8 * (n + 1)))) n++; return n; }
+							int room(double ux, double uz) { int n = 0; while (n < 6 && freeAt(ax + ux * (0.8 * (n + 1)), az + uz * (0.8 * (n + 1))) && !wall(ax + ux * 0.8 * n, az + uz * 0.8 * n, ax + ux * 0.8 * (n + 1), az + uz * 0.8 * (n + 1))) n++; return n; }
 							int nl = room(lx, lz), nr = room(rx, rz);
 							if (nl == 0 && nr == 0) break;
 							// toward the way in if there's room (so nobody has to squeeze past the ones already waiting),
@@ -114,8 +120,9 @@ public sealed class ShopPeople {
 				}
 			}
 			var shows = new List<Thing>();
-			foreach (var e in things) if (isDisplay(e.type)) shows.Add(e);
+			foreach (var e in things) if (isDisplay(e.type) && !wall(e.x, e.z, e.x + e.fx * 0.75, e.z + e.fz * 0.75)) shows.Add(e);   // (one facing a wall can't be looked at)
 			int q = 0, browsing = 0, outside = 0;
+			double lastX = 0, lastZ = 0, wx = 0, wz = 0;   // (the last one waiting outside, and the way that line runs)
 			foreach (var w in C.walkins) {
 				if (w.state != 0 || (C.props.Count > 0 && w.prop != C.here)) continue;
 				if (q < line.Count) {
@@ -133,7 +140,15 @@ public sealed class ShopPeople {
 					if (ol > 1e-6) { ox /= ol; oz /= ol; } else { ox = 1; oz = 0; }
 					if (Math.Abs(ox) > Math.Abs(oz)) { ox = ox > 0 ? 1 : -1; oz = 0; } else { ox = 0; oz = oz > 0 ? 1 : -1; }   // (square to the wall)
 					double r = 1.3 + 0.8 * outside++;
-					waitOut.Add(new Spot { x = dr.x + ox * r, z = dr.z + oz * r, yaw = atan2d(-oz, -ox), person = w.id, name = w.name });
+					double px = dr.x + ox * r, pz = dr.z + oz * r;
+					if (blocked != null) {   // a wall or a fence across the way: the line turns along it
+						if (outside == 1) { lastX = dr.x; lastZ = dr.z; wx = ox; wz = oz; }
+						double far = outside == 1 ? 1.3 : 0.8;
+						foreach (var (ux, uz) in new[] { (wx, wz), (-wz, wx), (wz, -wx) })
+							if (!wall(lastX, lastZ, lastX + ux * far, lastZ + uz * far)) { wx = ux; wz = uz; lastX += ux * far; lastZ += uz * far; break; }
+						px = lastX; pz = lastZ;
+					}
+					waitOut.Add(new Spot { x = px, z = pz, yaw = atan2d(-oz, -ox), person = w.id, name = w.name });
 				}
 			}
 		}
@@ -155,11 +170,15 @@ public sealed class ShopPeople {
 			}
 			if (got == null && free.Count > 0) { got = free[0]; free.RemoveAt(0); }
 			if (got is not Thing g) break;
-			o.Add(new Spot { x = g.x + g.fx * 0.7, z = g.z + g.fz * 0.7, yaw = atan2d(-g.fz, -g.fx), person = (int)(fnv(emp.name) & 0x7fffffff), name = emp.name, staff = true });
+			double ux0 = g.fx, uz0 = g.fz;   // (in front of it, or on whichever side has no wall)
+			foreach (var (ux, uz) in new[] { (g.fx, g.fz), (-g.fx, -g.fz), (-g.fz, g.fx), (g.fz, -g.fx) })
+				if (!wall(g.x, g.z, g.x + ux * 0.7, g.z + uz * 0.7)) { ux0 = ux; uz0 = uz; break; }
+			o.Add(new Spot { x = g.x + ux0 * 0.7, z = g.z + uz0 * 0.7, yaw = atan2d(-uz0, -ux0), person = (int)(fnv(emp.name) & 0x7fffffff), name = emp.name, staff = true });
 		}
 		void inside(Spot p) {
 			if (!zone) return;
-			p.x = clamp(p.x, zx0 + 0.35, zx1 - 0.35); p.z = clamp(p.z, zz0 + 0.35, zz1 - 0.35);
+			double x = clamp(p.x, zx0 + 0.35, zx1 - 0.35), z = clamp(p.z, zz0 + 0.35, zz1 - 0.35);
+			if (!wall(p.x, p.z, x, z)) { p.x = x; p.z = z; }
 		}
 		foreach (var p in o) inside(p);   // (everyone inside the shop, but for those waiting outside)
 		o.AddRange(waitOut);
@@ -169,7 +188,7 @@ public sealed class ShopPeople {
 			for (int tries = 0; tries < 12; tries++) {
 				bool clash = false;
 				for (int j = 0; j < i && !clash; j++) clash = Math.Sqrt((o[i].x - o[j].x) * (o[i].x - o[j].x) + (o[i].z - o[j].z) * (o[i].z - o[j].z)) < 0.55;
-				if (!clash) break;
+				if (!clash && !(tries > 0 && wall(bx, bz, o[i].x, o[i].z))) break;
 				double a = tries * 2.39996;   // (round and out, a golden-angle spiral)
 				double r = 0.6 * (1 + tries / 3);
 				o[i].x = bx + Math.Cos(a) * r; o[i].z = bz + Math.Sin(a) * r;
@@ -186,15 +205,96 @@ public sealed class ShopPeople {
 	}
 	public static Vector3 World(double x, double z, float floorZ) => new((float)(x * IPM), (float)(-z * IPM), floorZ);
 	float floorZ;
+	public float Floor => floorZ;
 	void plan(Walker w, double tx, double tz) {
 		w.gx = tx; w.gz = tz;
 		w.path.Clear();
-		w.path.Add((tx, tz));   // (straight there, until the nav mesh's route comes)
+		if (Blocked == null || !Route(w.x, w.z, tx, tz, w.path)) w.path.Add((tx, tz));   // (straight there, or round the walls, until the nav mesh's route comes)
 		if (w.agent != null) {
 			w.agent.SetAgentPosition(World(w.x, w.z, floorZ));
 			w.agent.MoveTo(World(tx, tz, floorZ));
 			w.navWait = 1;
 		}
+	}
+	// ---------------------------------------------------------------- round the walls
+	// A route on a grid of 0.4 m squares, kept a while (walls don't move): from the one to the other round the walls and,
+	// where there's room, round the fixtures; then pulled straight wherever nothing is in between. False: straight is
+	// fine, or there is no way through at all (a room with no opening: they'd rather walk through than never arrive).
+	const double CELL = 0.4;
+	readonly Dictionary<(int, int, int), bool> open = new();   // (a square and which way: 0 along x, 1 along z)
+	List<Thing> fixtures = new();
+	double gridAge;
+	bool stepOpen(int ax, int az, int bx, int bz) {
+		var k = ax != bx ? (Math.Min(ax, bx), az, 0) : (ax, Math.Min(az, bz), 1);
+		if (!open.TryGetValue(k, out bool o)) open[k] = o = !Blocked(k.Item1 * CELL, k.Item2 * CELL, (k.Item1 + (k.Item3 == 0 ? 1 : 0)) * CELL, (k.Item2 + (k.Item3 == 1 ? 1 : 0)) * CELL);
+		return o;
+	}
+	bool onFixture(double x, double z) {
+		foreach (var e in fixtures) {
+			double dx = x - e.x, dz = z - e.z;
+			if (Math.Abs(dx * e.fx + dz * e.fz) < 0.5 && Math.Abs(-dx * e.fz + dz * e.fx) < (e.type == "shop_counter" ? 1.2 : 0.7)) return true;
+		}
+		return false;
+	}
+	bool clearWay(double ax, double az, double bx, double bz) {
+		if (Blocked(ax, az, bx, bz)) return false;
+		double l = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+		for (double s = 0.3; s < l - 0.3; s += 0.15) if (onFixture(ax + (bx - ax) * s / l, az + (bz - az) * s / l)) return false;
+		return true;
+	}
+	public bool Route(double sx, double sz, double tx, double tz, List<(double x, double z)> path) {
+		if (clearWay(sx, sz, tx, tz)) return false;
+		(int, int) near(double x, double z) {   // the nearest square's corner you can step to from there
+			int cx = (int)Math.Round(x / CELL), cz = (int)Math.Round(z / CELL);
+			var best = (cx, cz); double bd = 1e9;
+			for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+				double px = (cx + i) * CELL, pz = (cz + j) * CELL, d = (px - x) * (px - x) + (pz - z) * (pz - z);
+				if (d < bd && !Blocked(x, z, px, pz)) { bd = d; best = (cx + i, cz + j); }
+			}
+			return best;
+		}
+		var from = near(sx, sz); var to = near(tx, tz);
+		var cost = new Dictionary<(int, int), double> { [from] = 0 };
+		var back = new Dictionary<(int, int), (int, int)>();
+		var todo = new PriorityQueue<(int, int), double>();
+		var done = new HashSet<(int, int)>();
+		double guess((int, int) c) => Math.Sqrt((c.Item1 - to.Item1) * (double)(c.Item1 - to.Item1) + (c.Item2 - to.Item2) * (double)(c.Item2 - to.Item2));
+		todo.Enqueue(from, guess(from));
+		bool found = false;
+		while (todo.Count > 0 && done.Count < 2500) {
+			var c = todo.Dequeue();
+			if (!done.Add(c)) continue;
+			if (c == to) { found = true; break; }
+			for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+				if (i == 0 && j == 0) continue;
+				var n = (c.Item1 + i, c.Item2 + j);
+				if (done.Contains(n)) continue;
+				bool ok = i == 0 || j == 0 ? stepOpen(c.Item1, c.Item2, n.Item1, n.Item2)   // (a slanting step needs both ways round the corner)
+					: stepOpen(c.Item1, c.Item2, n.Item1, c.Item2) && stepOpen(n.Item1, c.Item2, n.Item1, n.Item2) && stepOpen(c.Item1, c.Item2, c.Item1, n.Item2) && stepOpen(c.Item1, n.Item2, n.Item1, n.Item2);
+				if (!ok) continue;
+				double g = cost[c] + (i == 0 || j == 0 ? 1 : 1.41421356) + (onFixture(n.Item1 * CELL, n.Item2 * CELL) ? 12 : 0);   // (over a fixture only if there's no other way)
+				if (cost.TryGetValue(n, out double old) && old <= g) continue;
+				cost[n] = g; back[n] = c;
+				todo.Enqueue(n, g + guess(n));
+			}
+		}
+		if (!found) return false;
+		var pts = new List<(double x, double z)> { (tx, tz) };
+		for (var c = to; ; c = back[c]) { pts.Add((c.Item1 * CELL, c.Item2 * CELL)); if (c == from) break; }
+		pts.Add((sx, sz));
+		pts.Reverse();
+		for (int i = 0; i < pts.Count - 1;) {   // the longest straight stretch each time
+			int j = pts.Count - 1;
+			while (j > i + 1 && !clearWay(pts[i].x, pts[i].z, pts[j].x, pts[j].z)) j--;
+			path.Add(pts[j]);
+			i = j;
+		}
+		return true;
+	}
+	// a nudge aside, unless there's a wall there
+	void nudge(Walker w, double dx, double dz) {
+		if (Blocked != null && Blocked(w.x, w.z, w.x + dx, w.z + dz)) return;
+		w.x += dx; w.z += dz;
 	}
 	void takeRoute(Walker w, float dt) {
 		if (w.navWait <= 0 || w.agent == null) return;
@@ -216,7 +316,9 @@ public sealed class ShopPeople {
 	// a frame: the spots from the career and the shop's things, everyone a step nearer theirs (stepWalkers)
 	public void Step(float dt, List<Thing> things, Career C, (double x, double z) fallbackDoor, float floor) {
 		floorZ = floor;
-		var spots = People(things, C);
+		if ((gridAge += dt) > 20) { gridAge = 0; open.Clear(); }   // (things may have been moved about)
+		fixtures = things.Where(e => e.type == "shop_counter" || e.type.StartsWith("station_", StringComparison.Ordinal) || isDisplay(e.type)).ToList();
+		var spots = People(things, C, Blocked);
 		var want = new Dictionary<int, Spot>();
 		foreach (var sp in spots) want[sp.person] = sp;
 		var rank = new Dictionary<int, int>();   // who gives way: the one further back in the queue gives way to the one ahead of them
@@ -260,7 +362,15 @@ public sealed class ShopPeople {
 			// meeting someone coming the other way, both keep to their right and pass
 			if (w.path.Count == 0 && !w.leaving) {   // nudged off their spot: step back to it
 				double gx = w.gx - w.x, gz = w.gz - w.z;
-				if (gx * gx + gz * gz > 0.01) w.path.Add((w.gx, w.gz));
+				if (gx * gx + gz * gz > 0.01 && (Blocked == null || !Route(w.x, w.z, w.gx, w.gz, w.path))) w.path.Add((w.gx, w.gz));
+			}
+			if (Blocked != null && w.path.Count > 0 && (w.wallWait -= dt) <= 0) {   // jostled off their way so that a wall's edge is ahead: a new way from here
+				w.wallWait = 0.1f;
+				double tx = w.path[0].x - w.x, tz = w.path[0].z - w.z, tl = Math.Sqrt(tx * tx + tz * tz), look = Math.Min(tl, 0.4);
+				if (tl > 1e-4 && Blocked(w.x, w.z, w.x + tx / tl * look, w.z + tz / tl * look)) {
+					w.path.Clear();
+					if (!Route(w.x, w.z, w.gx, w.gz, w.path)) w.path.Add((w.gx, w.gz));
+				}
 			}
 			double want2 = 1.15 * dt;
 			if (headOf(w, out double hx, out double hz)) {
@@ -276,7 +386,7 @@ public sealed class ShopPeople {
 						want2 *= clamp((od - 0.5) / 0.3, 0.0, 1.0);   // (queue up behind them)
 					if (ahead > 0.3 && (oncoming || !moving) && od < 1.0 && Math.Abs(side) < 0.45) {   // keep right of them
 						double k = Math.Min(1.0, dt * 3.0) * (1.0 - od) * 0.6;
-						w.x += hz * k; w.z += -hx * k;
+						nudge(w, hz * k, -hx * k);
 					}
 				}
 			}
@@ -285,7 +395,7 @@ public sealed class ShopPeople {
 				double ox = o.x - w.x, oz = o.z - w.z, od = Math.Sqrt(ox * ox + oz * oz);
 				if (od < 1e-4 || od > 0.5) continue;
 				double push = (0.5 - od) * 0.5 * Math.Min(1.0, dt * 8.0);
-				w.x -= ox / od * push; w.z -= oz / od * push;
+				nudge(w, -ox / od * push, -oz / od * push);
 			}
 			double moved = 0;
 			while (w.path.Count > 0 && moved < want2) {
@@ -353,13 +463,18 @@ public sealed class ShopPeople {
 			w.agent.Radius = (float)(0.22 * IPM);
 			w.agent.Height = (float)(1.7 * IPM);
 		}
-		uint h = fnv(w.name + "#" + w.person);
+		Outfit(w.go, w.body, w.name, w.person, w.staff);
+	}
+	// a person's own height and clothes, the same every time for the same person (their ID photo too); returns the height's scale
+	public static float Outfit(GameObject go, SkinnedModelRenderer body, string name, int person, bool staff) {
+		uint h = fnv(name + "#" + person);
 		float u(int k) { uint x = h * (2654435761u + (uint)k * 40503u); x ^= x >> 15; x *= 2246822519u; x ^= x >> 13; return (x & 0xffff) / 65535f; }
-		w.go.LocalScale = new Vector3(1, 1, 1) * (0.94f + 0.1f * u(9));
+		float scale = 0.94f + 0.1f * u(9);
+		go.LocalScale = new Vector3(1, 1, 1) * scale;
 		try {
-			var dr = w.go.GetComponent<Dresser>() ?? w.go.AddComponent<Dresser>();
+			var dr = go.GetComponent<Dresser>() ?? go.AddComponent<Dresser>();
 			dr.Source = Dresser.ClothingSource.Manual;
-			dr.BodyTarget = w.body;
+			dr.BodyTarget = body;
 			dr.ManualTint = u(1);
 			dr.ManualAge = 0.15f + 0.7f * u(2);
 			var outfit = new ClothingContainer { Tint = dr.ManualTint, Age = dr.ManualAge };
@@ -371,7 +486,7 @@ public sealed class ShopPeople {
 				(1.0f, new[] { Clothing.ClothingCategory.Trousers, Clothing.ClothingCategory.Jeans, Clothing.ClothingCategory.Shorts }),
 				(1.0f, new[] { Clothing.ClothingCategory.Shirt, Clothing.ClothingCategory.TShirt, Clothing.ClothingCategory.Tops, Clothing.ClothingCategory.Hoodie }),
 				(1.0f, new[] { Clothing.ClothingCategory.Shoes, Clothing.ClothingCategory.Boots, Clothing.ClothingCategory.Trainers }),
-				(w.staff ? 0.2f : 0.5f, new[] { Clothing.ClothingCategory.Jacket, Clothing.ClothingCategory.Vest, Clothing.ClothingCategory.Coat, Clothing.ClothingCategory.Cardigan }),
+				(staff ? 0.2f : 0.5f, new[] { Clothing.ClothingCategory.Jacket, Clothing.ClothingCategory.Vest, Clothing.ClothingCategory.Coat, Clothing.ClothingCategory.Cardigan }),
 				(0.4f, new[] { Clothing.ClothingCategory.Eyewear }),
 			};
 			for (int g = 0; g < groups.Length; g++) {
@@ -385,6 +500,7 @@ public sealed class ShopPeople {
 			}
 			dr.Apply(outfit);
 		} catch (Exception e) { Log.Warning($"A shop person couldn't be dressed: {e.Message}"); }
+		return scale;
 	}
 
 	// each frame: the citizens where the walkers are, walking or standing and glancing about

@@ -55,8 +55,8 @@ public sealed partial class Workshop {
 	// ---------------------------------------------------------------- ammo counters
 	// what it shows now: an energy weapon's shots, else (no gun running) what it holds full, else the seated magazine's
 	// rounds and what's chambered
-	public static int CounterValue(Design D, sim.Sim S) {
-		if (D.energy.on) return D.energy.shots;   // (the port's bench runs no energy weapon: it shows them full)
+	public static int CounterValue(Design D, sim.Sim S, EnergyBench running = null) {
+		if (D.energy.on) return running?.Shown(D) ?? D.energy.shots;
 		if (S == null) {
 			int n = 0;
 			foreach (var b in D.bodies) if (b.magazine) n = Math.Max(n, b.magCap > 0 ? b.magCap : 0);
@@ -75,11 +75,11 @@ public sealed partial class Workshop {
 		return Math.Max(1, cap + (D.breech.on ? 1 : 0));
 	}
 	// the words a counter shows (engrave.cpp counterOn's text), and how full it is
-	public static string CounterText(BodyDef d, Design D, sim.Sim S, int value, int full, out double frac) {
+	public static string CounterText(BodyDef d, Design D, sim.Sim S, int value, int full, out double frac, EnergyBench running = null) {
 		var L = d.cnt;
 		frac = clamp((double)value / Math.Max(1, full), 0.0, 1.0);
 		bool heatShow = L.show == "heat";
-		double heatV = D.energy.on ? 0 : (S != null ? S.barrelC : heat.AMBIENT);
+		double heatV = D.energy.on ? running?.HeatPct ?? 0 : (S != null ? S.barrelC : heat.AMBIENT);
 		if (heatShow) frac = D.energy.on ? clamp(heatV / 100.0, 0.0, 1.0) : clamp((heatV - heat.AMBIENT) / (heat.RUINED - heat.AMBIENT), 0.0, 1.0);
 		string pad(int v) { string t = v.ToString(); while (t.Length < L.digits) t = "0" + t; return t; }
 		if (heatShow) return pad((int)round(heatV)) + (D.energy.on ? "%" : "C");
@@ -87,6 +87,7 @@ public sealed partial class Workshop {
 		if (L.show == "percent") return pad((int)round(frac * 100)) + "%";
 		return pad(value);
 	}
+	public string lastCounter = "";   // (the checks: what the last one drawn said)
 	public int countersDrawn;   // (the checks: counters drawn this frame)
 	void DrawCounters() {
 		countersDrawn = 0;
@@ -95,12 +96,13 @@ public sealed partial class Workshop {
 		foreach (var b in D.bodies) if (b.counter && b.pts.Count >= 3) { any = true; break; }
 		if (!any) return;
 		var S = mode != Mode.Build ? bench?.S : null;
-		int value = Math.Max(0, CounterValue(D, S)), full = Math.Max(1, CounterFull(D, S));
+		var running = D.energy.on && S != null ? bench.energy : null;   // (an energy weapon on the bench: its charge and heat as they are now)
+		int value = Math.Max(0, CounterValue(D, S, running)), full = Math.Max(1, CounterFull(D, S));
 		foreach (var s in view.shown) {
 			if (s.tmpl < 0 || s.tmpl >= D.bodies.Count || s.go == null) continue;
 			var b = D.bodies[s.tmpl];
 			if (!b.counter || b.pts.Count < 3) continue;
-			CounterOn(b, D, S, s.go, value, full);
+			CounterOn(b, D, S, s.go, value, full, running);
 			countersDrawn++;
 		}
 	}
@@ -109,9 +111,10 @@ public sealed partial class Workshop {
 	static P3d PCross(P3d a, P3d b) => new P3d(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
 	static P3d FlipY(P3d v) => new P3d(v.x, -v.y, v.z);
 	// one counter part drawn where its object is (its model's frame: the outline's middle, the part's own depth)
-	void CounterOn(BodyDef d, Design D, sim.Sim S, GameObject go, int value, int full) {
+	void CounterOn(BodyDef d, Design D, sim.Sim S, GameObject go, int value, int full, EnergyBench running) {
 		var L = d.cnt;
-		string txt = CounterText(d, D, S, value, full, out double frac);
+		string txt = CounterText(d, D, S, value, full, out double frac, running);
+		lastCounter = txt;
 		bool gauge = L.show == "bar" || L.show == "battery";
 		// its colour: low (by what's left, or for heat by how hot) in its low colour, flashing if asked
 		uint cc = d.counterColor;

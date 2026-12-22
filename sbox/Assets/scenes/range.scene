@@ -1,0 +1,215 @@
+{
+  "__guid": "9b05b220-fd7c-42ab-9223-12d3571a0b95",
+  "GameObjects": [
+    {
+      "__guid": "12da05c6-1af7-4273-a43e-6a37d999f86b",
+      "Flags": 0,
+      "Name": "Main Camera",
+      "Position": "0,0,64",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "eee88450-2ce5-4c62-9d6b-7a953aea0377",
+          "BackgroundColor": "0.56,0.69,0.82,1",
+          "ClearFlags": "All",
+          "FieldOfView": 80,
+          "IsMainCamera": true,
+          "Orthographic": false,
+          "OrthographicHeight": 1204,
+          "Priority": 1,
+          "RenderExcludeTags": "",
+          "RenderTags": "",
+          "TargetEye": "None",
+          "Viewport": "0,0,1,1",
+          "ZFar": 12000,
+          "ZNear": 1
+        }
+      ]
+    },
+    {
+      "__guid": "851cd0e7-7a38-46d6-b70a-0745847ae8af",
+      "Flags": 0,
+      "Name": "Sun",
+      "Position": "0,0,300",
+      "Rotation": "-0.161728993,0.390448302,0.346828997,0.837319016",
+      "Scale": "1,1,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.DirectionalLight",
+          "__guid": "d99813ab-5187-45ff-a3fb-a960bf41aca2",
+          "FogMode": "Enabled",
+          "FogStrength": 1,
+          "LightColor": "0.91373,0.98039,1,1",
+          "ShadowBias": 0.0005,
+          "ShadowCascadeCount": 4,
+          "ShadowCascadeSplitRatio": 0.91,
+          "ShadowHardness": 0,
+          "Shadows": true,
+          "SkyColor": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.AmbientLight",
+          "__guid": "174d1eed-3090-41ad-aaf8-79637e702bd3",
+          "Color": "0.42,0.44,0.48,1"
+        }
+      ]
+    },
+    {
+      "__guid": "a5db1949-c133-41fd-a7fe-f253281af5b6",
+      "Flags": 0,
+      "Name": "Floor",
+      "Position": "1400,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "75,48,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "195cbe97-cd5c-440e-ade1-bbfd0bab2507",
+          "BodyGroups": 18446744073709551615,
+          "CreateAttachments": false,
+          "MaterialGroup": null,
+          "MaterialOverride": "materials/dev/reflectivity_50b.vmat",
+          "Materials": null,
+          "Model": "models/dev/plane.vmdl",
+          "RenderOptions": {
+            "GameLayer": true,
+            "OverlayLayer": false,
+            "BloomLayer": false,
+            "AfterUILayer": false
+          },
+          "RenderType": "On",
+          "Tint": "0.44,0.36,0.26,1"
+        },
+        {
+          "__type": "Sandbox.PlaneCollider",
+          "__guid": "d730e1a5-17e3-49cd-b2c8-09253b1c7ee9",
+          "Center": "0,0,0",
+          "IsTrigger": false,
+          "Normal": "0,0,1",
+          "Scale": "100,100",
+          "Static": true
+        }
+      ]
+    },
+    {
+      "__guid": "d1afc919-fbd0-4739-bbaf-335a1e22649c",
+      "Flags": 0,
+      "Name": "Player",
+      "Position": "0,0,1",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "625da021-a495-47d3-a6ef-e80b8ba901b9",
+          "Flags": 1,
+          "AngularDamping": 1,
+          "Gravity": true,
+          "GravityScale": 1,
+          "LinearDamping": 0.1,
+          "Locking": {
+            "X": false,
+            "Y": false,
+            "Z": false,
+            "Pitch": true,
+            "Yaw": true,
+            "Roll": true
+          },
+          "MassCenterOverride": "0,0,36",
+          "MassOverride": 500,
+          "MotionEnabled": true
+        },
+        {
+          "__type": "Sandbox.PlayerController",
+          "__guid": "2a316487-a9a5-4186-9862-699e18758a1d",
+          "Body": {
+            "_type": "component",
+            "component_id": "625da021-a495-47d3-a6ef-e80b8ba901b9",
+            "go": "d1afc919-fbd0-4739-bbaf-335a1e22649c",
+            "component_type": "Rigidbody"
+          },
+          "BodyHeight": 72,
+          "BodyMass": 500,
+          "BodyRadius": 16,
+          "DuckedHeight": 36,
+          "DuckedSpeed": 70,
+          "EnablePressing": false,
+          "EyeDistanceFromTop": 8,
+          "HideBodyInFirstPerson": true,
+          "JumpSpeed": 300,
+          "LookSensitivity": 1,
+          "PitchClamp": 90,
+          "ReachLength": 130,
+          "RunSpeed": 320,
+          "ThirdPerson": false,
+          "ToggleCameraModeButton": "view",
+          "UseAnimatorControls": false,
+          "UseButton": "use",
+          "UseCameraControls": true,
+          "UseInputControls": true,
+          "UseLookControls": true,
+          "WalkSpeed": 110
+        }
+      ]
+    },
+    {
+      "__guid": "7aec2104-a87c-47f0-a9be-1266c6074968",
+      "Flags": 0,
+      "Name": "PolyGun range",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkInterpolation": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ScreenPanel",
+          "__guid": "df0c6b7c-d519-495d-b9e7-34b3f79b6459",
+          "AutoScreenScale": true,
+          "Opacity": 1,
+          "Scale": 1,
+          "ZIndex": 100
+        },
+        {
+          "__type": "PolyGun.DemoRange",
+          "__guid": "f3ff9f16-be49-4952-8495-7242dde3d655",
+          "Player": {
+            "_type": "component",
+            "component_id": "2a316487-a9a5-4186-9862-699e18758a1d",
+            "go": "d1afc919-fbd0-4739-bbaf-335a1e22649c",
+            "component_type": "PlayerController"
+          }
+        }
+      ]
+    }
+  ],
+  "SceneProperties": {
+    "FixedUpdateFrequency": 50,
+    "MaxFixedUpdates": 5,
+    "NetworkFrequency": 30,
+    "NetworkInterpolation": true,
+    "ThreadedAnimation": true,
+    "TimeScale": 1,
+    "UseFixedUpdate": true
+  },
+  "Title": "PolyGun range",
+  "Description": "The practice range for a contract's demonstration (built by the PolyGun range component; add PolyGun paper targets and your own walls to use yours instead)",
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

@@ -143,6 +143,7 @@ IdCardPaper .band { position: absolute; left: 0; top: 0; width: 100%; height: 19
 IdCardPaper .band .st { font-size: 20px; font-weight: 700; }
 IdCardPaper .band .dl { font-size: 15.8px; font-weight: 700; color: #ffffffeb; }
 IdCardPaper .photo { position: absolute; left: 14px; top: 25%; width: 142px; height: 178px; background-color: #b4b4b9; border: 1px solid #5a5a5f; overflow: hidden; }
+IdCardPaper .photo .shot { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-size: cover; background-position: center; }
 IdCardPaper .photo .head { position: absolute; left: 30%; top: 16%; width: 40%; height: 38%; border-radius: 50%; }
 IdCardPaper .photo .neck { position: absolute; left: 42%; top: 48%; width: 16%; height: 14%; }
 IdCardPaper .photo .shoulders { position: absolute; left: 8%; top: 60%; width: 84%; height: 60%; border-radius: 45% 45% 0 0; }
@@ -169,14 +170,27 @@ IdCardPaper .sig { position: absolute; left: 18px; top: 89%; font-size: 15px; fo
 		return Color.FromBytes(t[0], t[1], t[2]);
 	}
 
+	// their picture (IdPhotos.cs), null while there isn't one yet: the silhouette stands in
+	public static Func<Walkin, Texture> Photo;
+	Panel photoBox;
+	public bool HasPhoto { get; private set; }
+	void PutPhoto(Walkin w) {
+		if (Photo == null || photoBox == null) return;
+		var t = Photo(w);   // (asked every frame the card is shown: the studio is only lit meanwhile)
+		if (t == null || HasPhoto) return;
+		HasPhoto = true;
+		var s = P(photoBox, "shot");
+		if (s.Style != null) s.Style.BackgroundImage = t;
+	}
 	public static IdCardPaper Shown;   // (the last one shown: the checks)
 	public void Show(Walkin w) {
 		Shown = this;
 		string k = string.Join("|", w.id, w.idState, w.idNumber, w.idExpires, w.idName, w.idAddress, w.idDob, w.sex, w.height, w.weight);
-		if (k == key) return;
+		if (k == key) { PutPhoto(w); return; }
 		key = k;
 		DeleteChildren(true);
 		Fields.Clear();
+		HasPhoto = false;
 		uint h = fnv(w.idState);
 		Band = new Color(0.15f + (h & 63) / 255.0f, 0.25f + ((h >> 6) & 63) / 255.0f, 0.45f + ((h >> 12) & 63) / 255.0f, 1);
 		Skin = SkinOf(w.id);
@@ -193,6 +207,8 @@ IdCardPaper .sig { position: absolute; left: 18px; top: 89%; font-size: 15px; fo
 			var part = P(ph, cls);
 			if (part.Style != null) part.Style.BackgroundColor = col;
 		}
+		photoBox = ph;
+		PutPhoto(w);
 		// the details
 		var d = P(this, "details");
 		var r1 = P(d, "drow");

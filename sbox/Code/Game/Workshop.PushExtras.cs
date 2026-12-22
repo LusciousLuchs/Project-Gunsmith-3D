@@ -107,7 +107,7 @@ public sealed partial class Workshop {
 	}
 
 	// ---------------------------------------------------------------- depth corners
-	bool CornerEditable(BodyDef d) => !d.round && !meshShaped(d) && d.pts.Count >= 3 && !carve.tilted(d);
+	bool CornerEditable(BodyDef d) => !d.round && !meshShaped(d) && d.pts.Count >= 3;   // (leaned parts too: their corners are dragged in the part's own drawing)
 	bool CornerDotsOn => mode == Mode.Build && PartSel && (tool == Tool.Push || (tool == Tool.Move && selMode == 1)) && CornerEditable(doc.design.bodies[sel]) && partShown(doc.design, doc.design.bodies[sel]);
 	// the selected part's corners on both faces, on the screen: (screen, corner, far face)
 	List<(Vector2 s, int idx, bool far, Vector3 w)> CornerDots() {
@@ -116,16 +116,14 @@ public sealed partial class Workshop {
 		var d = doc.design.bodies[sel];
 		var N = new List<P3d>(); var F = new List<P3d>();
 		depthRings(d, N, F);
-		if (!RayAt(Mouse.Position, out var r)) return o;
-		var eye = Space.ToDesign(r.Position);
-		var fwd = DirD(r.Forward);
+		if (!RayOnPart(sel, out var eye, out var fwd)) return o;
 		bool camFront = eye.z >= d.z;
 		bool headOn = Math.Abs(fwd.z) > 0.97;   // (looking straight at the side: the hidden face's corners sit right behind)
 		bool move = tool == Tool.Move;          // (Move has its own corners on the face toward you: here only the other face's)
 		for (int k = 0; k < N.Count && k < F.Count; k++) {
 			bool nearN = camFront, nearF = !camFront;
-			if ((!move || !camFront) && !(headOn && !nearN)) { var w = Space.FromDesign(N[k].x, N[k].y, N[k].z); if (Project(w, out var s)) o.Add((s, k, false, w)); }
-			if ((!move || camFront) && !(headOn && !nearF)) { var w = Space.FromDesign(F[k].x, F[k].y, F[k].z); if (Project(w, out var s)) o.Add((s, k, true, w)); }
+			if ((!move || !camFront) && !(headOn && !nearN)) { var w = LeanW(sel, N[k].x, N[k].y, N[k].z); if (Project(w, out var s)) o.Add((s, k, false, w)); }
+			if ((!move || camFront) && !(headOn && !nearF)) { var w = LeanW(sel, F[k].x, F[k].y, F[k].z); if (Project(w, out var s)) o.Add((s, k, true, w)); }
 		}
 		return o;
 	}
@@ -160,8 +158,7 @@ public sealed partial class Workshop {
 		cornerDragging = true; cornerLive = false; cornerZDrag = 0;
 		cornerLastMouse = Mouse.Position;
 		cornerOrigZ = (cornerFar ? d.depthZf : d.depthZn)[cornerIdx];
-		if (RayAt(Mouse.Position, out var r)) {   // the plane to drag in: the one the view looks at most
-			var v = DirD(r.Forward);
+		if (RayOnPart(cornerBody, out _, out var v)) {   // the plane to drag in: the one the view looks at most (of a leaned part's own)
 			double vx = Math.Abs(v.x), vy = Math.Abs(v.y), vz = Math.Abs(v.z);
 			cornerPlane = vz >= vx && vz >= vy ? 2 : vy >= vx ? 1 : 0;
 		}
@@ -178,7 +175,7 @@ public sealed partial class Workshop {
 		if (Input.Keyboard.Down("z")) {   // in depth: the mouse's up and down
 			var N0 = new List<P3d>(); var F0 = new List<P3d>(); depthRings(d, N0, F0);
 			var p0 = cornerFar ? F0[cornerIdx] : N0[cornerIdx];
-			cornerZDrag -= (m.y - cornerLastMouse.y) / PxMM(Space.FromDesign(p0.x, p0.y, p0.z));
+			cornerZDrag -= (m.y - cornerLastMouse.y) / PxMM(LeanW(cornerBody, p0.x, p0.y, p0.z));
 			cornerLastMouse = m;
 			(cornerFar ? d.depthZf : d.depthZn)[cornerIdx] = cornerOrigZ + Snapv(cornerZDrag, Alt);
 			doc.version++;
@@ -190,9 +187,7 @@ public sealed partial class Workshop {
 		var N = new List<P3d>(); var F = new List<P3d>();
 		depthRings(d, N, F);
 		var p = cornerFar ? F[cornerIdx] : N[cornerIdx];
-		if (!RayAt(m, out var r)) return;
-		var o = Space.ToDesign(r.Position);
-		var dir = DirD(r.Forward);
+		if (!RayOnPart(cornerBody, out var o, out var dir)) return;
 		int ax = cornerPlane;
 		double dv = ax == 0 ? dir.x : ax == 1 ? dir.y : dir.z, org = ax == 0 ? o.x : ax == 1 ? o.y : o.z, at = ax == 0 ? p.x : ax == 1 ? p.y : p.z;
 		if (Math.Abs(dv) < 0.05) return;   // looking along the plane: no sure point

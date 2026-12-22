@@ -160,24 +160,31 @@ public sealed partial class Workshop {
 		var R = LeanR(b);
 		return DirW(R[0][0] * x + R[0][1] * y + R[0][2] * z, R[1][0] * x + R[1][1] * y + R[1][2] * z, R[2][0] * x + R[2][1] * y + R[2][2] * z);
 	}
-	// the mouse on part i's drawing at depth z (design mm; a leaned part's corners move in its own drawing)
-	bool MouseOnPart(int i, double z, out V2 mm) {
-		mm = new V2(0, 0);
+	// a ray (design mm) turned back into part i's own drawing: a leaned part is then edited as if it stood upright
+	void Unlean(int i, ref P3d at, ref P3d way) {
+		if (i < 0 || i >= doc.design.bodies.Count || !Leaned(i)) return;
+		var b = doc.design.bodies[i];
+		var R = LeanR(b); var c = centroidOf(b);
+		double px = at.x - c.x, py = at.y - c.y, pz = at.z - b.z;
+		at = new P3d(c.x + R[0][0] * px + R[1][0] * py + R[2][0] * pz, c.y + R[0][1] * px + R[1][1] * py + R[2][1] * pz, b.z + R[0][2] * px + R[1][2] * py + R[2][2] * pz);
+		way = new P3d(R[0][0] * way.x + R[1][0] * way.y + R[2][0] * way.z, R[0][1] * way.x + R[1][1] * way.y + R[2][1] * way.z, R[0][2] * way.x + R[1][2] * way.y + R[2][2] * way.z);
+	}
+	bool RayOnPart(int i, out P3d at, out P3d way) {   // the mouse's ray in part i's own drawing
+		at = way = new P3d(0, 0, 0);
 		if (!RayAt(Mouse.Position, out var ray)) return false;
 		var o = Space.ToDesign(ray.Position);
 		var d = DirD(ray.Forward);
-		double ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
-		if (i >= 0 && i < doc.design.bodies.Count && Leaned(i)) {   // into the part's own drawing: the ray turned back
-			var b = doc.design.bodies[i];
-			var R = LeanR(b); var c = centroidOf(b);
-			double px = ox - c.x, py = oy - c.y, pz = oz - b.z;
-			ox = c.x + R[0][0] * px + R[1][0] * py + R[2][0] * pz; oy = c.y + R[0][1] * px + R[1][1] * py + R[2][1] * pz; oz = b.z + R[0][2] * px + R[1][2] * py + R[2][2] * pz;
-			double ex = R[0][0] * dx + R[1][0] * dy + R[2][0] * dz, ey = R[0][1] * dx + R[1][1] * dy + R[2][1] * dz, ez = R[0][2] * dx + R[1][2] * dy + R[2][2] * dz;
-			dx = ex; dy = ey; dz = ez;
-		}
-		if (Math.Abs(dz) < 1e-6) return MouseOnPlane(z, out mm);
-		double t = (z - oz) / dz;
-		mm = new V2(ox + dx * t, oy + dy * t);
+		at = new P3d(o.x, o.y, o.z); way = new P3d(d.x, d.y, d.z);
+		Unlean(i, ref at, ref way);
+		return true;
+	}
+	// the mouse on part i's drawing at depth z (design mm; a leaned part's corners move in its own drawing)
+	bool MouseOnPart(int i, double z, out V2 mm) {
+		mm = new V2(0, 0);
+		if (!RayOnPart(i, out var o, out var d)) return false;
+		if (Math.Abs(d.z) < 1e-6) return MouseOnPlane(z, out mm);
+		double t = (z - o.z) / d.z;
+		mm = new V2(o.x + d.x * t, o.y + d.y * t);
 		return true;
 	}
 	double NearZ(int i) { var b = doc.design.bodies[i]; return b.z + Math.Max(0.5, b.thick) / 2; }
