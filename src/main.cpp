@@ -261,7 +261,7 @@ int main(int argc, char** argv) {
     if (const char* c = std::getenv("GUNSMITH_SELVS"); c && A.sel.kind == 1) {   // (screenshots) "v,v,...": pick these corners of the selected part
         A.selVs.clear(); A.selMode = 1; for (const char* q = c; q; q = std::strchr(q, ',')) { if (*q == ',') q++; A.selVs.push_back(std::atoi(q)); }
     }
-    if (const char* c = std::getenv("GUNSMITH_PARTRING")) { int ax = 0; double dg = 0; A.rotateMode = true; if (std::sscanf(c, "%d,%lf", &ax, &dg) == 2) partRingTest(ax, dg); }   // (tests) the selected part's rings
+    if (const char* c = std::getenv("GUNSMITH_PARTRING")) { int ax = 0; double dg = 0; A.rotateMode = true; A.turnAbout = std::strstr(c, "bore") ? 1 : 0; A.turnJustThis = std::strstr(c, "just") != nullptr; if (std::sscanf(c, "%d,%lf", &ax, &dg) == 2) partRingTest(ax, dg); }   // (tests) the selected part's rings
     if (carveTool) A.tool = Tool::Carve;
     if (const char* e = std::getenv("GUNSMITH_SIDESPLIT"); e && A.sel.kind == 1) {   // (screenshots) the selected part's side edges split all round, the ring scaled by this
         auto ring = splitAllSideEdges(A.design.bodies[A.sel.idx]);
@@ -364,6 +364,19 @@ int main(int argc, char** argv) {
         }
         (void)id; (void)w; (void)sd;
     }   // (screenshots, tests) an action kit dropped into the loaded gun
+    if (const char* e = std::getenv("GUNSMITH_PASS")) {   // (screenshots) "a:b,c:d": part a passes through part b (ids); "a:-" makes a pass through everything
+        std::string all = e;
+        for (size_t at = 0; at < all.size();) {
+            size_t comma = all.find(',', at); if (comma == std::string::npos) comma = all.size();
+            std::string pr = all.substr(at, comma - at); at = comma + 1;
+            size_t colon = pr.find(':'); if (colon == std::string::npos) continue;
+            int a = A.design.bodyIndex(pr.substr(0, colon));
+            if (a < 0) continue;
+            if (pr.substr(colon + 1) == "-") A.design.bodies[a].layer = "none";
+            else A.design.bodies[a].passThrough.push_back(pr.substr(colon + 1));
+        }
+        commit();
+    }
     if (const char* e = std::getenv("GUNSMITH_AMMO")) {   // (screenshots) "powder,case,load,walls" on the gun's own round
         std::vector<std::string> f;
         for (std::string s = e; ; ) { size_t c = s.find(','); f.push_back(s.substr(0, c)); if (c == std::string::npos) break; s = s.substr(c + 1); }

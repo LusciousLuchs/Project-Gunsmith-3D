@@ -1576,7 +1576,7 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
         for (int k = i + 1; k < n && rubs < 6; k++) {
             const BodyDef &A = d.bodies[i], &B = d.bodies[k];
             if (piece[i] == piece[k] || (fixedPiece(piece[i]) && fixedPiece(piece[k]))) continue;
-            if (!solidOk(A) || !solidOk(B) || !plain(A) || !plain(B) || !layersMeet(A.layer, B.layer)) continue;
+            if (!solidOk(A) || !solidOk(B) || !plain(A) || !plain(B) || !layersMeet(A.layer, B.layer) || passesThrough(A, B)) continue;
             if (std::fabs(A.z - B.z) >= (A.thick + B.thick) / 2 - 0.05) continue;
             if (joined.count({piece[i], piece[k]})) continue;
             const auto oa = outlineOf(A), ob = outlineOf(B);
@@ -1587,7 +1587,7 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
             if (deep < 0.3) continue;
             MechProblem m; m.part = fixedPiece(piece[i]) ? k : i; m.serious = deep > 1;
             char buf[32]; std::snprintf(buf, sizeof buf, "%.1f", deep);
-            m.text = name(i) + " and " + name(k) + " are drawn " + buf + " mm into each other: they push apart and shake. Move one, thin one, or put one on layer none.";
+            m.text = name(i) + " and " + name(k) + " are drawn " + buf + " mm into each other: they push apart and shake. Move one, thin one, or set them to pass through each other (Collisions).";
             out.push_back(m); rubs++;
         }
     return out;
@@ -1716,6 +1716,7 @@ std::string designToJson(const Design& d, bool pretty) {
             }
         }
         if (b.edLayer > 0) jb["edLayer"] = b.edLayer;
+        if (!b.passThrough.empty()) jb["passThrough"] = b.passThrough;
         if (!b.weld.empty()) jb["weld"] = b.weld;
         if (depthShaped(b)) {
             json a = json::array();
@@ -2130,6 +2131,7 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
             c.barCells = std::clamp(opt<int>(jc, "barCells", 10), 2, 40);
         }
         b.edLayer = std::max(0, opt<int>(jb, "edLayer", 0));
+        if (jb.contains("passThrough") && jb["passThrough"].is_array()) for (auto& v : jb["passThrough"]) if (v.is_string()) b.passThrough.push_back(v.get<std::string>());
         b.weld = opt<std::string>(jb, "weld", "");
         b.mirror = opt<std::string>(jb, "mirror", "");
         b.mirrorKind = opt<std::string>(jb, "mirrorKind", "depth");
@@ -3198,6 +3200,18 @@ double wearFriction(const BodyDef& b) {
     if (b.wear <= 0) return 1;
     static const double K[6] = {0.6, 0.25, 0.2, 0.1, 0.1, 0.05};
     return 1 + K[wearKind(b.material)] * b.wear;
+}
+
+bool passesThrough(const BodyDef& a, const BodyDef& b) {
+    for (auto& id : a.passThrough) if (id == b.id) return true;
+    for (auto& id : b.passThrough) if (id == a.id) return true;
+    return false;
+}
+bool partsTouch(const BodyDef& a, const BodyDef& b) {
+    if (a.layer == "none" || b.layer == "none") return false;
+    bool share = false;
+    for (char c : a.layer) if (c >= 'A' && c <= 'C' && b.layer.find(c) != std::string::npos) share = true;
+    return share && !passesThrough(a, b);
 }
 
 int magStackOf(const BodyDef& b) { return b.magStack ? b.magStack : (b.gen.on ? b.gen.stack : 1); }

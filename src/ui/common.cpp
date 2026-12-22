@@ -416,6 +416,11 @@ void hintOverlay() {
                                        "Faces: click a face to pick it, Shift-click or drag a box over its sides for more, then drag a picked face to push or pull them all (Ctrl-drag: extrude one)."};
             h = A.sel.kind == 1 ? H[A.selMode] : "Click a part first, then pick its points, edges or faces.";
         }
+        else if (A.tool == Tool::Select && A.rotateMode)   // (0.10.32)
+            h = A.sel.kind == 1 ? std::string(A.turnJustThis ? "Rotate: drag a ring to turn just this part. " : "Rotate: drag a ring to turn the part with its welded piece. ")
+                                  + "Red turns it about the bore's direction (about its middle or the bore line: Size and place), green about the upright, blue in the side view. "
+                                    "Ctrl: 15\xc2\xb0 steps; type a number while turning for an exact angle."
+                                : "Rotate: click a part, then drag its rings to turn it.";
         else h = TOOL_HINT[(int)A.tool];
     }
     bool click = A.clickT > 0, msg = A.toastT > 0;

@@ -163,6 +163,8 @@ struct App {
     bool ortho = false;
     int activeLayer = 0;       // the editor layer new parts go into (Design::layers id; 0 = Main)
     bool rotateMode = false;   // the Select tool turns the selected part with rings (the top bar's Rotate) instead of only moving it
+    int turnAbout = 0;         // (0.10.32) leaning about X/Y turns about: 0 the selected part's middle, 1 the bore line (X only)
+    bool turnJustThis = false; // (0.10.32) turn only the selected part, not its welded piece
     Vector3 target{10, -3, 0};
     float yaw = 0.42f, pitch = 0.30f, dist = 40, orthoH = 26;
     Camera3D cam{};

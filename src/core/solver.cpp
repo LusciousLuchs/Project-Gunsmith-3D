@@ -638,7 +638,7 @@ std::unique_ptr<Sim> finishBuild(std::unique_ptr<Sim>& S) {
             if (la == "none" || lb == "none") continue;
             bool share = false;  // a part can sit on several layers ("AB")
             for (char c : la) if (c >= 'A' && c <= 'C' && lb.find(c) != std::string::npos) share = true;
-            if (!share) continue;
+            if (!share || passesThrough(*a.d, *b.d)) continue;   // (0.10.32: the player set these two to pass through each other)
             if (!a.rollParent && !b.rollParent && !zCan(a) && !zCan(b) && std::fabs(a.z - b.z) >= a.zh + b.zh - 1e-5) continue;  // side by side in depth: they never meet
             if (welded.count(a.id + "|" + b.id)) continue;
             s.pairs.push_back({&a, &b});
@@ -1395,7 +1395,7 @@ static bool layersMeet(const Body& a, const Body& b) {
     if (!a.d || !b.d) return false;
     const std::string& la = a.d->layer; const std::string& lb = b.d->layer;
     if (la == "none" || lb == "none") return false;
-    for (char c : la) if (c >= 'A' && c <= 'C' && lb.find(c) != std::string::npos) return true;
+    for (char c : la) if (c >= 'A' && c <= 'C' && lb.find(c) != std::string::npos) return !passesThrough(*a.d, *b.d);
     return false;
 }
 static bool overlapSide(Body& q, Body& p) {   // do they overlap, seen from the side (solid material in both)?
@@ -1528,7 +1528,7 @@ static void acrossStep(Sim& S) {
             bool pb = false;
             for (Body* q : mine) {
                 // (a magazine is on no layer, held by its well: going across it still stops against any solid part)
-                if (R.isMag ? !(P.d && P.d->layer != "none" && !P.isMag) : !layersMeet(*q, P)) continue;
+                if (R.isMag ? !(P.d && P.d->layer != "none" && !P.isMag && !(q->d && passesThrough(*q->d, *P.d))) : !layersMeet(*q, P)) continue;
                 double gap = std::fabs(P.z - q->z) - (P.zh + q->zh);
                 double ngap = std::fabs(P.z - (q->z + dz)) - (P.zh + q->zh);
                 if (gap < -1e-6 || ngap >= -1e-6) continue;   // already side by side in depth (in contact in the side view), or still clear

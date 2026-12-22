@@ -4276,6 +4276,66 @@ static void fittingAttachments() {
 }
 
 // Shot sounds come from the cartridge and barrel: the recordings play as recorded for their own rounds, bigger is lower
+// (0.10.32, a player's report: "when disabling collisions on parts you can't re-enable it"; "add dedicated collision
+// toggles") collisions off and on again, and two parts set to pass through each other while staying solid to the rest
+static void collisionToggles() {
+    std::printf("collisionToggles\n");
+    auto rig = [](double wallAt) {
+        Design d;
+        BodyDef t; t.id = "block"; t.name = "Block"; t.fixed = true; t.layer = "ABC"; t.thick = 20; t.pts = {{0, 0}, {100, 0}, {100, 20}, {0, 20}};
+        t.rad = {0, 0, 0, 0}; t.bulge = {0, 0, 0, 0};
+        BodyDef s; s.id = "slider"; s.name = "Slider"; s.layer = "ABC"; s.thick = 8; s.pts = {{-60, 7}, {-30, 7}, {-30, 13}, {-60, 13}};
+        s.rad = {0, 0, 0, 0}; s.bulge = {0, 0, 0, 0};
+        d.bodies = {t, s};
+        if (wallAt > 0) {   // a second block further on
+            BodyDef w = t; w.id = "wall"; w.name = "Wall"; w.pts = {{wallAt, 0}, {wallAt + 10, 0}, {wallAt + 10, 20}, {wallAt, 20}};
+            d.bodies.push_back(w);
+        }
+        JointDef j; j.type = "track"; j.a = "slider"; j.b = "world"; j.p = {-45, 10}; j.path = {{-45, 10}, {135, 10}};
+        d.joints = {j};
+        return d;
+    };
+    auto travel = [](const Design& d) {
+        auto S = sim::build(d);
+        sim::Body* b = S->find("slider");
+        S->hand = {true, b, {0, 0}, {0.14, 0.010}};
+        sim::run(*S, 0.8);
+        return (b->x - b->x0) * 1000;
+    };
+    Design solid = rig(0), off = rig(0), back = rig(0), through = rig(0), other = rig(0), walled = rig(110);
+    off.bodies[0].layer = "none";
+    back.bodies[0].layer = "none"; back.bodies[0].layer = "ABC";   // (turned off, then on again, as the Collisions switch does)
+    through.bodies[0].passThrough = {"slider"};
+    other.bodies[1].passThrough = {"block"};
+    walled.bodies[1].passThrough = {"block"};
+    double tS = travel(solid), tO = travel(off), tB = travel(back), tT = travel(through), tX = travel(other), tW = travel(walled);
+    std::printf("  (slider travel: solid block %.0f mm, block not colliding %.0f, turned back on %.0f, block passes through the slider %.0f,\n"
+                "   the slider passes through the block %.0f, through the block but not the wall at 110 mm %.0f)\n", tS, tO, tB, tT, tX, tW);
+    CHECK(tS < 60 && tB < 60 && std::fabs(tS - tB) < 0.5, "a solid block stops the slider, and stops it again once its collisions are turned back on");
+    CHECK(tO > 160, "with the block's collisions off the slider runs straight through it");
+    CHECK(tT > 160 && tX > 160, "set to pass through each other (whichever part holds the setting), the slider runs through the block");
+    CHECK(std::fabs((tW - 140) - (tS - 30)) < 1, "...and still stops at a second block it wasn't set to pass through, exactly as the first one stopped it");
+    CHECK(passesThrough(through.bodies[0], through.bodies[1]) && passesThrough(through.bodies[1], through.bodies[0]) && !partsTouch(through.bodies[0], through.bodies[1])
+          && partsTouch(solid.bodies[0], solid.bodies[1]) && !partsTouch(off.bodies[0], off.bodies[1]), "passing through goes both ways; parts touch only when both are solid and not set to pass");
+    {   // saved and read back; older blueprints have no list and none is written for a part without one
+        Design r; designFromJson(designToJson(through), r);
+        CHECK(r.bodies[0].passThrough.size() == 1 && r.bodies[0].passThrough[0] == "slider" && r.bodies[1].passThrough.empty(), "the parts a part passes through are saved in the blueprint");
+        std::string txt = designToJson(solid);
+        CHECK(txt.find("passThrough") == std::string::npos, "a gun with none writes nothing new (older blueprints load and run the same)");
+    }
+    {   // the design check: a moving part drawn into another is a problem, unless they're set to pass through each other
+        Design d = rig(0);
+        for (auto& p : d.bodies[1].pts) p.x += 70;   // (the slider drawn inside the block)
+        d.joints[0].p.x += 70;
+        auto count = [](const Design& x) { int n = 0; for (auto& m : mechanismProblems(x)) if (m.text.find("into each other") != std::string::npos) n++; return n; };
+        int before = count(d);
+        d.bodies[1].passThrough = {"block"};
+        int after = count(d);
+        std::printf("  (drawn into the block: %d problem(s); set to pass through it: %d)\n", before, after);
+        CHECK(before >= 1 && after == 0, "a part drawn into another is named, and not once they're set to pass through each other");
+    }
+}
+
 static void hollowParts() {
     std::printf("hollowParts\n");
     // a fixed tube (100 x 20 mm side, 20 thick), open at both ends, and a slider pushed along a track through it
@@ -5954,6 +6014,7 @@ int main() {
         else if (o == "layers") layersTest();
         else if (o == "rig") rigTest();
         else if (o == "hollow") hollowParts();
+        else if (o == "collide") collisionToggles();
         else if (o == "cheats") cheatsTest();
         else if (o == "furniture") furnitureTest();
         else if (o == "feedmeasure") feedMeasure();
@@ -6098,6 +6159,7 @@ int main() {
     layersTest();
     rigTest();
     hollowParts();
+    collisionToggles();
     cheatsTest();
     furnitureTest();
     npcPaths();

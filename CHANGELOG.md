@@ -8,6 +8,24 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.32-alpha
+
+Fixes from a player's report.
+
+### Collisions
+
+- Every part has a **Collisions** section in its Part tab, always shown: **Collides with other parts** on or off, its groups (A, B, C), and the parts it **passes through**.
+- **Pass through a part...** picks parts this one never touches while both stay solid to everything else, overlapping parts listed first. A cover can sit over a bolt without dragging on it.
+- The Parts tab has a collision switch on every part: cubes when it collides, a ghost when it passes through everything.
+- Several parts picked at once can be switched together.
+- Fixed: after turning a part's collisions off you sometimes couldn't turn them back on. The switch was hidden under Every setting, and unticking all three groups hid the groups too.
+
+### Turning parts about the bore
+
+- Turning a part about the gun's length (**Rx**, or the red ring in Rotate) now turns its whole welded piece with it, as turning in the side view does. **Just this part** turns it alone.
+- **Rx about: the bore line** turns parts round the barrel, so lugs, rails and side plates can sit at any angle around the bore. Each part keeps its distance from the bore.
+- Seen straight from the side, the red and green rotation rings used to be thin lines. They're drawn tipped open now, so you can grab them.
+
 ## 0.10.31-alpha
 
 ### Ammunition that matters
