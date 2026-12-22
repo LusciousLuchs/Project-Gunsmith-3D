@@ -37,9 +37,9 @@ const Powder& powderOf(const std::string& id) { return powders()[powderIndex(id)
 const std::vector<CaseMat>& caseMats() {
     static const std::vector<CaseMat> C = {
         {"", "Brass", "Springs back after the shot and lets go of the chamber: the easiest to extract.", 1.0, 1.0, 0xD9A441FFu},
-        {"steel", "Steel", "Cheap and strong, but it doesn't spring back like brass: it grips the chamber, and an action that pulls it early tears the rim off.", 1.6, 1.3, 0x5E6064FFu},
+        {"steel", "Steel", "Cheap and strong, but it doesn't spring back like brass: it grips the chamber, and an action that pulls it early tears the rim off.", 1.6, 1.3, 0x7C8076FFu},
         {"copper", "Copper", "Soft: it swells into the chamber and sticks, and its walls hold less.", 1.9, 0.7, 0xB8673EFFu},
-        {"aluminum", "Aluminium", "Light and weak: fine for gentle pistol rounds, splits under rifle pressure.", 1.3, 0.6, 0xC9CDD2FFu},
+        {"aluminum", "Aluminium", "Light and weak: fine for gentle pistol rounds, splits under rifle pressure.", 1.3, 0.6, 0xB9BEC6FFu},
     };
     return C;
 }
@@ -202,7 +202,7 @@ bool strikeFails(Sim& S) {
     return roll(S) < std::min(0.4, 0.015 * S.pinDamage);   // (a few pierced primers hardly tell; dozens wear the pin's tip away)
 }
 
-void pressureEnd(Sim& S, int, double gapMM) {
+void pressureEnd(Sim& S, int, double gapMM, double openMM) {
     const Cartridge& c = S.design.breech.cart;
     if (!checked(c) || !hasCase(c) || !S.wrecked.empty() || S.squibShot) return;
     double I = ruptureIndex(c, gapMM) * S.powerScale * S.shotPower;
@@ -220,13 +220,13 @@ void pressureEnd(Sim& S, int, double gapMM) {
         count(S, Malf::CaseRupture);
         if (roll(S) < (I - 1.2) / 1.8) {
             char b[240];
-            std::snprintf(b, sizeof b, "The breech opened %.1f mm before the pressure dropped: the case head blew out into the action and cracked it.", gapMM);
+            std::snprintf(b, sizeof b, "The breech opened %.1f mm before the pressure dropped: the case head blew out into the action and cracked it.", openMM);
             wreck(S, (int)Malf::Cracked, b);
         }
         return;
     }
     char b[240];
-    std::snprintf(b, sizeof b, "The breech was %.1f mm open while the pressure was still high: the case blew apart and so did the gun.", gapMM);
+    std::snprintf(b, sizeof b, "The breech was %.1f mm open while the pressure was still high: the case blew apart and so did the gun.", openMM);
     wreck(S, (int)Malf::Burst, b);
 }
 
@@ -238,9 +238,9 @@ bool slips(Sim& S, double pressureLeft) {
     double f = std::min(S.fouling, 80.0);
     if (cm.stick <= 1 && f <= 0) { S.stuckWhy = 0; return false; }   // clean brass: as always
     // a case that grips harder than brass, or a fouled chamber, holds on to it: worst while the pressure still swells
-    // it against the walls (an action that opens early). Measured on the examples (20 rounds): steel in the blowback
-    // pistol about a third of shots, in a locked pistol a few; black powder fouling starts to tell after ten shots in a
-    // blowback, after a few dozen in a locked one
+    // it against the walls (an action that opens early). Measured on the examples (20 rounds): steel cases in the
+    // blowback pistol 3 stuck, copper 8, the locked (tilting) pistol 3 with steel; black powder 6 of 30 in the blowback,
+    // none in 30 in the tilting pistol
     double pl = std::clamp(pressureLeft, 0.0, 1.0);
     double p = (cm.stick - 1) * (0.15 + 0.45 * pl) + 0.012 * f * (0.3 + 0.7 * pl) - 0.05;
     if (roll(S) < std::clamp(p, 0.0, 0.9)) { S.stuckWhy = (int)Malf::FailureToEject; return true; }

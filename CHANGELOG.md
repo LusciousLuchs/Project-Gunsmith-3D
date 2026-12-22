@@ -8,6 +8,30 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.31-alpha
+
+### Ammunition that matters
+
+- The round designer has a **Powder and case** section. **Powder**: Standard (as before), Black powder, Fast, Medium and Slow smokeless, and Cordite. **Case made of**: Brass, Steel, Copper or Aluminium. **Powder charge** and **Case walls** are sliders. It shows the round's pressure, the speed from its usual barrel and red warnings when the load is dangerous.
+- Powders change with the barrel. Fast powder gets its speed in a short barrel. Slow powder needs a long one, and in a short barrel it is still burning as it leaves, with a bigger flash.
+- Black powder is weaker and throws out a white cloud and sparks. Its fouling builds up shot by shot until the action drags and cases stick. Cordite runs hot and wears the bore, and a worn bore opens up your groups on the range.
+- Brass springs back off the chamber and comes out easily. Steel cases stick now and then in a gun that opens early, and copper sticks more. When the extractor tears off the rim, the case stays in the chamber until you work the action again.
+- Too little powder and the bullet stops in the bore: a weak pop. Firing another round behind it bursts the barrel. The bench has **Drive it out with a rod**.
+- A hot charge blows through primers (each one marks the firing pin, and a marked pin starts to strike lightly) and splits cases. Thin case walls split sooner.
+
+### Guns that break
+
+- A chamber made of a weak material bursts. An aluminium chamber doesn't even hold a .380.
+- A breech that opens while the pressure is still high blows the case apart. A .50 BMG in a straight blowback pistol breaks it on the first shot.
+- A bolt or slide that slams into its stop far faster than its material takes cracks. A 100 g blowback bolt on a 9 mm cracks; the tutorial's 400 g bolt is fine.
+- A broken gun fires no more. The bench shows what broke and why, with **Start the test again with a new one**. On the range a burst hurts you.
+- The reliability test counts split cases, ruptures, pierced primers, squibs, bursts and cracks, and stops when the gun breaks or a bullet is stuck in the bore.
+- Every built-in round, and every round you made before, behaves exactly as it did.
+
+### Fixes
+
+- In full-auto and bursts the hammer now waits until the bolt is fully home. It used to fall while the bolt was still closing, a millimetre short and not yet locked.
+
 ## 0.10.30-alpha
 
 ### Kneeling, sitting and lying down

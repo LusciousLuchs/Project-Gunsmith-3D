@@ -32,6 +32,7 @@
 #include <chrono>
 #include "kits.hpp"
 #include "actionlessons.hpp"
+#include "ammo.hpp"
 #include "muzzle.hpp"
 #include "netradio.hpp"
 #include "json.hpp"
@@ -1100,6 +1101,113 @@ static void tutorialGun() {
     sim::ReliabilityOptions o; o.rounds = 15;
     auto R = sim::runReliability(firstGun(), o);
     CHECK(R.fired == 15 && R.jams == 0, "the reliability test loads it by hand and pushes the un-sprung bolt shut: 15 of 15");
+}
+
+// (0.10.31) Ammunition: powders, case materials, loads, and guns that give way. Older rounds behave exactly as before.
+static const Cartridge* cartNamed(const char* n) { for (auto& c : cartridgePresets()) if (c.name == n) return &c; return nullptr; }
+static sim::ReliabilityReport relOf(const Design& d, int rounds) { sim::ReliabilityOptions o; o.rounds = rounds; return sim::runReliability(d, o); }
+static void ammoTests() {
+    std::printf("Ammunition: powders, cases, loads, guns that break\n");
+    {   // every built-in round is as it was: nothing saved, velocity as typed in any barrel, nothing that splits or pierces
+        bool same = true, quiet = true;
+        for (const auto& c : cartridgePresets()) {
+            Design d = loadPreset("blowback"); d.breech.cart = c;
+            std::string js = designToJson(d);
+            for (const char* k : {"\"powder\"", "\"caseMat\""}) if (js.find(k) != std::string::npos) same = false;
+            if (!c.powder.empty() || !c.caseMat.empty() || c.load != 1 || c.wall != 1) same = false;
+            for (double L : {50.0, 120.0, 600.0}) if (ammo::checked(c) && std::fabs(ammo::velocityIn(c, L) - c.velocity) > 1e-9) same = false;
+            if (ammo::splitChance(c) > 0 || ammo::pierceChance(c) > 0 || ammo::squibChance(c) > 0) quiet = false;
+        }
+        CHECK(same, "older rounds: nothing new saved, and the velocity is what was typed whatever the barrel");
+        CHECK(quiet, "no built-in round splits its case, pierces a primer or stops in the bore");
+    }
+    const Cartridge* nine = cartNamed("9x19mm"); const Cartridge* five = cartNamed("5.56x45mm");
+    if (!nine || !five) { CHECK(false, "the 9 mm and 5.56 are built in"); return; }
+    CHECK(std::fabs(ammo::pressureMPa(*nine) / 235 - 1) < 0.1 && std::fabs(ammo::pressureMPa(*five) / 380 - 1) < 0.1,
+          "estimated pressures within 10% of the published ones (9 mm 235 MPa, 5.56 380)");
+    {   // powders: a fast one gets its speed in a short barrel, a slow one needs a long one
+        Cartridge f = *nine; f.powder = "fast"; Cartridge s = *nine; s.powder = "slow";
+        double L = ammo::usualBarrelMM(*nine);
+        double fLong = ammo::velocityIn(f, L * 2) / ammo::velocityIn(f, L), sLong = ammo::velocityIn(s, L * 2) / ammo::velocityIn(s, L);
+        double fShort = ammo::velocityIn(f, L * 0.5) / ammo::velocityIn(f, L), sShort = ammo::velocityIn(s, L * 0.5) / ammo::velocityIn(s, L);
+        CHECK(sLong > fLong && sShort < fShort, "a slow powder gains more from a long barrel and loses more in a short one than a fast powder");
+        Cartridge r; bool ok = false;
+        { Design d = loadPreset("blowback"); d.breech.cart = s; d.breech.cart.caseMat = "steel"; d.breech.cart.load = 1.2; d.breech.cart.wall = 0.8;
+          Design back; ok = designFromJson(designToJson(d), back); r = back.breech.cart; }
+        CHECK(ok && r.powder == "slow" && r.caseMat == "steel" && std::fabs(r.load - 1.2) < 1e-9 && std::fabs(r.wall - 0.8) < 1e-9, "powder, case, charge and walls survive saving");
+    }
+    Design bb = loadPreset("blowback");
+    {   // case materials: brass springs back, steel and copper grip the chamber of a blowback that pulls them out early
+        Design st = bb; st.breech.cart.caseMat = "steel";
+        Design cu = bb; cu.breech.cart.caseMat = "copper";
+        auto B = relOf(bb, 20), Sx = relOf(st, 20), C = relOf(cu, 20);
+        std::printf("  brass %d, steel %d, copper %d failures to eject in 20\n", B.byType[(int)sim::Malf::FailureToEject], Sx.byType[(int)sim::Malf::FailureToEject], C.byType[(int)sim::Malf::FailureToEject]);
+        CHECK(B.fired == 20 && B.jams == 0, "brass cases: the blowback pistol runs 20 of 20");
+        CHECK(Sx.byType[(int)sim::Malf::FailureToEject] >= 1 && C.byType[(int)sim::Malf::FailureToEject] > Sx.byType[(int)sim::Malf::FailureToEject],
+              "steel cases stick now and then, copper more often");
+    }
+    {   // black powder: fouling builds shot by shot, the action drags, and cleaning puts it right
+        Design d = bb; d.breech.cart.powder = "black";
+        auto S = sim::build(d); sim::run(*S, 0.05);
+        for (int i = 0; i < 6; i++) {
+            S->pressed = S->trigger = true; sim::setKey(*S, "fire", true); sim::run(*S, 0.06);
+            S->trigger = false; sim::setKey(*S, "fire", false); sim::run(*S, 0.25);
+        }
+        double f = S->fouling;
+        ammo::clean(*S);
+        CHECK(f >= 5.5 && S->fouling == 0 && S->shots >= 6, "black powder: fouling builds each shot, and cleaning takes it away");
+        auto R = relOf(d, 30);
+        std::printf("  black powder, blowback: %d fired, %d jams in 30\n", R.fired, R.jams);
+        CHECK(R.fired == 30 && R.byType[(int)sim::Malf::FailureToEject] >= 1, "black powder fouling makes a blowback start sticking");
+    }
+    {   // too little powder: the bullet stops in the bore, and a shot behind it bursts the barrel
+        Design d = bb; d.breech.cart.load = 0.35;
+        auto R = relOf(d, 10);
+        CHECK(R.byType[(int)sim::Malf::Squib] == 1 && R.gaveUp && R.fired <= 2, "too little powder: a squib, and the test stops there");
+        Design g = firstGun(); g.breech.cart.load = 0.35;   // (the tutorial's gun: a built-in hammer, loaded by hand)
+        auto S = sim::build(g); sim::run(*S, 0.05);
+        S->pressed = S->trigger = true; sim::run(*S, 0.05); S->pressed = S->trigger = false; sim::run(*S, 0.3);
+        bool stuck = S->boreBlocked && S->squibShot;
+        S->design.breech.cart.load = 1;   // a good round behind it (the case swapped for it by hand)
+        auto* bolt = S->find("bolt");   // (the squib barely pushed it: it drifted open) pushed shut
+        S->hand = {true, bolt, {0, 0}, {bolt->x0 + 0.002, bolt->y0}}; sim::run(*S, 0.4); S->hand.on = false; sim::run(*S, 0.1);
+        S->spent = false; S->chambered = true; S->cocked = true;
+        S->pressed = S->trigger = true; sim::run(*S, 0.05); S->pressed = S->trigger = false; sim::run(*S, 0.1);
+        CHECK(stuck && S->wreckMalf == (int)sim::Malf::Burst && !S->wrecked.empty(), "a good round fired into the stuck bullet bursts the barrel");
+    }
+    {   // the chamber's material: aluminium doesn't hold even a .380
+        Design d = bb;
+        for (auto& p : d.bodies) if (p.id == d.breech.chamber) p.material = "aluminum";
+        auto R = relOf(d, 5);
+        CHECK(R.fired == 1 && R.byType[(int)sim::Malf::Burst] == 1, "an aluminium chamber bursts on the first shot");
+    }
+    {   // thin walls and a hot charge split cases
+        Design d = bb; d.breech.cart.wall = 0.5; d.breech.cart.load = 1.6;
+        auto R = relOf(d, 20);
+        CHECK(R.byType[(int)sim::Malf::SplitCase] >= 5, "thin case walls and a hot charge: split cases");
+    }
+    {   // an overloaded 9 mm blows through primers, and each marks the pin
+        Design d = firstGun(); d.breech.cart = *nine; d.breech.cart.load = 2.0;
+        auto R = relOf(d, 10);
+        CHECK(R.byType[(int)sim::Malf::PiercedPrimer] >= 5 && R.byType[(int)sim::Malf::Burst] == 0, "twice the charge: pierced primers, but a steel chamber holds");
+    }
+    {   // the gun's own strength: a light bolt slams into its stop and cracks; a .50 BMG in a straight blowback comes apart
+        Design light = firstGun();
+        for (auto& p : light.bodies) if (p.id == "bolt") p.mass = 100;
+        auto L = relOf(light, 10);
+        auto N = relOf(firstGun(), 10);
+        CHECK(N.fired == 10 && N.jams == 0, "the tutorial's 400 g blowback bolt is fine with a 9 mm");
+        CHECK(!L.note.empty() && L.byType[(int)sim::Malf::Cracked] == 1, "a 100 g bolt slams back so hard it cracks");
+        Design big = bb; big.breech.cart = *cartNamed(".50 BMG"); big.breech.cartImpulse = true;
+        auto B = relOf(big, 3);
+        CHECK(B.fired == 1 && B.gaveUp && (B.byType[(int)sim::Malf::Cracked] + B.byType[(int)sim::Malf::Burst] + B.byType[(int)sim::Malf::CaseRupture]) >= 1,
+              "a .50 BMG in the blowback pistol: it breaks on the first shot");
+    }
+    {   // full-auto and bursts drop the hammer only once the bolt is home, not while it's still running in
+        auto S = sim::build(loadPreset("longrecoil")); sim::run(*S, 0.003);
+        S->trigger = true; S->pressed = true; sim::run(*S, 0.3);
+        CHECK(S->shots >= 3 && S->wrecked.empty() && S->malfCount[(int)sim::Malf::CaseRupture] == 0, "the long-recoil gun in full-auto: every shot from a closed, locked bolt");
+    }
 }
 
 // Magazines of any shape: built in (loaded in place) or removable (swapped along an insertion path you shape),
@@ -5875,6 +5983,7 @@ int main() {
         else if (o == "muzzle") muzzleLoaders();
         else if (o == "barrels") barrelRework();
         else if (o == "ordnance") ordnanceTests();
+        else if (o == "ammo") ammoTests();
         std::printf(failures ? "\n%d check(s) failed\n" : "\nAll checks passed\n", failures);
         return failures ? 1 : 0;
     }
@@ -5923,6 +6032,7 @@ int main() {
     magazineAngles();
     tubeFeeding();
     ammoKinds();
+    ammoTests();
     severalChambers();
     beltsAndClips();
     grips();

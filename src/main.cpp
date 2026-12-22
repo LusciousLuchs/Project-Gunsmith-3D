@@ -364,6 +364,16 @@ int main(int argc, char** argv) {
         }
         (void)id; (void)w; (void)sd;
     }   // (screenshots, tests) an action kit dropped into the loaded gun
+    if (const char* e = std::getenv("GUNSMITH_AMMO")) {   // (screenshots) "powder,case,load,walls" on the gun's own round
+        std::vector<std::string> f;
+        for (std::string s = e; ; ) { size_t c = s.find(','); f.push_back(s.substr(0, c)); if (c == std::string::npos) break; s = s.substr(c + 1); }
+        Cartridge& c = A.design.breech.cart;
+        if (f.size() > 0) c.powder = f[0];
+        if (f.size() > 1) c.caseMat = f[1];
+        if (f.size() > 2 && !f[2].empty()) c.load = std::atof(f[2].c_str());
+        if (f.size() > 3 && !f[3].empty()) c.wall = std::atof(f[3].c_str());
+        commit();
+    }
     if (designerArg) { A.editCart = A.design.breech.cart; A.showCartDesigner = true; }
     if (const char* r3 = std::getenv("GUNSMITH_ROUND3D")) {   // (screenshots) the 3D round designer on a preset round ("1" = the gun's own)
         A.editCart = A.design.breech.cart;

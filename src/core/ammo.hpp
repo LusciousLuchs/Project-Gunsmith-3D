@@ -62,7 +62,8 @@ double pierceChance(const Cartridge& c);
 double burstsAtMPa(const std::string& chamberMaterial);     // a chamber of this material bursts past this
 double crackSpeed(const std::string& material);             // m/s a breech of this material takes into its stop
 std::vector<std::string> warnings(const Cartridge& c);      // for the cartridge designer, in game terms
-// (0.10.31) the pressure judgement at the end of the push: (P / 250 MPa) x (how far the breech has opened) / (the
+// (0.10.31) the pressure judgement at the end of the push: (P / 250 MPa) x (how far the breech had opened, weighed by
+// the pressure still behind the case at that moment, at its worst) / (the
 // case head's web, 0.35 x its width x its walls x its strength). Under 0.8 the case is held; up to 1.2 it may split;
 // up to 3 it ruptures (gas into the action, the case stuck, the gun may crack); past 3 the gun comes apart.
 double ruptureIndex(const Cartridge& c, double gapMM);
@@ -70,7 +71,8 @@ double ruptureIndex(const Cartridge& c, double gapMM);
 // ---- in the simulation (Sim's fields: fouling, boreWear, pinDamage, boreBlocked, caseStuck, stuckWhy, wrecked...)
 void onShot(sim::Sim& S);                      // a round just went off in the swapped-in chamber (fireChamber)
 bool strikeFails(sim::Sim& S);                 // a pierced primer earlier has damaged the pin: this strike may be too light
-void pressureEnd(sim::Sim& S, int chamber, double gapMM);   // the push has ended: was the case held?
+void pressureEnd(sim::Sim& S, int chamber, double gapMM, double openMM);   // the push has ended: was the case held? (gapMM:
+                                               // the worst opening weighed by the pressure left; openMM: how far open it was then)
 bool slips(sim::Sim& S, double pressureLeft);  // extraction: does the claw tear off the rim this time?
 void breechSpeed(sim::Sim& S, double v);       // the breech's speed against the chamber, each substep (cracks)
 void wreck(sim::Sim& S, int malf, const std::string& why);  // it's broken: no more shots until it's mended (restarted)
