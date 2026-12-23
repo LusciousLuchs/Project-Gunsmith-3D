@@ -8,6 +8,15 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.33-alpha
+
+### Weight
+
+- Fixed: the game weighed every part as a solid block, ignoring holes you cut and hollow walls. A player's rifle with a hollow stock, grip and receiver read 21.9 kg and needed a tripod; it really weighs 9.1 kg.
+- The designer, the tripod check, the career shop's spec sheets and barrel heating now weigh parts the same way the physics does. Holes, hollow walls and round parts are all counted.
+- The Operation tab shows what the gun weighs. Hover it to see its heaviest parts and what each is made of.
+- A part with a polymer, rubber or wood finish is still steel unless you change its Material. The game now points this out: the Look tab says "Looks like polymer, but it's made of steel" with **Make it polymer**. The Operation tab has **Make them what they look like** for the whole gun. That same rifle drops to 4.7 kg.
+
 ## 0.10.32-alpha
 
 Fixes from a player's report.

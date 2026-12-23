@@ -43,11 +43,7 @@ MatHeat matHeat(const std::string& m) {
     for (auto& r : ROWS) if (m == r.id) return r.h;
     return ROWS[0].h;
 }
-double partMassKg(const BodyDef& b) {
-    if (b.mass > 0) return b.mass / 1000;
-    double v = std::fabs(sim::polyArea(b.pts)) * b.thick;
-    return std::max(v * 0.1, v - boreVolume(b)) * densityOf(b);   // (a weighed barrel: less its bore)
-}
+double partMassKg(const BodyDef& b) { return partMassKgOf(b); }   // (0.10.33: cuts and hollow walls counted, as the physics)
 
 Rail rail(const Design& d, double heatPct) {
     Rail r;

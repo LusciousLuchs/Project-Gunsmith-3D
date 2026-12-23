@@ -26,6 +26,7 @@
 #include "extras/IconsFontAwesome6.h"
 
 #include <algorithm>
+#include <cctype>
 #include <set>
 #include <cmath>
 #include <cstdarg>
@@ -3087,14 +3088,73 @@ static void firstCartridge(const Cartridge& c) {
     for (size_t i = 0; i < D.bodies.size(); i++) if (D.bodies[i].magazine && D.bodies[i].gen.on) generateMagazine(D, (int)i);
     editedAny = true;
 }
+// (0.10.33, a player's rifle read 21 kg: its stock, grip and handguard had polymer finishes but were still steel) the
+// material a built-in finish looks like: the Polymer, Rubber and Wood groups; "" for metal finishes and the player's pictures
+static const char* finishLooksLike(const std::string& file) {
+    if (file.empty()) return "";
+    for (auto& bt : builtinTextures()) if (bt.file == file) {
+        if (bt.group == "Polymer") return "polymer";
+        if (bt.group == "Rubber") return "rubber";
+        if (bt.group == "Wood") return "wood";
+        return "";
+    }
+    return "";
+}
+// a part made of metal that looks like polymer, rubber or wood (its weight not typed in)
+static bool finishMismatch(const BodyDef& b) { return b.mass <= 0 && *finishLooksLike(b.texture) && wearKind(b.material) <= 2; }
+static int finishMismatches(const Design& d, double* kgNow = nullptr, double* kgMatched = nullptr) {
+    int n = 0; double a = 0, m = 0;
+    for (auto& q : d.bodies) {
+        double k = partMassKgOf(q);
+        a += k;
+        if (finishMismatch(q)) { n++; BodyDef c = q; c.material = finishLooksLike(q.texture); m += partMassKgOf(c); }
+        else m += k;
+    }
+    if (kgNow) *kgNow = a;
+    if (kgMatched) *kgMatched = m;
+    return n;
+}
+static void matchFinishMaterials(Design& d) {
+    int n = 0;
+    for (auto& q : d.bodies) if (finishMismatch(q)) { q.material = finishLooksLike(q.texture); n++; }
+    if (!n) return;
+    A.nextLabel = "Materials matched to finishes";
+    editedAny = true;
+    toast(TextFormat("%d part%s made of what %s like.", n, n == 1 ? "" : "s", n == 1 ? "it looks" : "they look"));
+}
+// The gun's weight (as the physics weighs it: cuts and hollow walls left out), its heaviest parts, and a check that parts
+// look like what they're made of
+static void gunWeightRows() {
+    auto& D = A.design;
+    double kg = 0, mm = 0;
+    bool tri = needsTripod(D, &kg, &mm);
+    ImGui::TextUnformatted(TextFormat(ICON_FA_WEIGHT_HANGING "  Weighs %s", fmtQ(Q::PartMass, kg * 1000).c_str()));
+    if (tipHover()) {
+        std::vector<std::pair<double, int>> h;
+        for (size_t i = 0; i < D.bodies.size(); i++) h.push_back({partMassKgOf(D.bodies[i]), (int)i});
+        std::sort(h.begin(), h.end(), [](auto& a, auto& b) { return a.first > b.first; });
+        std::string t = "Each part's material (Look tab) times what's left of it after its cuts and hollows,\nor the weight you typed in. The heaviest:";
+        for (size_t k = 0; k < h.size() && k < 6; k++) {
+            const BodyDef& q = D.bodies[h[k].second];
+            t += TextFormat("\n  %s: %s, %s%s", q.name.empty() ? q.id.c_str() : q.name.c_str(), fmtQ(Q::PartMass, h[k].first * 1000).c_str(),
+                            q.mass > 0 ? "weight typed in" : materialOf(q.material).name, finishMismatch(q) ? TextFormat(" (looks like %s)", finishLooksLike(q.texture)) : "");
+        }
+        ImGui::SetTooltip("%s", t.c_str());
+    }
+    double now = 0, matched = 0;
+    if (int n = finishMismatches(D, &now, &matched)) {
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(colWarn(), "%d part%s look%s like polymer, rubber or wood but %s made of metal.", n, n == 1 ? "" : "s", n == 1 ? "s" : "", n == 1 ? "is" : "are");
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button(TextFormat(ICON_FA_WAND_MAGIC_SPARKLES "  Make them what they look like (%s)", fmtQ(Q::PartMass, matched * 1000).c_str()), {-1, 0})) matchFinishMaterials(D);
+        if (tipHover()) ImGui::SetTooltip("Sets each such part's Material to match its finish: polymer, rubber or wood.\nIts colour and finish stay as they are; its weight and how it slides change.");
+    }
+    if (tri) ImGui::TextColored(ImVec4{1.f, 0.7f, 0.35f, 1.f}, "Needs a tripod: %.1f kg, %.0f mm (over %.0f kg or %.0f mm can't be fired from the shoulder).", kg, mm, TRIPOD_KG, TRIPOD_MM);
+}
 static void firingTab() {
     auto& D = A.design;
     auto& br = D.breech;
-    {   // (0.9.28) a gun too heavy or long for the shoulder: it has to be fired from a tripod
-        double kg = 0, mm = 0;
-        if (!D.energy.on && needsTripod(D, &kg, &mm))
-            ImGui::TextColored(ImVec4{1.f, 0.7f, 0.35f, 1.f}, "Needs a tripod: %.1f kg, %.0f mm (over %.0f kg or %.0f mm can't be fired from the shoulder).", kg, mm, TRIPOD_KG, TRIPOD_MM);
-    }
+    if (!D.energy.on && !D.attach.on) gunWeightRows();   // (0.9.28 tripod; 0.10.33 the weight, its heaviest parts, finishes vs materials)
     if (br.on && !D.attach.on && !careerNoEnergy()) {   // (0.9.24) a blaster on a real gun: a copy as an energy weapon, the gun left as it is
         if (ImGui::Button(ICON_FA_BOLT "  Make an energy weapon from this gun", {-1, 0})) {
             loadDesign(energyFromGun(D), "Made into an energy weapon: the same parts, shots along its bore, its magazine the battery. Your gun is unchanged; this is a new blueprint (Energy weapons folder).");
@@ -4371,6 +4431,13 @@ static void lookTab() {
             ImGui::BeginDisabled(!anyWorn);
             if (ImGui::Button(TextFormat(ICON_FA_SOAP "  Clean the %s (no rust or grime)", what), {-1, 0})) { for (auto& q : D.bodies) q.wear = 0; editedAny = true; toast("Cleaned: every part like new."); }
             ImGui::EndDisabled();
+            double now = 0, matched = 0;
+            if (int n = finishMismatches(D, &now, &matched)) {
+                ImGui::PushTextWrapPos(0);
+                ImGui::TextColored(colWarn(), "%d part%s look%s like polymer, rubber or wood but %s made of metal: the %s weighs %s.", n, n == 1 ? "" : "s", n == 1 ? "s" : "", n == 1 ? "is" : "are", what, fmtQ(Q::PartMass, now * 1000).c_str());
+                ImGui::PopTextWrapPos();
+                if (ImGui::Button(TextFormat(ICON_FA_WAND_MAGIC_SPARKLES "  Make them what they look like (%s)", fmtQ(Q::PartMass, matched * 1000).c_str()), {-1, 0})) matchFinishMaterials(D);
+            }
         }
         return;
     }
@@ -4432,6 +4499,19 @@ static void lookTab() {
                 else if (own) { b.color = "#ffffff"; toast("The part's colour is set to white so the finish shows true. Pick a colour to tint it."); }
                 else if (b.color == "#ffffff") b.color = mt.color;   // (a grey grain on a white part: the material's own colour)
             }
+        }
+        if (finishMismatch(b)) {   // (0.10.33) it looks like polymer, rubber or wood but weighs as metal
+            const char* lk = finishLooksLike(b.texture);
+            BodyDef c = b; c.material = lk;
+            ImGui::PushTextWrapPos(0);
+            std::string mn = mt.name;
+            if (!mn.empty()) mn[0] = (char)std::tolower((unsigned char)mn[0]);
+            ImGui::TextColored(colWarn(), "Looks like %s, but it's made of %s: it weighs %s.", lk, mn.c_str(), fmtQ(Q::PartMass, partMassKgOf(b) * 1000).c_str());
+            ImGui::PopTextWrapPos();
+            if (ImGui::Button(TextFormat("Make it %s (%s)", lk, fmtQ(Q::PartMass, partMassKgOf(c) * 1000).c_str()), {-1, 0})) {
+                b.material = lk; editedAny = true; A.nextLabel = b.name + " made " + lk;
+            }
+            if (tipHover()) ImGui::SetTooltip("Sets its Material (above) to match its finish. Its colour stays; its weight and how it slides change.");
         }
         if (!b.texture.empty()) {
             pNumU("Picture size", b.texScale, 5, Q::Length, -1, "How big one copy of the picture is before it repeats.");

@@ -11,6 +11,8 @@
 #include <cmath>
 #include <filesystem>
 #include <set>
+#include <unordered_map>
+#include <mutex>
 #include <fstream>
 #include <sstream>
 
@@ -3179,13 +3181,62 @@ double boreVolume(const BodyDef& b) {
     double ch = b.barrel.muzzle() ? 0 : std::min(L, c.caseLen), hd = std::max(bore, c.headDia());
     return PI_ / 4 * (bore * bore * L + (hd * hd - bore * bore) * ch);
 }
-double roughMassKg(const BodyDef& b) {
-    if (b.mass > 0) return b.mass / 1000;
-    double a = 0;
-    for (size_t i = 0; i < b.pts.size(); i++) { const V2& p = b.pts[i]; const V2& q = b.pts[(i + 1) % b.pts.size()]; a += p.x * q.y - q.x * p.y; }
-    double v = std::fabs(a / 2) * b.thick * (b.round ? PI_ / 4 : 1.0);   // (a turned part fills a quarter-circle less of its box)
-    return std::max(v * 0.1, v - boreVolume(b)) * densityOf(b);
+// (0.10.33, a player's rifle read 21.9 kg: its hollow stock, grip and receiver and its cut-out handguard were weighed as
+// solid blocks) a part's material in mm3 the way the physics builds it: each depth slice's outline less its cuts (holes,
+// hollow insides, turned shapes, 3D meshes) times the slice's depth; a plain slab is its outline times its thickness.
+// Kept by shape (the Operation tab asks every frame).
+double solidVolume(const BodyDef& b0) {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) { auto c = (const unsigned char*)p; for (size_t i = 0; i < n; i++) { h ^= c[i]; h *= 1099511628211ull; } };
+    auto num = [&](double v) { mix(&v, sizeof v); };
+    auto str = [&](const std::string& t) { mix(t.data(), t.size()); num((double)t.size()); };
+    for (auto& p : b0.pts) { num(p.x); num(p.y); }
+    num(-1); for (double r : b0.rad) num(r);
+    num(-2); for (double r : b0.bulge) num(r);
+    num(b0.z); num(b0.thick); num(b0.round); num(b0.roundSides); num(b0.roundTurn); num(b0.roundSweep); num(b0.roundAxis); num(b0.roundAxisDeg);
+    num(b0.tiltX); num(b0.tiltY);
+    num(-3); for (auto& p : b0.depthOff) { num(p.x); num(p.y); }
+    num(-4); for (double v : b0.depthZn) num(v);
+    num(-5); for (double v : b0.depthZf) num(v);
+    num(-6); for (auto& v : b0.mesh.v) { num(v.x); num(v.y); num(v.z); }
+    for (auto& f : b0.mesh.f) { num(-7); for (int i : f) num(i); }
+    num(-8); for (auto& c : b0.carves) { str(c.shape); num(c.at.x); num(c.at.y); num(c.atZ); num(c.dx); num(c.dy); num(c.dz); num(c.spin); num(c.w); num(c.h); num(c.depth); }
+    num(b0.hollow.on); num(b0.hollow.wall); num(b0.hollow.sides); for (double e : b0.hollow.edges) num(e);
+    static std::mutex mu;
+    static std::unordered_map<uint64_t, double> cache;
+    {
+        std::lock_guard<std::mutex> lk(mu);
+        auto it = cache.find(h);
+        if (it != cache.end()) return it->second;
+    }
+    BodyDef b = b0;
+    carve::syncRound(b);   // (a round part's thickness is its width across, as the physics takes it)
+    std::vector<V2> plain = outlineOf(b);
+    double v = 0;
+    if (b.carves.empty() && !b.round && !carve::tilted(b) && !depthShaped(b) && !meshShaped(b) && !carve::hollowOn(b))
+    {
+        double a = 0;
+        for (size_t i = 0; i < plain.size(); i++) { const V2& p = plain[i]; const V2& q = plain[(i + 1) % plain.size()]; a += p.x * q.y - q.x * p.y; }
+        v = std::fabs(a / 2) * (b.thick > 0 ? b.thick : 10);
+    }
+    else
+        for (auto& c : carve::slices(b))
+            for (auto& shape : c.outlines.empty() ? std::vector<std::vector<V2>>{plain} : c.outlines) {
+                double area = 0, J = 0; V2 cen;
+                if (!carve::material(shape, c.cav, area, cen, J) || area < 0.5) continue;
+                v += area * (c.z1 - c.z0);
+            }
+    std::lock_guard<std::mutex> lk(mu);
+    if (cache.size() > 4000) cache.clear();
+    return cache[h] = v;
 }
+double partMassKgOf(const BodyDef& b) {
+    if (b.mass > 0) return b.mass / 1000;
+    double v = solidVolume(b), bv = boreVolume(b);
+    if (bv > 0 && v > 0) v *= std::max(0.1, 1 - bv / v);   // (a weighed barrel: its bore and chamber aren't steel)
+    return v * densityOf(b);
+}
+double roughMassKg(const BodyDef& b) { return partMassKgOf(b); }
 int wearKind(const std::string& m) {
     if (m == "" || m == "steel" || m == "iron" || m == "tungsten") return 0;
     if (m == "copper" || m == "brass" || m == "bronze" || m == "gunmetal" || m == "superconductor") return 1;

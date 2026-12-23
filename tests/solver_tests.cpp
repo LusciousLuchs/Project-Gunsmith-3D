@@ -4276,6 +4276,58 @@ static void fittingAttachments() {
 }
 
 // Shot sounds come from the cartridge and barrel: the recordings play as recorded for their own rounds, bigger is lower
+// (0.10.33, a player's rifle read 21.9 kg and needed a tripod: its hollow stock, grip and receiver and its cut-out
+// handguard were weighed as solid blocks) the weight the designer, tripod check, career sheet and heat use is the physics'
+static void partWeights() {
+    std::printf("partWeights\n");
+    auto physicsKg = [](BodyDef b) {   // the part alone, held still (so no welded piece folds into it)
+        Design d; b.fixed = true; b.weld.clear(); b.rollOn = false; b.magazine = false; d.bodies = {b}; d.breech.on = false;
+        auto S = sim::build(d);
+        double m = 0;
+        for (auto& x : S->bodies) if (x.d) m += x.m;
+        return m;
+    };
+    int n = 0, off = 0; double worst = 0; std::string worstName;
+    for (const char* key : {"blowback", "tilting", "boltaction", "pumpshotgun", "revolver", "gaspistol", "derringer", "longrecoil"}) {
+        Design g = loadPreset(key); syncBarrels(g);
+        for (auto& b : g.bodies) {
+            if (b.mass > 0 || b.rollOn || b.magazine) continue;   // (typed weights; turning bolts and magazines are boxes in the physics)
+            double a = partMassKgOf(b), p = physicsKg(b);
+            if (p <= 0) continue;
+            double e = std::fabs(a - p) / p;
+            n++;
+            if (e > 0.005) off++;
+            if (e > worst) { worst = e; worstName = std::string(key) + ":" + b.id; }
+        }
+    }
+    std::printf("  (%d parts of the examples weighed both ways: %d more than 0.5%% apart, worst %.3f%% (%s))\n", n, off, worst * 100, worstName.c_str());
+    CHECK(n > 60 && off == 0, "every example part weighs the same in the designer as in the physics");
+    {   // a hollow stock 500 x 150 x 40 with 2 mm walls: about 3.1 kg of steel, not the 23.5 kg of a solid block
+        Design d;
+        BodyDef s; s.id = "stock"; s.fixed = true; s.thick = 40; s.pts = {{0, 0}, {500, 0}, {500, 150}, {0, 150}};
+        s.hollow.on = true; s.hollow.wall = 2;
+        BodyDef c = s; c.id = "block"; c.hollow.on = false; c.pts = {{0, 200}, {500, 200}, {500, 350}, {0, 350}};
+        CarveDef hole; hole.shape = "rect"; hole.at = {250, 275}; hole.dz = -1; hole.w = 400; hole.h = 100; hole.depth = 0;
+        c.carves = {hole};
+        d.bodies = {s};
+        double kg = 0, mm = 0;
+        bool tri = needsTripod(d, &kg, &mm);
+        double walls = (500.0 * 150 * 40 - 496.0 * 146 * 36) * 7.85e-6;
+        std::printf("  (hollow stock: %.2f kg, its walls alone %.2f kg, a solid block would be %.2f kg; needs a tripod: %s)\n", kg, walls, 500.0 * 150 * 40 * 7.85e-6, tri ? "yes" : "no");
+        CHECK(!tri && std::fabs(kg - walls) < walls * 0.02, "a hollow part weighs only its walls, and a light gun doesn't need a tripod");
+        double cut = partMassKgOf(c), want = (500.0 * 150 - 400.0 * 100) * 40 * 7.85e-6;
+        std::printf("  (block with a 400 x 100 mm hole right through: %.3f kg, expected %.3f)\n", cut, want);
+        CHECK(std::fabs(cut - want) < want * 0.01, "a hole cut through a part takes its metal out of the weight");
+        BodyDef r; r.id = "rod"; r.round = true; r.thick = 20; r.pts = {{0, 0}, {300, 0}, {300, 20}, {0, 20}};
+        double rod = partMassKgOf(r), rodWant = 3.14159265 / 4 * 20 * 20 * 300 * 7.85e-6;
+        CHECK(std::fabs(rod - rodWant) < rodWant * 0.03, "a turned rod weighs as a cylinder");
+        BodyDef heavy = c; heavy.mass = 750;
+        CHECK(std::fabs(partMassKgOf(heavy) - 0.75) < 1e-9, "a weight typed in wins");
+        BodyDef poly = c; poly.material = "polymer";
+        CHECK(std::fabs(partMassKgOf(poly) - want * 1.4 / 7.85) < want * 0.01, "and its material sets it");
+    }
+}
+
 // (0.10.32, a player's report: "when disabling collisions on parts you can't re-enable it"; "add dedicated collision
 // toggles") collisions off and on again, and two parts set to pass through each other while staying solid to the rest
 static void collisionToggles() {
@@ -6015,6 +6067,7 @@ int main() {
         else if (o == "rig") rigTest();
         else if (o == "hollow") hollowParts();
         else if (o == "collide") collisionToggles();
+        else if (o == "weight") partWeights();
         else if (o == "cheats") cheatsTest();
         else if (o == "furniture") furnitureTest();
         else if (o == "feedmeasure") feedMeasure();
@@ -6160,6 +6213,7 @@ int main() {
     rigTest();
     hollowParts();
     collisionToggles();
+    partWeights();
     cheatsTest();
     furnitureTest();
     npcPaths();

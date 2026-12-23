@@ -201,7 +201,9 @@ const MaterialInfo& materialOf(const std::string& id);   // unknown or "": steel
 struct BodyDef;
 double densityOf(const BodyDef& b);                      // kg per mm^3
 double boreVolume(const BodyDef& b);                     // (0.10.17) mm^3 of bore and chamber a weighed barrel loses (else 0)
-double roughMassKg(const BodyDef& b);                    // its weight from the drawing (typed mass, else outline x thickness, round ones as turned, less the bore)
+double roughMassKg(const BodyDef& b);                    // its weight (kg): partMassKgOf
+double solidVolume(const BodyDef& b);                    // (0.10.33) its material in mm3 as the physics builds it: cuts, hollow walls, turned shapes, meshes
+double partMassKgOf(const BodyDef& b);                   // its weight in kg: typed mass, else solidVolume x its material, less a weighed barrel's bore
 int wearKind(const std::string& material);   // how it wears: 0 rusts (steel, iron), 1 turns green (copper, brass, bronze), 2 dulls white
                                              // (aluminum, titanium...), 3 wood, 4 plastics and the rest, 5 glass
 double wearFriction(const BodyDef& b);       // how much more it grips for its rust and grime (1 = clean)

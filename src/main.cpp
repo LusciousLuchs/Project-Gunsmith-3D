@@ -63,7 +63,7 @@ static void glowSightsForShots(Design& d) {
 int main(int argc, char** argv) {
     installCrashHandler();
     // command-line options for automated screenshots
-    std::string presetArg, shotPath, selectArg, demo;
+    std::string presetArg, shotPath, selectArg, demo, openArg;
     bool meshDemo = false;
     bool perfArg = false, charArg = false;
     int frames = 0;
@@ -96,6 +96,7 @@ int main(int argc, char** argv) {
         }
         auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
         if (a == "--preset") presetArg = next();
+        else if (a == "--open") openArg = next();   // (screenshots) a blueprint file
         else if (a == "--shot") shotPath = next();
         else if (a == "--frames") frames = std::atoi(next().c_str());
         else if (a == "--fire") fireArg = true;
@@ -198,7 +199,8 @@ int main(int argc, char** argv) {
     std::ifstream in(autosavePath());
     if (!in) in.open(OLD_AUTOSAVE);  // carry work over from Action Lab 3D
     bool loaded = false;
-    if (in && presetArg.empty()) { std::stringstream ss; ss << in.rdbuf(); loaded = designFromJson(ss.str(), A.design); }
+    if (!openArg.empty()) { std::ifstream of(openArg); std::stringstream ss; ss << of.rdbuf(); loaded = designFromJson(ss.str(), A.design); }
+    else if (in && presetArg.empty()) { std::stringstream ss; ss << in.rdbuf(); loaded = designFromJson(ss.str(), A.design); }
     if (!loaded) A.design = loadPreset(presetArg.empty() ? "blank" : presetArg);   // (0.9.11: no example gun to start with)
     if (const char* h = std::getenv("GUNSMITH_MANYHOLES")) {   // (tests) every part over 30 mm long gets this many small holes
         int n = std::atoi(h);
@@ -250,7 +252,7 @@ int main(int argc, char** argv) {
         fitView();
     }
     // the game opens on the main menu; the screenshot options go straight to the workshop
-    bool direct = !menuArg && (!presetArg.empty() || !fittingArg.empty() || testArg || sideArg || fireArg || !demo.empty() || designerArg || !selectArg.empty() || relArg > 0 || pauseArg);
+    bool direct = !menuArg && (!presetArg.empty() || !openArg.empty() || !fittingArg.empty() || testArg || sideArg || fireArg || !demo.empty() || designerArg || !selectArg.empty() || relArg > 0 || pauseArg);
     if (direct) enterWorkshop(false);
     if (sideArg) sideView();
     if (const char* pm = std::getenv("GUNSMITH_PICKMORE")) {   // (screenshots) more parts picked with --select's: ids, comma-separated
