@@ -75,6 +75,25 @@ struct SpawnPlan {
     int total = 0;           // keep / random: the most it ever sends (0: no end)
     double minGap = 6, maxGap = 18;   // random: seconds between groups
     int minN = 1, maxN = 3;           //   in a group
+    bool wait = false;       // (0.10.35) it waits until a trigger sets it going (then `start` counts from then)
+};
+// (0.10.35) a trigger (type "trigger"): an area on the map you walk into, and what that sets off. It stands at `pos`
+// (the middle of its floor), turned by `yaw`; `label` is its name
+struct TriggerDef {
+    V3 size{2, 2.5, 2};          // metres: along `yaw`, up from pos, across
+    bool once = true;            // only the first time you go in (else each time you go back in)
+    bool shown = false;          // seen while playing (a glowing area: an exit, somewhere to go)
+    bool win = false;            // the way out: going in finishes the level, once its other goals are done
+    std::string message;         // shown big on the screen as you go in
+    std::vector<std::string> start;        // spawners (by name) it sets going
+    std::vector<std::string> open, shut;   // doors (by name) it opens, or shuts
+};
+// (0.10.35) what a level asks of you. Every one set has to be done; none set (and no way out): free play, as before
+struct Goal {
+    bool clear = false;          // every enemy down: those placed, and every spawner's (all it will ever send)
+    double survive = 0;          // seconds to stay alive (0: not asked)
+    double limit = 0;            // seconds you have to do it all in (0: as long as you like)
+    std::string brief;           // shown at the start ("Clear the warehouse and get out the back")
 };
 struct Entity {
     std::string type = "player_start";   // player_start, target_paper, npc_spawn (an NPC stands here), gun_spawner
@@ -96,13 +115,15 @@ struct Entity {
     std::vector<Brush> parts;
     std::vector<Entity> items;
     double mass = 0;      // prop: kg (0: worked out from its size, as wood)
-    // label: a name some things carry (lights); playing: a display pedestal turns (radios, which used these too, are
+    // label: a name some things carry (lights; spawners, doors and triggers since 0.10.35, so triggers can name them); playing: a display pedestal turns (radios, which used these too, are
     // gone: 0.10.34, the browser plays music instead)
     std::string label;
     bool playing = true;
     SpawnPlan plan;       // npc_spawn: how they come (mode 0: all at the start)
     double width = 0.9;   // door: how wide the doorway is (m); its style is `ref`: wood, metal, glass. It stands at `pos`
                           // (the middle of the doorway's floor), facing along `yaw` when shut
+    TriggerDef trig;      // (0.10.35) trigger: its area and what it does
+    double heal = 50;     // (0.10.35) health_pack: health each pack gives back (`count` packs lie here, back after `respawn` s)
 };
 struct Look {
     double sunYaw = 35, sunPitch = 55;      // degrees: where the sunlight comes from
@@ -138,6 +159,7 @@ struct Map {
     std::vector<Brush> brushes;
     std::vector<Entity> ents;
     Look look;
+    Goal goal;           // (0.10.35) what the level asks of you
     // the NPCs the map uses, carried in the map file (name, the NPC's own JSON), so a shared map brings its enemies
     std::vector<std::pair<std::string, std::string>> npcs;
     std::vector<std::pair<std::string, std::string>> npcGuns;   // and the guns made for NPCs they carry (name, blueprint JSON)

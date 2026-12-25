@@ -571,19 +571,33 @@ static json entJ(const Entity& e) {
     if (e.type == "target_paper" && e.ref == "moving") { je["travel"] = e.width; je["speed"] = e.range; }
     if (e.type == "light") je["light"] = {{"color", c3j(e.color)}, {"power", e.power}, {"range", e.range}, {"cone", e.cone}, {"pitch", e.pitch}};
     if (e.type == "display_pedestal" && !e.playing) je["turns"] = false;
-    if (e.type == "light" && !e.label.empty()) je["label"] = e.label;   // (a light's own name)
+    if (!e.label.empty()) je["label"] = e.label;   // (a light's own name; 0.10.35: any thing's, for triggers to find)
     if (!e.parts.empty()) { json ps = json::array(); for (auto& b : e.parts) ps.push_back(brushJ(b)); je["parts"] = ps; }
     if (!e.items.empty()) { json is = json::array(); for (auto& k : e.items) is.push_back(entJ(k)); je["items"] = is; }
     if (e.mass > 0) je["mass"] = e.mass;
-    if (e.type == "npc_spawn" && e.plan.mode != 0) {   // (0.10.34) how they come: only when not all at the start
+    if (e.type == "npc_spawn" && (e.plan.mode != 0 || e.plan.wait)) {   // (0.10.34) how they come: only when not all at the start
         const SpawnPlan& p = e.plan;
-        json js = {{"mode", p.mode == 1 ? "waves" : p.mode == 2 ? "keep" : "random"}, {"start", p.start}, {"radius", p.radius}, {"hunt", p.hunt}};
+        json js = {{"mode", p.mode == 1 ? "waves" : p.mode == 2 ? "keep" : p.mode == 3 ? "random" : "start"}, {"start", p.start}, {"radius", p.radius}, {"hunt", p.hunt}};
+        if (p.wait) js["wait"] = true;
         if (!p.pool.empty()) js["pool"] = p.pool;
         if (p.mode == 1) { js["waves"] = p.waves; js["first"] = p.first; js["grow"] = p.grow; js["gap"] = p.gap; js["clear"] = p.clear; }
         if (p.mode == 2) { js["keep"] = p.keep; js["delay"] = p.delay; js["total"] = p.total; }
         if (p.mode == 3) { js["minGap"] = p.minGap; js["maxGap"] = p.maxGap; js["minN"] = p.minN; js["maxN"] = p.maxN; js["total"] = p.total; }
         je["spawn"] = js;
     }
+    if (e.type == "trigger") {   // (0.10.35)
+        const TriggerDef& t = e.trig;
+        json jt = {{"size", v3j(t.size)}};
+        if (!t.once) jt["once"] = false;
+        if (t.shown) jt["shown"] = true;
+        if (t.win) jt["win"] = true;
+        if (!t.message.empty()) jt["message"] = t.message;
+        if (!t.start.empty()) jt["start"] = t.start;
+        if (!t.open.empty()) jt["open"] = t.open;
+        if (!t.shut.empty()) jt["shut"] = t.shut;
+        je["trigger"] = jt;
+    }
+    if (e.type == "health_pack" && e.heal != 50) je["heal"] = e.heal;
     return je;
 }
 static Entity entFromJ(const json& je) {
@@ -606,7 +620,7 @@ static Entity entFromJ(const json& je) {
         e.cone = std::clamp(jl.value("cone", 0.0), 0.0, 179.0);
         e.pitch = std::clamp(jl.value("pitch", -90.0), -90.0, 90.0);
     }
-    if (e.type == "light") e.label = je.value("label", "");
+    e.label = je.value("label", "");
     if (e.type == "npc_spawn" && je.contains("spawn") && je["spawn"].is_object()) {
         auto& js = je["spawn"];
         SpawnPlan& p = e.plan;
@@ -628,7 +642,23 @@ static Entity entFromJ(const json& je) {
         p.maxGap = std::clamp(js.value("maxGap", 18.0), p.minGap, 3600.0);
         p.minN = std::clamp(js.value("minN", 1), 1, 64);
         p.maxN = std::clamp(js.value("maxN", 3), p.minN, 64);
+        p.wait = js.value("wait", false);
     }
+    if (e.type == "trigger" && je.contains("trigger") && je["trigger"].is_object()) {
+        auto& jt = je["trigger"];
+        TriggerDef& t = e.trig;
+        if (jt.contains("size")) t.size = jv3(jt["size"]);
+        t.size = {std::clamp(t.size.x, 0.1, 500.0), std::clamp(t.size.y, 0.1, 100.0), std::clamp(t.size.z, 0.1, 500.0)};
+        t.once = jt.value("once", true);
+        t.shown = jt.value("shown", false);
+        t.win = jt.value("win", false);
+        t.message = jt.value("message", "");
+        auto names = [&](const char* k, std::vector<std::string>& out) {
+            if (jt.contains(k) && jt[k].is_array()) for (auto& n : jt[k]) if (n.is_string() && !n.get<std::string>().empty()) out.push_back(n.get<std::string>());
+        };
+        names("start", t.start); names("open", t.open); names("shut", t.shut);
+    }
+    if (e.type == "health_pack") e.heal = std::clamp(je.value("heal", 50.0), 1.0, 100.0);
     if (je.contains("parts") && je["parts"].is_array())
         for (auto& jb : je["parts"]) { Brush b; if (brushFromJ(jb, b)) e.parts.push_back(b); }
     if (je.contains("items") && je["items"].is_array())
@@ -697,6 +727,14 @@ std::string mapToJson(const Map& m) {
         auto zj = [](const Zone& z) { return json::array({z.x0, z.z0, z.x1, z.z1}); };
         j["career"] = {{"build", zj(m.build)}, {"store", zj(m.store)}, {"roof", m.roofY}};
     }
+    if (m.goal.clear || m.goal.survive > 0 || m.goal.limit > 0 || !m.goal.brief.empty()) {   // (0.10.35) only when set
+        json jg = json::object();
+        if (m.goal.clear) jg["clear"] = true;
+        if (m.goal.survive > 0) jg["survive"] = m.goal.survive;
+        if (m.goal.limit > 0) jg["limit"] = m.goal.limit;
+        if (!m.goal.brief.empty()) jg["brief"] = m.goal.brief;
+        j["goal"] = jg;
+    }
     json es = json::array();
     for (auto& e : m.ents) es.push_back(entJ(e));
     j["entities"] = es;
@@ -740,6 +778,13 @@ bool mapFromJson(const std::string& s, Map& out) {
             if (j["career"].contains("build")) zr(j["career"]["build"], m.build);
             if (j["career"].contains("store")) zr(j["career"]["store"], m.store);
             m.roofY = j["career"].value("roof", 0.0);
+        }
+        if (j.contains("goal") && j["goal"].is_object()) {   // (0.10.35)
+            auto& g = j["goal"];
+            m.goal.clear = g.value("clear", false);
+            m.goal.survive = std::clamp(g.value("survive", 0.0), 0.0, 36000.0);
+            m.goal.limit = std::clamp(g.value("limit", 0.0), 0.0, 36000.0);
+            m.goal.brief = g.value("brief", "");
         }
         for (auto& je : j.value("entities", json::array())) if (je.value("type", "") != "radio") m.ents.push_back(entFromJ(je));   // (radios: gone in 0.10.34)
         if (j.contains("npcs") && j["npcs"].is_object())

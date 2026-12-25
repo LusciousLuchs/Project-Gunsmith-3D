@@ -31,7 +31,15 @@ int waveSize(const gmap::SpawnPlan& p, int wave) { return std::max(1, p.first + 
 
 Order tick(const gmap::Entity& e, State& s, double t, int standing, int room, uint64_t& rng) {
     const gmap::SpawnPlan& p = e.plan;
-    if (p.mode == 0 || s.done || t < p.start) return {};
+    if (s.done) return {};
+    if (p.wait) { if (!s.woken) return {}; t -= s.from; }   // (0.10.35) waiting for a trigger; then its times count from it
+    if (p.mode == 0) {   // all at once: placed by the level at the start, unless it waits for a trigger
+        if (!p.wait || t < p.start) return {};
+        if (!s.started) { Order o = send(e, s, std::max(1, e.count), room, rng); if (!o.who.empty()) s.started = true; return o; }
+        if (standing == 0) s.done = true;
+        return {};
+    }
+    if (t < p.start) return {};
     if (p.mode == 1) {   // waves
         bool allSent = p.waves > 0 && s.wave >= p.waves;
         if (allSent) { if (standing == 0) s.done = true; return {}; }
@@ -71,6 +79,13 @@ Order tick(const gmap::Entity& e, State& s, double t, int standing, int room, ui
     return o;
 }
 
+void wake(State& s, double t) { if (!s.woken) { s.woken = true; s.from = t; } }
+bool endless(const gmap::Entity& e) {
+    const gmap::SpawnPlan& p = e.plan;
+    return (p.mode == 1 && p.waves == 0) || ((p.mode == 2 || p.mode == 3) && p.total == 0);
+}
+bool isSpawner(const gmap::Entity& e) { return e.type == "npc_spawn" && !e.ref.empty() && (e.plan.mode != 0 || e.plan.wait); }
+
 int mostAtOnce(const gmap::Entity& e) {
     const gmap::SpawnPlan& p = e.plan;
     switch (p.mode) {
@@ -98,6 +113,7 @@ std::string status(const gmap::Entity& e, const State& s, double t, int standing
     const gmap::SpawnPlan& p = e.plan;
     char b[160];
     if (p.mode != 1) return "";
+    if (p.wait) { if (!s.woken) return ""; t -= s.from; }
     if (s.done) return "All waves cleared";
     if (!s.started) { std::snprintf(b, sizeof b, "The first wave in %.0f s", std::max(0.0, std::ceil(p.start - t))); return b; }
     std::string of = p.waves > 0 ? " of " + std::to_string(p.waves) : "";

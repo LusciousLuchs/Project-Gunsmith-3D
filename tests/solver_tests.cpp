@@ -9,6 +9,7 @@
 #include "places.hpp"
 #include "npcai.hpp"
 #include "spawn.hpp"
+#include "level.hpp"
 #include "charmesh.hpp"
 #include "charpaint.hpp"
 #include "rig.hpp"
@@ -4675,6 +4676,103 @@ static void spawnerTest() {   // (the owner's, 0.10.34) enemy spawners: waves, k
         CHECK(ok && old.ents[0].plan.mode == 0 && old.ents[0].count == 3 && gmap::mapToJson(old).find("\"spawn\"") == std::string::npos, "an older map: all at the start, nothing new saved");
     }
 }
+static void levelTest() {   // (0.10.35) level logic: triggers, spawners that wait for them, goals, the score
+    std::printf("\n== levels\n");
+    uint64_t rng = 9;
+    {   // a spawner that waits: nothing until a trigger wakes it, then its own times count from then
+        gmap::Entity e; e.type = "npc_spawn"; e.ref = "Grunt";
+        e.plan.mode = 1; e.plan.waves = 2; e.plan.first = 2; e.plan.grow = 0; e.plan.gap = 3; e.plan.start = 1; e.plan.wait = true;
+        spawn::State s;
+        auto n = [&](double t, int standing) { return (int)spawn::tick(e, s, t, standing, 64, rng).who.size(); };
+        bool ok = n(0, 0) == 0 && n(30, 0) == 0 && spawn::status(e, s, 30, 0).empty();
+        spawn::wake(s, 40); spawn::wake(s, 50);
+        ok = ok && n(40.5, 0) == 0 && n(41, 0) == 2 && n(42, 2) == 0 && n(43, 0) == 0 && n(46, 0) == 2;
+        CHECK(ok && s.from == 40, "a waiting spawner: nothing for 40 s, then woken: its first wave 1 s later, the next as usual");
+        gmap::Entity a; a.type = "npc_spawn"; a.ref = "Grunt"; a.count = 4; a.plan.wait = true;
+        spawn::State sa;
+        bool ok2 = spawn::isSpawner(a) && spawn::tick(a, sa, 5, 0, 64, rng).who.empty();
+        spawn::wake(sa, 5);
+        ok2 = ok2 && spawn::tick(a, sa, 5, 0, 64, rng).who.size() == 4 && spawn::tick(a, sa, 6, 4, 64, rng).who.empty() && !sa.done;
+        spawn::tick(a, sa, 9, 0, 64, rng);
+        CHECK(ok2 && sa.done, "all at once, waiting: the 4 come when woken (an ambush), done once they're down");
+        gmap::Entity b; b.type = "npc_spawn"; b.ref = "Grunt";
+        CHECK(!spawn::isSpawner(b) && !spawn::endless(b), "a plain spawn point is placed at the start, as before");
+        b.plan.mode = 2; b.plan.total = 0;
+        CHECK(spawn::endless(b), "keep some coming with no total never ends");
+    }
+    {   // an area, turned: you're in it inside its box, not outside it
+        gmap::Entity t; t.type = "trigger"; t.pos = {10, 0, 5}; t.yaw = 90; t.trig.size = {4, 2.5, 1};
+        bool ok = level::inTrigger(t, {10, 0, 6.9}) && level::inTrigger(t, {10.4, 1, 5}) && !level::inTrigger(t, {11, 0, 5}) && !level::inTrigger(t, {10, 0, 7.2})
+                  && !level::inTrigger(t, {10, 3, 5}) && !level::inTrigger(t, {10, -1, 5});
+        CHECK(ok, "a 4 x 1 m area turned a quarter: 4 m along z, 1 m along x, 2.5 m up");
+    }
+    gmap::Map m;
+    {
+        gmap::Entity sp; sp.type = "npc_spawn"; sp.ref = "Grunt"; sp.label = "Back room"; sp.plan.wait = true; sp.count = 3; m.ents.push_back(sp);
+        gmap::Entity d; d.type = "door"; d.label = "Back door"; m.ents.push_back(d);
+        gmap::Entity t; t.type = "trigger"; t.label = "Hall"; t.pos = {5, 0, 0}; t.trig.size = {2, 2.5, 2};
+        t.trig.start = {"Back room"}; t.trig.open = {"Back door"}; t.trig.message = "They heard you"; m.ents.push_back(t);
+        gmap::Entity x; x.type = "trigger"; x.label = "Exit"; x.pos = {20, 0, 0}; x.trig.win = true; x.trig.shown = true; m.ents.push_back(x);
+        gmap::Entity bell; bell.type = "trigger"; bell.pos = {0, 0, 10}; bell.trig.once = false; bell.trig.message = "Ding"; bell.trig.shut = {"Back door"}; m.ents.push_back(bell);
+        m.goal.clear = true; m.goal.limit = 120; m.goal.brief = "Clear it and get out";
+    }
+    {
+        CHECK(level::goalsOn(m) && level::hasExit(m) && level::named(m, "door", "Back door") == 1 && level::named(m, "door", "Back room") == -1,
+              "the level asks something of you, things found by name and kind");
+        CHECK(level::freeName(m, "Door") == "Door 1" && level::freeName([&] { gmap::Map q = m; q.ents[1].label = "Door 1"; return q; }(), "Door") == "Door 2", "a free name");
+        level::State s; level::World w; w.moreToCome = true;
+        auto a = level::step(m, s, {0, 0, 0}, w);
+        bool ok = a.wake.empty() && a.messages.empty();
+        w.t = 3; a = level::step(m, s, {5, 0, 0.5}, w);
+        ok = ok && a.wake.size() == 1 && a.wake[0] == 0 && a.open.size() == 1 && a.open[0] == 1 && a.messages.size() == 1 && a.messages[0] == "They heard you";
+        a = level::step(m, s, {5.2, 0, 0}, w); bool still = a.wake.empty() && a.messages.empty();
+        level::step(m, s, {0, 0, 0}, w); a = level::step(m, s, {5, 0, 0}, w); bool once = a.wake.empty() && a.messages.empty();
+        CHECK(ok && still && once, "walking into the hall wakes the back room, opens its door, says so; standing in it or coming back does nothing more");
+        a = level::step(m, s, {0, 0, 10}, w); level::step(m, s, {0, 0, 14}, w); auto a2 = level::step(m, s, {0, 0, 10}, w);
+        CHECK(a.messages.size() == 1 && a2.messages.size() == 1 && a2.shut.size() == 1, "a trigger that goes off every time you go back in");
+        w.standing = 3; w.t = 20;
+        a = level::step(m, s, {20, 0, 0}, w); level::judge(m, s, w);
+        CHECK(s.result == 0 && s.reached && a.messages.size() == 1 && a.messages[0] == "Not yet: clear the area first", "the way out with enemies up: not yet");
+        auto lines = level::goalLines(m, s, w);
+        CHECK(lines.size() == 3 && lines[0] == "Clear the area: 3 up, more to come" && lines[1] == "Then get to the way out" && lines[2] == "Time left 1:40",
+              TextFmt("what the screen says (%s | %s)", lines.empty() ? "" : lines[0].c_str(), lines.size() > 2 ? lines[2].c_str() : ""));
+        w.standing = 0; w.moreToCome = false; w.t = 30; level::judge(m, s, w);
+        CHECK(s.result == 1 && s.endT == 30 && s.why == "You got out", "all down while standing in the way out: done");
+        level::Stats st; st.shots = 20; st.hits = 15; st.kills = 3;
+        auto sc = level::score(m, s, st, 80);
+        CHECK(sc.kills == 300 && sc.accuracy == 375 && sc.health == 240 && sc.time == 900 && sc.total == 1815,
+              TextFmt("the score: kills 300, accuracy 375, health 240, time 900 = %d", sc.total));
+        level::State late; w.t = 121; w.standing = 1; level::judge(m, late, w);
+        CHECK(late.result == -1 && late.why == "Out of time" && level::score(m, late, st, 80).total == 0, "past the time limit: failed, no score");
+        level::State dead; w.alive = false; w.t = 10; level::judge(m, dead, w);
+        CHECK(dead.result == 0, "down: the level doesn't end itself (you start again)");
+    }
+    {   // stay alive, no way out
+        gmap::Map q; q.goal.survive = 60;
+        level::State s; level::World w; w.t = 59; w.standing = 5;
+        level::judge(q, s, w); bool before = s.result == 0 && level::goalLines(q, s, w)[0] == "Stay alive: 0:01 to go";
+        w.t = 60; level::judge(q, s, w);
+        CHECK(before && s.result == 1 && s.why == "You stayed alive", "stay alive 60 s: done at 60");
+    }
+    {   // saved with the map, and older maps as they were
+        gmap::Entity hp; hp.type = "health_pack"; hp.count = 2; hp.heal = 25; hp.respawn = 30; m.ents.push_back(hp);
+        gmap::Map back;
+        bool ok = gmap::mapFromJson(gmap::mapToJson(m), back) && back.ents.size() == m.ents.size();
+        ok = ok && back.goal.clear && back.goal.limit == 120 && back.goal.brief == "Clear it and get out" && back.goal.survive == 0;
+        ok = ok && back.ents[0].label == "Back room" && back.ents[0].plan.wait && back.ents[0].plan.mode == 0 && back.ents[0].count == 3 && back.ents[1].label == "Back door";
+        const auto& t = back.ents[2].trig;
+        ok = ok && back.ents[2].label == "Hall" && t.start.size() == 1 && t.open[0] == "Back door" && t.message == "They heard you" && t.once && !t.win;
+        ok = ok && back.ents[3].trig.win && back.ents[3].trig.shown && !back.ents[4].trig.once && back.ents[4].trig.shut.size() == 1;
+        ok = ok && back.ents[5].heal == 25 && back.ents[5].count == 2 && back.ents[5].respawn == 30;
+        CHECK(ok, "triggers, names, a waiting spawn point, health packs and the goal saved and opened again");
+        gmap::Map old;
+        ok = gmap::mapFromJson(R"({"format":"gunsmith3d-map","brushes":[],"entities":[{"type":"npc_spawn","pos":[0,0,0],"ref":"Grunt","count":3},{"type":"door","pos":[1,0,0],"width":1}]})", old);
+        std::string j = gmap::mapToJson(old);
+        CHECK(ok && !level::goalsOn(old) && !old.ents[0].plan.wait && j.find("\"goal\"") == std::string::npos && j.find("\"label\"") == std::string::npos && j.find("\"spawn\"") == std::string::npos,
+              "an older map: free play, nothing new saved");
+        CHECK(!level::goalsOn(gmap::builtinRange()), "the practice range stays free play");
+    }
+}
 static void radioGone() {   // (the owner's, 0.10.34) the radios are gone: the browser plays music instead
     std::printf("\n== radios gone\n");
     gmap::Map m;
@@ -6087,6 +6185,7 @@ int main() {
         else if (o == "roundturn") roundTurnTest();
         else if (o == "radio") radioGone();
         else if (o == "spawners") spawnerTest();
+        else if (o == "level") levelTest();
         else if (o == "fcg") fireControlTest();
         else if (o == "layers") layersTest();
         else if (o == "rig") rigTest();
@@ -6234,6 +6333,7 @@ int main() {
     roundTurnTest();
     radioGone();
     spawnerTest();
+    levelTest();
     fireControlTest();
     layersTest();
     rigTest();

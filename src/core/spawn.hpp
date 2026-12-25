@@ -16,6 +16,8 @@ struct State {               // one spawner's progress through a level
     double next = 0;         // timed waves / random: when the next come
     double downAt = -1;      // waves that wait / keep: since when it has been short (-1: it isn't)
     bool done = false;       // it has sent all it will and they're all down
+    bool woken = false;      // (0.10.35) a spawner that waits: a trigger has set it going...
+    double from = 0;         //   ...at this time into the level (its times count from then)
 };
 
 struct Order {               // send these now
@@ -25,6 +27,13 @@ struct Order {               // send these now
 // One step at `t` seconds into the level, with `standing` of this spawner's NPCs still up and room for `room` more
 // on the map (the NPC limit). Mode 0 (all at the start) sends nothing here: the level places those itself.
 Order tick(const gmap::Entity& e, State& s, double t, int standing, int room, uint64_t& rng);
+
+// (0.10.35) a trigger sets a waiting spawner going at `t` (once; later calls do nothing)
+void wake(State& s, double t);
+// it never stops sending (endless waves, or keep/random with no total): a level can't be cleared while it's going
+bool endless(const gmap::Entity& e);
+// it sends its NPCs during the level (any mode but all-at-the-start, or one that waits for a trigger)
+bool isSpawner(const gmap::Entity& e);
 
 int mostAtOnce(const gmap::Entity& e);   // the most of its NPCs up at one time (for the NPC limit warning)
 const char* modeName(int mode);          // "All at the start", "In waves", ...
