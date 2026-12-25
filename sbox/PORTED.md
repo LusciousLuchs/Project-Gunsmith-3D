@@ -27,4 +27,5 @@ None.
 
 ## Log
 
-- Up to 0.10.31-alpha: ported by hand, with career mode on foot, the range demonstration and ID photos.
+- Before 0.10.31-alpha's last commit: ported by hand, with career mode on foot, the range demonstration and ID photos. Most of
+  0.10.31 (powders, cases, bursts) is already in; its final commit still has to be compared.
