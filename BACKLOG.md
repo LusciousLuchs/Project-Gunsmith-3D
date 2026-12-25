@@ -57,7 +57,7 @@ The owner's decision (December 2026): the Neon city career is gone, and then ene
 - **Muzzle loaders with lead balls**: powder and ball loaded down the barrel (a ramrod as a real part, or a setting), a patched round ball as the projectile.
 - [x] **Cap and ball guns** (0.10.34): a percussion cap on a nipple at each chamber (revolvers too: loose powder and a ball per chamber, a cap each), the hammer strikes the cap.
 - [x] **Propellant types** (0.10.31) (the owner's): black powder (lots of smoke, fouling that builds up shot by shot and makes actions stick, slower and weaker, sparks), smokeless powders of different burn rates (fast pistol powders to slow rifle powders: a different pressure curve along the bore, so a different push on gas ports and actions, muzzle flash and velocity from the same barrel), cordite (stick propellant, hot, wears the bore), and more. Chosen per cartridge in the cartridge designer, with real effects in the physics.
-- **Paper cartridges**: powder and ball wrapped in paper, torn or cut open on loading (needle guns, capping breechloaders); leaves no case to extract.
+- [x] **Paper cartridges** (0.10.2): powder and ball wrapped in paper, torn or cut open on loading (needle guns, capping breechloaders); leaves no case to extract.
 - **A 3D ammunition designer** (NOT a replacement for the existing 2D cartridge designer, which stays): a fuller editor working like the 3D gun editor but for special rounds (case, bullet, sabots, multi-part projectiles, cuts, materials).
 - [x] **Case materials** (0.10.31; aluminium too): brass, copper and steel cases with their own friction and spring-back, so extraction behaves differently (steel sticks more, copper swells).
 - [x] **Badly designed cartridges are unreliable** (0.10.31; not yet: bad shoulders): weak or overpressure loads, thin case walls, bad shoulders: misfires, split cases, pierced primers, and an overloaded round can burst.
@@ -117,7 +117,7 @@ is up to them, and the game's own examples stay original.
   behaviour (stand, wander, chase, guard), team (0.3.9). Not used yet.
 - [x] **NPCs on maps:** the NPC tool in the level editor (which NPC, how many); a map file carries copies of the NPCs it
   uses, installed into user/npcs when it's opened or played; on the range they stand where placed and bullets report
-  which bone they hit (0.4.0). Spawners (0.10.34): all at once, waves that grow, a constant number kept up, or at random times. Still to do: by triggers.
+  which bone they hit (0.4.0). Spawners (0.10.34): all at once, waves that grow, a constant number kept up, or at random times. Set going by triggers (0.10.35).
 - [x] **NPC guns:** Firing > Made for NPCs (rate of fire, shots per pull, spread; no reloading, never runs out, not
   simulated); kept out of the player's gun lists; chosen in the NPC editor (0.4.0); NPCs fire them (0.4.1).
 - [x] **Inventory and gun spawners:** carry 4 guns (wheel, G drops, F uses), guns dropped on the ground keep their state;
@@ -132,12 +132,14 @@ is up to them, and the game's own examples stay original.
 - [x] **Getting hit:** bullets hit bones (each bone a capsule), damage by the bullet's energy (weak spots x3, armour),
   death: the NPC falls over stiffly (0.4.1). Still to do: a ragdoll (the bones going limp), bodies cleared after a while.
 - [x] **The player can be hurt:** 100 health, a red flash, death and restart; NPC guns' *Damage to you* (0.4.1).
-  Still to do: health pickups, healing.
+  Health packs (0.10.35).
 - [ ] **Movement from the pose tools:** walk, run and attack cycles as keyframes on the bones (the animation timeline
   from the hand animations), with automatic leg stepping for any number of legs as a default.
 - [ ] **Hands and held guns for NPCs:** a hand on any bone, holding a blueprint the way the player's pose holds it.
-- [ ] **Level logic:** waves (rounds of spawns that grow), triggers (walk into an area, open a door), doors, pickups
-  (ammo, guns, health), objectives, a score.
+- [x] **Level logic** (0.10.35): waves (0.10.34), triggers (walk into an area: set spawners going, open or shut doors,
+  a message, the way out), doors, pickups (ammo boxes, weapon crates, armour, health packs), goals (clear every enemy,
+  stay alive, a time limit, get to the way out), a score with best scores. Still to do: ammo dropped by enemies, keys
+  and locked doors, a trigger that needs something done first (several goals in order), sounds on triggers.
 - [ ] **Level editor additions:** props and lights, more brush shapes, sounds, sharing maps and NPCs as files.
 - [ ] **NPC editor additions:** textures on bones (the same pictures as parts), bones shaped like parts (draw an outline,
   like the gun designer), eyes and glows, sounds.
@@ -164,7 +166,7 @@ is up to them, and the game's own examples stay original.
 
 - [ ] **Better graphics.** The look to aim for: Stormworks' vibe (clean low-poly shapes, strong sun and shadows, a lit sky, fog, night lights that matter). Missing today: shadows (lights shine through walls), soft ambient shading in corners, a sky that changes with the time.
 - [ ] **Port to the Foundry Engine** (the owner chose: later; graphics improve in the current game for now) (the owner's engine: LusciousLuchs/Foundry-Engine, C++20, Vulkan first, OpenGL fallback, Windows, Linux through Wine). Goal: better graphics and Vulkan. Its plan already includes a raylib-style compat layer so the game ports in steps. As of its first commit it has: a Win32 window and input with raylib's key codes, a Vulkan 1.3 device and swapchain drawing a triangle, and raylib's maths. Still to build before the game can run on it: meshes, textures and shaders through the RHI, the raylib drawing calls the game uses (DrawMesh, lines, spheres, 2D shapes, text), the lighting and shadows, and a Dear ImGui backend. The game's core (physics, designs, career, maps) moves across unchanged.
-- [ ] **Day and night on maps.** Each map chooses: a fixed time of day (for its mood) or a real cycle. Career: the clock runs through the business day and stops at 12 when the day is over.
+- [x] **Day and night on maps** (0.8.31). Each map chooses: a fixed time of day (for its mood) or a real cycle. Career: the clock runs through the business day and stops at 12 when the day is over.
 
 ## Radio and browser (the owner's request, 0.8.36)
 

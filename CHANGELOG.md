@@ -8,6 +8,16 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.35-alpha
+
+### Levels
+
+- Your maps can now be **missions**. In the level editor, the map's **Goal** says what players must do: **clear every enemy**, **stay alive** for a while, beat a **time limit**, then **get to the way out**. Add a briefing shown as the level starts.
+- New **Trigger** tool (the flag): an area that does something when you walk in. It can **set spawners going** (an ambush, the next room), **open or shut doors**, **show a message**, or be **the way out**. Show it glowing, or keep it hidden.
+- Spawners can **wait for a trigger**. Several spawners or doors with the same name all go off together.
+- New **Health pack** tool: walk over one when you're hurt to heal. Set how much it heals and whether it comes back.
+- On the range, a **Goals** card shows what's left and the time. When you finish, the end card shows your time, enemies down, accuracy and health left, then your **score** and your **best** on that map.
+
 ## 0.10.34-alpha
 
 ### Muzzle loaders
