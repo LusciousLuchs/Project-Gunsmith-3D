@@ -92,7 +92,7 @@ jobs:
         run: |
           d="Gunsmith3D-${{ steps.v.outputs.full }}"
           mkdir "$d"
-          cp build-win/gunsmith3d.exe README.md CHANGELOG.md BACKLOG.md assets/logo/gunsmith3d.ico "$d"/
+          cp build-win/gunsmith3d.exe third_party/webview2/x64/WebView2Loader.dll README.md CHANGELOG.md BACKLOG.md assets/logo/gunsmith3d.ico "$d"/
           cp -r licenses dist/user "$d"/
           zip -qr "$d.zip" "$d"
           # the installer (installer/gunsmith3d.nsi): the same files, installed for the player with Start menu entries

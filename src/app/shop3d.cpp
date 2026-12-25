@@ -664,7 +664,8 @@ void cursorGuard() {
     bool walkingMap = A.screen == Screen::MapEditor && ME.walking;
     if (A.screen == Screen::Range) return;   // (the range keeps its own: Alt frees it)
     bool want = walkingMap;
-    if (walkingMap && shopActive()) want = gOpen < 0 && !miniActive() && !gAskMissing && !A.showPause && !A.showSettings && !A.showTutorials;
-    else if (walkingMap) want = !A.showPause && !A.showSettings && !A.showTutorials;
+    if (walkingMap && A.showBrowser) want = false;   // (the browser up: the mouse is for it)
+    else if (walkingMap && shopActive()) want = gOpen < 0 && !miniActive() && !gAskMissing && !A.showPause && !A.showSettings && !A.showTutorials;
+    else if (walkingMap) want = !A.showPause && !A.showSettings && !A.showTutorials && !A.showBrowser;
     if (want != IsCursorHidden()) { if (want) DisableCursor(); else EnableCursor(); }
 }

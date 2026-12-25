@@ -14,6 +14,9 @@ Built into gunsmith3d.exe
 - LLVM C++ runtime (libc++, compiler-rt) .................... Apache 2.0 with LLVM exception   LLVM-runtime-LICENSE.txt
 - MinGW-w64 runtime and winpthreads ......................... permissive (ZPL / MIT-style)     MinGW-w64-runtime-COPYING.txt, winpthreads-COPYING.txt
 
+Shipped beside gunsmith3d.exe (Windows)
+- WebView2Loader.dll, from Microsoft's Edge WebView2 SDK (the in-game browser) .... BSD-style licence   WebView2-LICENSE.txt
+
 Art data
 - MakeHuman base mesh and targets (the shape of the heads and bodies) .... CC0 1.0 (public domain)   makehuman-assets.txt
 

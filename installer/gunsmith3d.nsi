@@ -60,6 +60,7 @@ Section "${NAME} (required)" SecGame
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File "${STAGE}\gunsmith3d.exe"
+  File "${STAGE}\WebView2Loader.dll"   ; the in-game browser (Microsoft Edge WebView2)
   File "${STAGE}\gunsmith3d.ico"
   File "${STAGE}\README.md"
   File "${STAGE}\CHANGELOG.md"
@@ -105,6 +106,7 @@ SectionEnd
 
 Section "Uninstall"
   Delete "$INSTDIR\gunsmith3d.exe"
+  Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\gunsmith3d.old.exe"
   Delete "$INSTDIR\gunsmith3d.ico"
   Delete "$INSTDIR\README.md"

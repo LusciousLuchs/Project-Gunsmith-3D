@@ -547,12 +547,13 @@ int main(int argc, char** argv) {
         cursorGuard();
         if (actPressed(Act::PerfOverlay)) perf::toggle();
         if (actPressed(Act::Fullscreen)) toggleFullscreenKey();
+        browserTick();   // (F9: the in-game browser)
         if (CFG.uiScaleAuto && IsWindowResized()) setUiScale(autoUiScale(), false);   // (auto size follows the window)   // F3: the frame rate and what's slowing the game down
         handleDroppedFiles();  // pictures dropped on the window become textures
         relPoll();
         applyAudio();
         autosaveTick();
-        A.modalAtFrameStart = A.showPause || A.showSettings || A.showBenchPicker || A.showTutorials || A.showOpenWindow || A.showRangePicker || A.showAbout || A.showCareerPicker || A.showReport;
+        A.modalAtFrameStart = A.showPause || A.showSettings || A.showBenchPicker || A.showTutorials || A.showOpenWindow || A.showRangePicker || A.showAbout || A.showCareerPicker || A.showReport || A.showBrowser;
         bool menu = A.screen == Screen::Menu;
         TOOLBAR_H = menu ? 0.f : TOOLBAR_H_BASE * CFG.uiScale;
         if (relArg > 0 && frame == 2) { REL.rounds = relArg; relStart(); }
@@ -570,7 +571,7 @@ int main(int argc, char** argv) {
 
         careerTick();   // (career mode: back to the office after a range demonstration)
         if (A.screen == Screen::Range) {
-            bool modal = A.showPause || A.showSettings || A.showTutorials;
+            bool modal = A.showPause || A.showSettings || A.showTutorials || A.showBrowser;   // (the browser up: no looking or firing)
             rangeUpdate(dt, modal);
             BeginDrawing();
             ClearBackground(Color{30, 34, 41, 255});
@@ -578,8 +579,9 @@ int main(int argc, char** argv) {
             rangeHud();
             rlImGuiBegin();
             if (A.showTutorials) tutorialsWindow();
-            else if (modal) pauseMenu();
+            else if (A.showPause || A.showSettings) pauseMenu();
             else { rangeSpawnerWindow(); rangeGadgetWindow(); }
+            browserWindow();
             toastOverlay();
             perf::overlay();
             rlImGuiEnd();
@@ -589,7 +591,7 @@ int main(int argc, char** argv) {
             continue;
         }
         if (A.screen == Screen::MapEditor) {
-            bool modal = A.showPause || A.showSettings || A.showTutorials;
+            bool modal = A.showPause || A.showSettings || A.showTutorials || A.showBrowser;   // (the browser up: no looking or firing)
             mapEditorUpdate(dt, modal);
             BeginDrawing();
             ClearBackground(Color{30, 34, 41, 255});
@@ -600,7 +602,8 @@ int main(int argc, char** argv) {
             if (shopActive()) shopWindows();   // (on foot: what you're using; building: the shop's checks)
             tutorialPanel();
             if (A.showTutorials) tutorialsWindow();
-            else if (modal) pauseMenu();
+            else if (A.showPause || A.showSettings) pauseMenu();
+            browserWindow();
             toastOverlay();
             perf::overlay();
             rlImGuiEnd();
@@ -610,7 +613,7 @@ int main(int argc, char** argv) {
             continue;
         }
         if (A.screen == Screen::NpcEditor) {
-            bool modal = A.showPause || A.showSettings || A.showTutorials;
+            bool modal = A.showPause || A.showSettings || A.showTutorials || A.showBrowser;   // (the browser up: no looking or firing)
             npcEditorUpdate(dt, modal);
             BeginDrawing();
             ClearBackground(Color{30, 34, 41, 255});
@@ -618,7 +621,8 @@ int main(int argc, char** argv) {
             rlImGuiBegin();
             npcToolbar(); npcPanel();
             if (A.showTutorials) tutorialsWindow();
-            else if (modal) pauseMenu();
+            else if (A.showPause || A.showSettings) pauseMenu();
+            browserWindow();
             toastOverlay();
             perf::overlay();
             rlImGuiEnd();
@@ -628,14 +632,15 @@ int main(int argc, char** argv) {
             continue;
         }
         if (A.screen == Screen::Career) {
-            bool modal = A.showPause || A.showSettings || A.showTutorials;
+            bool modal = A.showPause || A.showSettings || A.showTutorials || A.showBrowser;   // (the browser up: no looking or firing)
             BeginDrawing();
             ClearBackground(Color{30, 34, 41, 255});
             careerRenderPortraits();   // (customers' faces, drawn before the panels)
             rlImGuiBegin();
             careerScreen();
             if (A.showTutorials) tutorialsWindow();
-            else if (modal) pauseMenu();
+            else if (A.showPause || A.showSettings) pauseMenu();
+            browserWindow();
             toastOverlay();
             perf::overlay();
             rlImGuiEnd();
@@ -665,6 +670,7 @@ int main(int argc, char** argv) {
             }
             rlImGuiBegin();
             mainMenu();
+            browserWindow();
             toastOverlay();
             perf::overlay();
             rlImGuiEnd();
@@ -740,6 +746,7 @@ int main(int argc, char** argv) {
         tutorialPanel();
         if (A.showTutorials) tutorialsWindow();
         else if (A.showPause || A.showSettings) pauseMenu();
+        browserWindow();
         if (fireArg && frame < 30) A.fireBtnHeld = true;
         if (std::getenv("GUNSMITH_CUTDEMO") && frame == 5 && A.sel.kind == 1 && A.sel.idx >= 0 && A.sel.idx < (int)A.design.bodies.size()) {
             BodyDef& b = A.design.bodies[A.sel.idx];   // (screenshots) a slide's edges cut: chamfers along the top, a round-over below, a slot on top
@@ -880,6 +887,7 @@ int main(int argc, char** argv) {
             break;
         }
     }
+    browserShutdown();
     relShutdown();
     careerShutdown();
     if (A.screen == Screen::MapEditor) leaveMapEditor();

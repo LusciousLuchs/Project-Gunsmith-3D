@@ -12,6 +12,7 @@ full="$v${stage_name:+-$stage_name}"
 st="$(mktemp -d)"
 trap 'rm -rf "$st"' EXIT
 cp "$exe" "$st/gunsmith3d.exe"
+cp "$root/third_party/webview2/x64/WebView2Loader.dll" "$st/"   # the in-game browser
 cp "$root/README.md" "$root/CHANGELOG.md" "$root/BACKLOG.md" "$root/assets/logo/gunsmith3d.ico" "$st/"
 cp -r "$root/licenses" "$st/licenses"
 cp -r "$root/dist/user" "$st/user"

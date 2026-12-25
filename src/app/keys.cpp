@@ -64,6 +64,7 @@ static const ActInfo ACTS[(int)Act::Count] = {
     {"selector", "Turn the selector (safe / semi / burst / auto)", "Test bench", KEY_J, false},
     {"shape3d", "Shape the selected part in 3D (3D vertices)", "Designer", KEY_G, false},
     {"deploy", "Set a heavy gun down on its tripod / pack it up", "First person", KEY_U, false},
+    {"browser", "Web browser (music and videos): show / hide", "View", KEY_F9, false},
 };
 
 const ActInfo& actInfo(Act a) { return ACTS[(int)a]; }

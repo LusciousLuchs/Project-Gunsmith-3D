@@ -22,6 +22,7 @@ enum class Act {
     Selector,
     Shape3D,
     Deploy,
+    Browser,
     Count
 };
 

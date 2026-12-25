@@ -57,6 +57,25 @@ struct Brush {
     bool locked = false;   // part of a building that comes with a career property (its walls): can't be changed
     bool hidden = false;   // (not saved) hidden in the Level editor: not drawn, not picked
 };
+// npc_spawn: how its NPCs come (0.10.34, the owner's: "enemy spawners with programmable behaviour such as waves,
+// constants, or just random, so that some levels are playable with your own guns"). Worked out by core/spawn.cpp.
+struct SpawnPlan {
+    int mode = 0;            // 0 all at the start (`count` of them, as before), 1 in waves, 2 keep some standing, 3 at random
+    double start = 0;        // seconds after the level starts before the first come
+    double radius = 0;       // metres: each comes somewhere within this of the point (0: side by side, as before)
+    bool hunt = true;        // they come knowing where you are (else they start like placed NPCs, waiting to see you)
+    std::vector<std::string> pool;   // other NPCs it may send as well as `ref` (each picked at random)
+    int waves = 5;           // waves: how many (0: they never stop)
+    int first = 3;           //   in the first wave
+    int grow = 2;            //   more in each wave after it
+    double gap = 8;          //   seconds between waves
+    bool clear = true;       //   the next wave waits until the last is all down (then the gap); else every `gap` seconds
+    int keep = 4;            // keep some standing: this many at once
+    double delay = 3;        //   seconds before a fallen one is replaced
+    int total = 0;           // keep / random: the most it ever sends (0: no end)
+    double minGap = 6, maxGap = 18;   // random: seconds between groups
+    int minN = 1, maxN = 3;           //   in a group
+};
 struct Entity {
     std::string type = "player_start";   // player_start, target_paper, npc_spawn (an NPC stands here), gun_spawner
                                          // (a stand the player uses to take guns), armor_plate (plates to pick up), attachment_crate (fit attachments)
@@ -81,6 +100,7 @@ struct Entity {
     // gone: 0.10.34, the browser plays music instead)
     std::string label;
     bool playing = true;
+    SpawnPlan plan;       // npc_spawn: how they come (mode 0: all at the start)
     double width = 0.9;   // door: how wide the doorway is (m); its style is `ref`: wood, metal, glass. It stands at `pos`
                           // (the middle of the doorway's floor), facing along `yaw` when shut
 };

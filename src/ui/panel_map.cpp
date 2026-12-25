@@ -1,4 +1,5 @@
 // Gunsmith3D - Map editor: the top bar (tools, grid, walk) and the panel (edit, textures, map settings, files).
+#include "spawn.hpp"
 #include "app/usertex.hpp"
 #include "app/app.hpp"
 #include "app/audio.hpp"
@@ -311,9 +312,62 @@ static void editTab() {
                 for (auto& f : npcFiles()) if (ImGui::Selectable(f.c_str(), e.ref == f)) { meSnapshot(); e.ref = f; meChanged(); }
                 ImGui::EndCombo();
             }
-            double cnt = e.count;
-            prop("How many");
-            if (ImGui::InputDouble("##npccount", &cnt, 1, 5, "%.0f")) { meSnapshot(); e.count = std::clamp((int)std::lround(cnt), 1, npcai::NPC_LIMIT); meChanged(); }
+            // (0.10.34) how they come: all at the start, in waves, kept coming, or at random
+            gmap::SpawnPlan& P = e.plan;
+            prop("How they come", "All at the start: they stand here when the level begins.\nIn waves: a group, then a bigger one, and so on.\nKeep some coming: as many as you set stay up; a fallen one is replaced.\nAt random: groups now and then.");
+            if (ImGui::BeginCombo("##spmode", spawn::modeName(P.mode))) {
+                for (int m = 0; m < 4; m++) if (ImGui::Selectable(spawn::modeName(m), P.mode == m)) { meSnapshot(); P.mode = m; meChanged(); }
+                ImGui::EndCombo();
+            }
+            auto num = [&](const char* label, const char* id, int& v, int lo, int hi, const char* tip = nullptr) {
+                double d = v; prop(label, tip);
+                if (ImGui::InputDouble(id, &d, 1, 5, "%.0f")) { meSnapshot(); v = std::clamp((int)std::lround(d), lo, hi); meChanged(); }
+            };
+            auto secs = [&](const char* label, const char* id, double& v, double lo, double hi, const char* tip = nullptr) {
+                double d = v; prop(label, tip);
+                if (ImGui::InputDouble(id, &d, 1, 10, "%.1f s")) { meSnapshot(); v = std::clamp(d, lo, hi); meChanged(); }
+            };
+            if (P.mode == 0) {
+                double cnt = e.count;
+                prop("How many");
+                if (ImGui::InputDouble("##npccount", &cnt, 1, 5, "%.0f")) { meSnapshot(); e.count = std::clamp((int)std::lround(cnt), 1, npcai::NPC_LIMIT); meChanged(); }
+            } else if (P.mode == 1) {
+                num("Waves", "##spwaves", P.waves, 0, 999, "0: they never stop coming");
+                num("In the first", "##spfirst", P.first, 1, 64);
+                num("More each wave", "##spgrow", P.grow, 0, 64);
+                bool cl = P.clear; prop("Waits for the last", "On: the next wave comes once the last is all down (after the gap).\nOff: a wave every gap, whether you've finished the last or not.");
+                if (ImGui::Checkbox("##spclear", &cl)) { meSnapshot(); P.clear = cl; meChanged(); }
+                secs(P.clear ? "Then a break of" : "A wave every", "##spgap", P.gap, 0, 3600);
+            } else if (P.mode == 2) {
+                num("Kept up", "##spkeep", P.keep, 1, 64, "How many of them stay standing at once");
+                secs("Replaced after", "##spdelay", P.delay, 0, 3600);
+                num("The most it sends", "##sptotal", P.total, 0, 100000, "0: no end");
+            } else {
+                secs("A group every", "##spmin", P.minGap, 0, 3600, "The shortest time between groups");
+                secs("...to", "##spmax", P.maxGap, P.minGap, 3600, "The longest");
+                num("At least", "##spminn", P.minN, 1, 64, "The fewest in a group");
+                num("At most", "##spmaxn", P.maxN, P.minN, 64, "The most in a group");
+                num("The most it sends", "##sptotal3", P.total, 0, 100000, "0: no end");
+            }
+            if (P.mode != 0) {
+                secs("First after", "##spstart", P.start, 0, 3600, "Seconds after the level starts");
+                double r = P.radius; prop("Spread", "Each comes somewhere within this distance of the spawner (0: side by side here)");
+                if (ImGui::InputDouble("##sprad", &r, 0.5, 2, "%.1f m")) { meSnapshot(); P.radius = std::clamp(r, 0.0, 100.0); meChanged(); }
+                bool h = P.hunt; prop("They come for you", "On: they know where you are when they arrive.\nOff: they stand and wait to see or hear you, like placed NPCs.");
+                if (ImGui::Checkbox("##sphunt", &h)) { meSnapshot(); P.hunt = h; meChanged(); }
+                prop("Also sends", "Other NPCs it picks from at random, as well as the one above");
+                for (int k = 0; k < (int)P.pool.size(); k++) {
+                    ImGui::PushID(k);
+                    ImGui::TextUnformatted(P.pool[k].c_str()); ImGui::SameLine();
+                    if (ImGui::SmallButton(ICON_FA_XMARK)) { meSnapshot(); P.pool.erase(P.pool.begin() + k); meChanged(); ImGui::PopID(); break; }
+                    ImGui::PopID();
+                    prop("");
+                }
+                if (ImGui::BeginCombo("##sppool", "Add an NPC...")) {
+                    for (auto& f : npcFiles()) if (f != e.ref && std::find(P.pool.begin(), P.pool.end(), f) == P.pool.end() && ImGui::Selectable(f.c_str())) { meSnapshot(); P.pool.push_back(f); meChanged(); }
+                    ImGui::EndCombo();
+                }
+            }
             int total = npcai::npcCount(M);
             if (total > npcai::NPC_LIMIT) ImGui::TextColored({1.0f, 0.55f, 0.3f, 1}, "This map has %d NPCs: only %d come at once. The first spawn points placed come first.", total, npcai::NPC_LIMIT);
             else ImGui::TextDisabled("%d of the %d NPCs a map can have.", total, npcai::NPC_LIMIT);

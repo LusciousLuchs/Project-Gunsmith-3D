@@ -1,4 +1,5 @@
 // Gunsmith3D - NPCs alive on a map (see npcai.hpp).
+#include "spawn.hpp"
 #include "npcai.hpp"
 #include "armor.hpp"
 #include "doors.hpp"
@@ -56,7 +57,7 @@ void hear(std::vector<Actor>& actors, V3 at, double radius) {
 
 int npcCount(const gmap::Map& m) {
     int n = 0;
-    for (auto& e : m.ents) if (e.type == "npc_spawn" && !e.ref.empty()) n += std::max(0, e.count);
+    for (auto& e : m.ents) if (e.type == "npc_spawn" && !e.ref.empty()) n += spawn::mostAtOnce(e);   // (a spawner: the most it has up at once)
     return n;
 }
 

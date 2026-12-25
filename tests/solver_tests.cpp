@@ -8,6 +8,7 @@
 #include "career.hpp"
 #include "places.hpp"
 #include "npcai.hpp"
+#include "spawn.hpp"
 #include "charmesh.hpp"
 #include "charpaint.hpp"
 #include "rig.hpp"
@@ -4612,6 +4613,68 @@ static void dayNightTest() {
 }
 // A round part rotated in the side view keeps its shape: its turning axis goes round with it (it used to stay level and
 // spin the turned outline into an hourglass)
+static void spawnerTest() {   // (the owner's, 0.10.34) enemy spawners: waves, keep some coming, at random
+    std::printf("\n== spawners\n");
+    uint64_t rng = 7;
+    gmap::Entity e; e.type = "npc_spawn"; e.ref = "Grunt";
+    auto n = [&](spawn::State& s, double t, int standing, int room = 64) { return (int)spawn::tick(e, s, t, standing, room, rng).who.size(); };
+    {   // waves that wait for the last: 2, then 3, then 4, a 5 s break between
+        e.plan = gmap::SpawnPlan(); e.plan.mode = 1; e.plan.waves = 3; e.plan.first = 2; e.plan.grow = 1; e.plan.gap = 5; e.plan.clear = true; e.plan.start = 1;
+        spawn::State s;
+        bool ok = n(s, 0.5, 0) == 0 && n(s, 1, 0) == 2 && n(s, 2, 2) == 0 && n(s, 3, 0) == 0 && n(s, 7.9, 0) == 0 && n(s, 8, 0) == 3;
+        CHECK(ok, "waves: none before the start, 2 at 1 s, the next 3 only 5 s after the last went down");
+        std::string mid = spawn::status(e, s, 9, 3);
+        ok = n(s, 10, 0) == 0 && n(s, 15, 0) == 4 && !s.done && n(s, 16, 4) == 0 && n(s, 17, 0) == 0 && s.done;
+        CHECK(ok && s.sent == 9, "waves: the third is 4, then nothing more, and once they're down it's cleared");
+        CHECK(mid == "Wave 2 of 3: 3 left" && spawn::status(e, s, 18, 0) == "All waves cleared", TextFmt("waves: what the screen says (%s)", mid.c_str()));
+        CHECK(npcai::npcCount([&] { gmap::Map m; m.ents.push_back(e); return m; }()) == 4, "waves: the most up at once is the biggest wave");
+    }
+    {   // timed waves come whether you've finished the last or not
+        e.plan = gmap::SpawnPlan(); e.plan.mode = 1; e.plan.waves = 0; e.plan.first = 2; e.plan.grow = 1; e.plan.gap = 5; e.plan.clear = false;
+        spawn::State s;
+        bool ok = n(s, 0, 0) == 2 && n(s, 4.9, 2) == 0 && n(s, 5, 2) == 3 && n(s, 10, 5) == 4;
+        CHECK(ok, "timed waves: one every 5 s with the others still up");
+    }
+    {   // keep 3 up, a fallen one replaced 2 s later, 7 in all
+        e.plan = gmap::SpawnPlan(); e.plan.mode = 2; e.plan.keep = 3; e.plan.delay = 2; e.plan.total = 7;
+        spawn::State s;
+        bool ok = n(s, 0, 0) == 3 && n(s, 0.5, 3) == 0 && n(s, 1, 2) == 0 && n(s, 2.9, 2) == 0 && n(s, 3, 2) == 1 && n(s, 4, 0) == 0 && n(s, 6, 0) == 3;
+        CHECK(ok && s.sent == 7, "keep: 3 at once, a fallen one back after 2 s, stops at 7 in all");
+        ok = n(s, 10, 0) == 0 && s.done;
+        CHECK(ok, "keep: done once all 7 are down");
+        spawn::State s2; e.plan.total = 0;
+        CHECK(n(s2, 0, 0, 2) == 2 && n(s2, 0.1, 2, 0) == 0, "keep: no more than the map has room for");
+    }
+    {   // random: groups of 1-3 every 2-4 s, picked from two NPCs
+        e.plan = gmap::SpawnPlan(); e.plan.mode = 3; e.plan.minGap = 2; e.plan.maxGap = 4; e.plan.minN = 1; e.plan.maxN = 3; e.plan.pool = {"Runner"};
+        spawn::State s;
+        int groups = 0, small = 99, big = 0, grunts = 0, runners = 0; double last = -1, gapLo = 99, gapHi = 0;
+        for (int k = 0; k <= 2000; k++) {
+            double t = k * 0.05;
+            auto o = spawn::tick(e, s, t, 0, 64, rng);
+            if (o.who.empty()) continue;
+            groups++; small = std::min(small, (int)o.who.size()); big = std::max(big, (int)o.who.size());
+            for (auto& w : o.who) (w == "Grunt" ? grunts : runners)++;
+            if (last >= 0) { gapLo = std::min(gapLo, t - last); gapHi = std::max(gapHi, t - last); }
+            last = t;
+        }
+        CHECK(groups >= 25 && groups <= 52 && small >= 1 && big <= 3 && big >= 2, TextFmt("random: %d groups in 100 s, %d-%d in each", groups, small, big));
+        char gb[96]; std::snprintf(gb, sizeof gb, "random: %.2f to %.2f s between groups", gapLo, gapHi);
+        CHECK(gapLo >= 1.99 && gapHi <= 4.06, gb);
+        CHECK(grunts > 10 && runners > 10, TextFmt("random: both kinds come (%d / %d)", grunts, runners));
+    }
+    {   // saved with the map; an older map's spawn points are all at the start, as before
+        gmap::Map m; e.plan = gmap::SpawnPlan(); e.plan.mode = 2; e.plan.keep = 6; e.plan.delay = 1.5; e.plan.total = 40; e.plan.radius = 3; e.plan.hunt = false; e.plan.pool = {"Runner"};
+        m.ents.push_back(e);
+        gmap::Map back;
+        bool ok = gmap::mapFromJson(gmap::mapToJson(m), back) && back.ents.size() == 1;
+        const auto& p = back.ents[0].plan;
+        CHECK(ok && p.mode == 2 && p.keep == 6 && p.delay == 1.5 && p.total == 40 && p.radius == 3 && !p.hunt && p.pool.size() == 1, "saved and opened again as it was");
+        gmap::Map old;
+        ok = gmap::mapFromJson(R"({"format":"gunsmith3d-map","brushes":[],"entities":[{"type":"npc_spawn","pos":[0,0,0],"ref":"Grunt","count":3}]})", old);
+        CHECK(ok && old.ents[0].plan.mode == 0 && old.ents[0].count == 3 && gmap::mapToJson(old).find("\"spawn\"") == std::string::npos, "an older map: all at the start, nothing new saved");
+    }
+}
 static void radioGone() {   // (the owner's, 0.10.34) the radios are gone: the browser plays music instead
     std::printf("\n== radios gone\n");
     gmap::Map m;
@@ -5920,6 +5983,7 @@ int main() {
         else if (o == "daynight") dayNightTest();
         else if (o == "roundturn") roundTurnTest();
         else if (o == "radio") radioGone();
+        else if (o == "spawners") spawnerTest();
         else if (o == "fcg") fireControlTest();
         else if (o == "layers") layersTest();
         else if (o == "rig") rigTest();
@@ -6065,6 +6129,7 @@ int main() {
     dayNightTest();
     roundTurnTest();
     radioGone();
+    spawnerTest();
     fireControlTest();
     layersTest();
     rigTest();

@@ -40,6 +40,7 @@ struct App {
     Screen screen = Screen::Menu;
     bool benchOnly = false;              // came in through Test Bench on the menu: no designer
     bool showSettings = false, showPause = false, showBenchPicker = false, showTutorials = false, showRangePicker = false, showOpenWindow = false, showAbout = false, showCareerPicker = false, showReport = false;
+    bool showBrowser = false;   // (0.10.34) the in-game browser is up (ui/browser.cpp); hidden, what it plays keeps playing
     int tutLesson = -1, tutStep = 0;     // the tutorial in progress (-1: none) and its step
     std::unique_ptr<Design> stash;       // the sandbox design, kept aside while another gun is on the bench
     bool saveDue = false; double lastSave = 0;

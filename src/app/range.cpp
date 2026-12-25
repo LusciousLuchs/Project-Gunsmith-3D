@@ -34,6 +34,7 @@
 #include "app/units.hpp"
 #include "player.hpp"
 #include "npcai.hpp"
+#include "spawn.hpp"
 #include "armor.hpp"
 #include "raymath.h"
 #include "rlgl.h"
@@ -69,6 +70,12 @@ struct Range {
     int cur = -1;                        // -1: empty hands
     std::vector<WorldGun> ground;
     std::vector<npcai::Actor> actors;    // the NPCs on the map, alive or fallen
+    // (0.10.34) spawners: each npc_spawn's progress (by entity index), the level's clock, NPCs downed
+    std::vector<spawn::State> spawns;
+    double levelT = 0;
+    int kills = 0;
+    std::vector<char> downSeen;          // (by actor slot) its fall counted
+    uint64_t spawnRng = 0x5DEECE66Dull;
     nav::Cache nav;                      // their path-finding grids, one per NPC size
     unsigned rng = 12345;
     double health = 100;                 // yours
@@ -1218,8 +1225,16 @@ static void placePlates() {
 static void placeNpcs() {
     placePlates();
     R.actors.clear();
+    R.spawns.assign(R.map.ents.size(), spawn::State{});
+    R.levelT = 0; R.kills = 0; R.downSeen.clear();
+    R.spawnRng = 0x5DEECE66Dull ^ (uint64_t)(GetTime() * 1000);
     for (auto& e : R.map.ents) {
         if (e.type != "npc_spawn" || e.ref.empty()) continue;
+        if (e.plan.mode != 0) {   // a spawner: they come later (stepSpawners); their paths worked out now, not mid-fight
+            std::vector<std::string> names = e.plan.pool; names.push_back(e.ref);
+            for (auto& nm : names) { NpcDef n; if (npcByName(R.map, nm, n)) R.nav.get(R.map, npcai::agentOf(npcai::spawn(n, e.pos, e.yaw, nullptr))); }
+            continue;
+        }
         NpcDef n;
         if (!npcByName(R.map, e.ref, n)) continue;
         Design gun; bool hasGun = n.attack == "ranged" && !n.gun.empty() && npcGunByName(R.map, n.gun, gun) && gun.npcGun.on;
@@ -1234,6 +1249,68 @@ static void placeNpcs() {
     for (auto& a : R.actors) R.nav.get(R.map, npcai::agentOf(a));   // (their paths worked out now, not mid-fight)
     int asked = npcai::npcCount(R.map);
     if (asked > npcai::NPC_LIMIT) { R.feed = TextFormat("This map asks for %d NPCs: only the first %d came (the most at once)", asked, npcai::NPC_LIMIT); R.feedT = 6; }
+}
+// (0.10.34) spawners at work: each npc_spawn that isn't "all at the start" sends its NPCs as its plan says
+static void stepSpawners(double dt) {
+    R.levelT += dt;
+    if (R.spawns.size() != R.map.ents.size()) R.spawns.resize(R.map.ents.size());
+    int alive = 0;
+    for (auto& a : R.actors) if (!a.dead) alive++;
+    for (int i = 0; i < (int)R.map.ents.size(); i++) {
+        const auto& e = R.map.ents[i];
+        if (e.type != "npc_spawn" || e.plan.mode == 0 || e.ref.empty()) continue;
+        int standing = 0;
+        for (auto& a : R.actors) if (!a.dead && a.spawner == i) standing++;
+        spawn::Order o = spawn::tick(e, R.spawns[i], R.levelT, standing, npcai::NPC_LIMIT - alive, R.spawnRng);
+        double y = e.yaw * DEG2RAD;
+        V3 f{std::cos(y), 0, std::sin(y)}, side{-f.z, 0, f.x};
+        for (int k = 0; k < (int)o.who.size(); k++) {
+            NpcDef n;
+            if (!npcByName(R.map, o.who[k], n)) continue;
+            Design gun; bool hasGun = n.attack == "ranged" && !n.gun.empty() && npcGunByName(R.map, n.gun, gun) && gun.npcGun.on;
+            V3 p = e.pos;
+            if (e.plan.radius > 0.05) {   // somewhere within its reach, where a body fits
+                for (int tries = 0; tries < 8; tries++) {
+                    double ang = (R.spawnRng = R.spawnRng * 6364136223846793005ull + 1442695040888963407ull) >> 11;
+                    double rr = (double)((R.spawnRng = R.spawnRng * 6364136223846793005ull + 1442695040888963407ull) >> 11) / 9007199254740992.0;
+                    ang = ang / 9007199254740992.0 * 2 * PI;
+                    V3 q = e.pos + V3{std::cos(ang), 0, std::sin(ang)} * (e.plan.radius * std::sqrt(rr));
+                    if (gmap::boxFree(R.map, q + V3{0, 1.0, 0}, V3{0.3, 0.9, 0.3})) { p = q; break; }
+                }
+            } else {   // side by side in rows, as placed ones stand
+                int row = k / 5, col = k % 5;
+                p = e.pos + side * ((col - std::min((int)o.who.size() - row * 5, 5) / 2.0 + 0.5) * 1.1) - f * (row * 1.4);
+            }
+            npcai::Actor a = npcai::spawn(n, p, e.yaw, hasGun ? &gun : nullptr);
+            a.spawner = i;
+            if (e.plan.hunt) { a.aware = true; a.heard = true; a.lastSeen = R.pl.feet; a.sinceSeen = 0; }
+            int slot = -1;   // a long-fallen one's place is taken (the list doesn't grow for ever)
+            for (int j = 0; j < (int)R.actors.size(); j++) if (R.actors[j].dead && R.actors[j].deadT > 20 && (slot < 0 || R.actors[j].deadT > R.actors[slot].deadT)) slot = j;
+            if (slot < 0 && (int)R.actors.size() >= 2 * npcai::NPC_LIMIT)
+                for (int j = 0; j < (int)R.actors.size(); j++) if (R.actors[j].dead && (slot < 0 || R.actors[j].deadT > R.actors[slot].deadT)) slot = j;
+            if (slot >= 0) { R.actors[slot] = a; if (slot < (int)R.downSeen.size()) R.downSeen[slot] = 0; }
+            else R.actors.push_back(a);
+            R.nav.get(R.map, npcai::agentOf(a));
+        }
+    }
+    if (R.downSeen.size() < R.actors.size()) R.downSeen.resize(R.actors.size(), 0);
+    for (size_t j = 0; j < R.actors.size(); j++) if (R.actors[j].dead && !R.downSeen[j]) { R.downSeen[j] = 1; R.kills++; }
+}
+// what the spawners say, for the screen: waves, NPCs downed
+static std::string spawnerLine() {
+    std::string line;
+    bool any = false;
+    for (int i = 0; i < (int)R.map.ents.size() && i < (int)R.spawns.size(); i++) {
+        const auto& e = R.map.ents[i];
+        if (e.type != "npc_spawn" || e.plan.mode == 0) continue;
+        any = true;
+        int standing = 0;
+        for (auto& a : R.actors) if (!a.dead && a.spawner == i) standing++;
+        std::string s = spawn::status(e, R.spawns[i], R.levelT, standing);
+        if (!s.empty() && line.find(s) == std::string::npos) line += (line.empty() ? "" : "   |   ") + s;
+    }
+    if (!any) return "";
+    return line + (line.empty() ? "" : "   |   ") + "Down: " + std::to_string(R.kills);
 }
 // you died: everything back to how the map starts
 static void restartLevel() {
@@ -1294,6 +1371,15 @@ void enterRange(const Design& gun, const gmap::Map& map) {
         gmap::V3 at = p0.feet + gmap::V3{c * 3, 0, sn * 3};
         gmap::V3 h = std::fabs(c) > std::fabs(sn) ? gmap::V3{0.02, 1.0, 1.4} : gmap::V3{1.4, 1.0, 0.02};
         R.map.brushes.push_back(gmap::makeBox(at + gmap::V3{-h.x, 0.3, -h.z}, at + gmap::V3{h.x, 0.3 + 2 * h.y, h.z}, gmap::glassMaterial()));
+    }
+    if (const char* e = std::getenv("GUNSMITH_SPAWNDEMO")) {   // (screenshots) "mode[,dist]": a spawner of the human preset that far down the range (1 waves, 2 keep, 3 random)
+        int md = 1; double dist = 12; std::sscanf(e, "%d,%lf", &md, &dist);
+        gmap::Player p0; gmap::playerSpawn(p0, R.map);
+        double c = std::cos(p0.yaw), sn = std::sin(p0.yaw);
+        R.map.npcs.push_back({"Demo grunt", npcToJson(npcPreset("human"))});
+        gmap::Entity sp; sp.type = "npc_spawn"; sp.ref = "Demo grunt"; sp.pos = p0.feet + gmap::V3{c * dist, 0, sn * dist}; sp.yaw = p0.yaw * 180 / PI + 180;
+        sp.plan.mode = md; sp.plan.first = 2; sp.plan.grow = 1; sp.plan.waves = 3; sp.plan.gap = 4; sp.plan.keep = 3; sp.plan.radius = 2; sp.plan.minGap = 3; sp.plan.maxGap = 6;
+        R.map.ents.push_back(sp);
     }
     mapBuildMeshes(R.map);
     gmap::playerSpawn(R.pl, R.map);
@@ -1870,6 +1956,7 @@ void rangeUpdate(float dt, bool modal) {
         std::vector<npcai::Event> ev;
         double roll;
         V3 eye = gmap::playerEye(R.pl, R.map, &roll);
+        if (!R.dead) stepSpawners(dt);
         { perf::Scope t(perf::Npcs); npcai::think(R.actors, R.map, eye, R.pl.feet, !R.dead, dt, ev, R.rng, &R.nav); }
         for (auto& e : ev) {
             if (e.kind == npcai::Event::Shot) {
@@ -2526,7 +2613,8 @@ void rangeHud() {
             for (int k = 1; k < 3; k++) DrawLineEx({bx + bw * k / 3, by}, {bx + bw * k / 3, by + 10}, 1.5f, Color{20, 23, 28, 220});
             viewText(TextFormat("Armour %.0f", R.armor), bx, by - 18, 12, Color{170, 205, 245, 230});
         }
-        if (!R.actors.empty() || R.health < 100) {
+        std::string waves = spawnerLine();
+        if (!R.actors.empty() || R.health < 100 || !waves.empty()) {
             float bw = 220, bx = 24, by = H - 128;
             DrawRectangleRounded({bx, by, bw, 12}, 0.5f, 6, Color{20, 23, 28, 190});
             float f = (float)std::clamp(R.health / 100, 0.0, 1.0);
@@ -2534,7 +2622,12 @@ void rangeHud() {
             if (f > 0) DrawRectangleRounded({bx, by, bw * f, 12}, 0.5f, 6, hc);
             viewText(TextFormat("Health %.0f", std::max(0.0, R.health)), bx, by - 18, 12, Color{230, 233, 238, 220});
             int alive = 0; for (auto& a : R.actors) if (!a.dead) alive++;
-            if (!R.actors.empty()) viewText(TextFormat("%d of %d NPCs left", alive, (int)R.actors.size()), W - 200, 54, 13, Color{230, 233, 238, 220});
+            if (!waves.empty()) {   // (0.10.34) spawners: the wave, how many are left, when the next comes, how many you've downed
+                bool cleared = waves.find("All waves cleared") != std::string::npos;
+                float tw = viewTextWidth(waves.c_str(), 18);
+                DrawRectangleRounded({cx - tw / 2 - 14, 52, tw + 28, 32}, 0.4f, 6, Color{20, 23, 28, 170});   // (under the help line)
+                viewText(waves.c_str(), cx - tw / 2, 59, 18, cleared ? Color{130, 225, 140, 255} : Color{238, 200, 150, 240});
+            } else if (!R.actors.empty()) viewText(TextFormat("%d of %d NPCs left", alive, (int)R.actors.size()), W - 200, 54, 13, Color{230, 233, 238, 220});
         }
         if (R.feedT > 0) {
             float tw = viewTextWidth(R.feed.c_str(), 16);

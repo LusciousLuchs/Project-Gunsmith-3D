@@ -122,7 +122,8 @@ add_library(gunsmith_app STATIC ${APP_SRC})
 target_include_directories(gunsmith_app PUBLIC src)
 target_link_libraries(gunsmith_app PUBLIC gunsmith_core raylib imgui)
 if(WIN32)
-  target_link_libraries(gunsmith_app PUBLIC comdlg32 shell32 ole32 winhttp)  # the open-file box and "open folder"; the updater
+  target_link_libraries(gunsmith_app PUBLIC comdlg32 shell32 ole32 uuid winhttp)  # the open-file box and "open folder"; the updater; the browser
+  target_include_directories(gunsmith_app PRIVATE ${TP}/webview2/include)   # the in-game browser (webview.cpp): Microsoft's WebView2
 endif()
 
 add_library(gunsmith_ui STATIC ${UI_SRC})
@@ -155,6 +156,10 @@ if(WIN32)
 endif()
 if(NOT MSVC)
   target_link_options(gunsmith3d PRIVATE -static-libstdc++ -static-libgcc)
+endif()
+if(WIN32)   # the browser's loader goes beside the game (the release zip and installer take it from there)
+  add_custom_command(TARGET gunsmith3d POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    ${TP}/webview2/x64/WebView2Loader.dll $<TARGET_FILE_DIR:gunsmith3d>/WebView2Loader.dll)
 endif()
 endif()  # GUNSMITH_BUILD_APP
 

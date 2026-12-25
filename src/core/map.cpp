@@ -575,6 +575,15 @@ static json entJ(const Entity& e) {
     if (!e.parts.empty()) { json ps = json::array(); for (auto& b : e.parts) ps.push_back(brushJ(b)); je["parts"] = ps; }
     if (!e.items.empty()) { json is = json::array(); for (auto& k : e.items) is.push_back(entJ(k)); je["items"] = is; }
     if (e.mass > 0) je["mass"] = e.mass;
+    if (e.type == "npc_spawn" && e.plan.mode != 0) {   // (0.10.34) how they come: only when not all at the start
+        const SpawnPlan& p = e.plan;
+        json js = {{"mode", p.mode == 1 ? "waves" : p.mode == 2 ? "keep" : "random"}, {"start", p.start}, {"radius", p.radius}, {"hunt", p.hunt}};
+        if (!p.pool.empty()) js["pool"] = p.pool;
+        if (p.mode == 1) { js["waves"] = p.waves; js["first"] = p.first; js["grow"] = p.grow; js["gap"] = p.gap; js["clear"] = p.clear; }
+        if (p.mode == 2) { js["keep"] = p.keep; js["delay"] = p.delay; js["total"] = p.total; }
+        if (p.mode == 3) { js["minGap"] = p.minGap; js["maxGap"] = p.maxGap; js["minN"] = p.minN; js["maxN"] = p.maxN; js["total"] = p.total; }
+        je["spawn"] = js;
+    }
     return je;
 }
 static Entity entFromJ(const json& je) {
@@ -598,6 +607,28 @@ static Entity entFromJ(const json& je) {
         e.pitch = std::clamp(jl.value("pitch", -90.0), -90.0, 90.0);
     }
     if (e.type == "light") e.label = je.value("label", "");
+    if (e.type == "npc_spawn" && je.contains("spawn") && je["spawn"].is_object()) {
+        auto& js = je["spawn"];
+        SpawnPlan& p = e.plan;
+        std::string md = js.value("mode", "");
+        p.mode = md == "waves" ? 1 : md == "keep" ? 2 : md == "random" ? 3 : 0;
+        p.start = std::clamp(js.value("start", 0.0), 0.0, 3600.0);
+        p.radius = std::clamp(js.value("radius", 0.0), 0.0, 100.0);
+        p.hunt = js.value("hunt", true);
+        if (js.contains("pool") && js["pool"].is_array()) for (auto& n : js["pool"]) if (n.is_string()) p.pool.push_back(n.get<std::string>());
+        p.waves = std::clamp(js.value("waves", 5), 0, 999);
+        p.first = std::clamp(js.value("first", 3), 1, 64);
+        p.grow = std::clamp(js.value("grow", 2), 0, 64);
+        p.gap = std::clamp(js.value("gap", 8.0), 0.0, 3600.0);
+        p.clear = js.value("clear", true);
+        p.keep = std::clamp(js.value("keep", 4), 1, 64);
+        p.delay = std::clamp(js.value("delay", 3.0), 0.0, 3600.0);
+        p.total = std::clamp(js.value("total", 0), 0, 100000);
+        p.minGap = std::clamp(js.value("minGap", 6.0), 0.0, 3600.0);
+        p.maxGap = std::clamp(js.value("maxGap", 18.0), p.minGap, 3600.0);
+        p.minN = std::clamp(js.value("minN", 1), 1, 64);
+        p.maxN = std::clamp(js.value("maxN", 3), p.minN, 64);
+    }
     if (je.contains("parts") && je["parts"].is_array())
         for (auto& jb : je["parts"]) { Brush b; if (brushFromJ(jb, b)) e.parts.push_back(b); }
     if (je.contains("items") && je["items"].is_array())

@@ -368,6 +368,7 @@ void mainMenu() {
         if (menuItem(ICON_FA_ROTATE, "Check for updates", u.state != update::State::Checking && u.state != update::State::Downloading && u.state != update::State::Installing, note))
             update::checkNow();
     }
+    if (menuItem(ICON_FA_GLOBE, "Web browser")) browserToggle();
     if (menuItem(ICON_FA_GEAR, "Settings")) A.showSettings = true;
     if (menuItem(ICON_FA_COMMENTS, "Discord")) OpenURL(DISCORD_URL);
     if (menuItem(ICON_FA_BUG, "Report a problem")) openReport(0);
@@ -406,6 +407,7 @@ void pauseMenu() {
     if (ImGui::Button("Resume", bw) || (IsKeyPressed(KEY_ESCAPE) && A.modalAtFrameStart)) { uiTick(); A.showPause = false; }
     if (ImGui::Button("Tutorials", bw)) { uiTick(); A.showPause = false; A.showTutorials = true; }
     if (ImGui::Button("Settings", bw)) { uiTick(); A.showSettings = true; }
+    if (ImGui::Button(ICON_FA_GLOBE "  Web browser (music)", bw)) { uiTick(); A.showPause = false; if (!A.showBrowser) browserToggle(); }
     if (ImGui::Button(ICON_FA_BUG "  Report a problem", bw)) { uiTick(); openReport(0); }
     if (A.screen == Screen::Range && ImGui::Button(rangeIsNight() ? ICON_FA_SUN "  Make it day" : ICON_FA_MOON "  Make it night", bw)) { uiTick(); rangeSetHour(rangeIsNight() ? 14 : 22); }
     if (ImGui::Button(A.screen == Screen::Range ? "Leave the range" : A.benchOnly ? "Leave the bench" : "Main menu", bw)) { uiTick(); backToMenu(); }

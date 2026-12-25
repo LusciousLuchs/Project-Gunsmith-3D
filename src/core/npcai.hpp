@@ -47,6 +47,7 @@ struct Actor {
     bool hasGun = false;
     NpcGunDef gun;
     Cartridge cart;
+    int spawner = -1;                // (0.10.34) which spawner sent it (an entity index), -1 placed at the start
 };
 
 // What happened this step, for the game to act on
