@@ -5,6 +5,10 @@
 V2 measureSnap(V2 w);  // the Measure tool's snapping
 BodyDef makeBarrel(V2 rear, V2 muzzle, const Cartridge& cart, int kind = 0);  // the Barrel tool's part (kind: App::barrelKind)
 void rotateBody(int i, V2 centre, double deg);
+// (0.10.32) lean part i's welded piece (or just it) about the design's X (axis 0, + tips the top toward you) or Y (axis 1,
+// + swings the front toward you) by deg, about A.turnAbout's pivot: each part's own lean grows by deg and its middle swings round
+void leanPiece(int i, int axis, double deg);
+bool turnPivot(int i, int axis, V2& at, double& z);   // where that turn pivots (side-view point and depth); false: the part's own middle
 bool partRingsInput(bool overUI);   // the selected part's rotation rings (Select tool): true while they have the mouse
 void partRingsDraw();
 bool cornerArrowsInput(bool overUI);   // Select tool: move arrows on the picked corners (true while they have the mouse)

@@ -51,7 +51,7 @@ GunSheet sheetOf(const Design& d) {
         if (b.magazine && !b.magFixed) { s.capacity = std::max(s.capacity, b.magCap); continue; }   // (magazines come with it, cheaply)
         if (b.magazine) s.capacity = std::max(s.capacity, b.magCap);
         const MaterialInfo& mt = materialOf(b.material);
-        double g = b.mass > 0 ? b.mass : std::fabs(sim::polyArea(b.pts)) * b.thick * mt.density * 1e-3;   // (its material, unless its weight is set)
+        double g = partMassKgOf(b) * 1000;   // (its material, unless its weight is set; 0.10.33: cuts, hollow walls and turned shapes counted)
         grams += g;
         cost += g / 1000 * mt.costPerKg;
         shaping += 0.2 * mt.hoursK;

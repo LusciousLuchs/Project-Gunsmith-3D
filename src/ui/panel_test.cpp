@@ -834,7 +834,7 @@ void testPanel() {
     }
     // ---- the state of the gun, in one line, then what to do about it
     ImGui::PushFont(gFontBold, 18.0f);
-    if (S.malf != sim::Malf::None) ImGui::TextColored(colBad(), "Jammed: %s", sim::malfName(S.malf));
+    if (S.malf != sim::Malf::None && S.wrecked.empty()) ImGui::TextColored(colBad(), "Jammed: %s", sim::malfName(S.malf));
     else if (!A.running) ImGui::TextDisabled("Paused");
     else if (sim::hasCylinder(S)) {   // a revolver: what's left in the cylinder
         int live = sim::cylinderLive(S);
@@ -846,7 +846,7 @@ void testPanel() {
     else if (batt) ImGui::TextColored(colWarn(), "Chamber empty");
     else ImGui::TextUnformatted("Action open");
     ImGui::PopFont();
-    if (S.malf != sim::Malf::None) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", sim::malfAdvice(S.malf)); ImGui::PopTextWrapPos(); }
+    if (S.malf != sim::Malf::None && S.wrecked.empty()) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", sim::malfAdvice(S.malf)); ImGui::PopTextWrapPos(); }   // (a broken gun has its own card below)
     if (S.malf != sim::Malf::None && simpleFeedOffer(S.malf)) restartTest();
     std::string line = std::to_string(S.shots) + (S.shots == 1 ? " shot" : " shots");
     if (S.magTmpl) line += mag ? "   \xC2\xB7   magazine " + std::to_string(mag->rounds) + "/" + std::to_string(S.magTmpl->magCap) : "   \xC2\xB7   no magazine";

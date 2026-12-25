@@ -8,6 +8,57 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.33-alpha
+
+### Weight
+
+- Fixed: the game weighed every part as a solid block, ignoring holes you cut and hollow walls. A player's rifle with a hollow stock, grip and receiver read 21.9 kg and needed a tripod; it really weighs 9.1 kg.
+- The designer, the tripod check, the career shop's spec sheets and barrel heating now weigh parts the same way the physics does. Holes, hollow walls and round parts are all counted.
+- The Operation tab shows what the gun weighs. Hover it to see its heaviest parts and what each is made of.
+- A part with a polymer, rubber or wood finish is still steel unless you change its Material. The game now points this out: the Look tab says "Looks like polymer, but it's made of steel" with **Make it polymer**. The Operation tab has **Make them what they look like** for the whole gun. That same rifle drops to 4.7 kg.
+
+## 0.10.32-alpha
+
+Fixes from a player's report.
+
+### Collisions
+
+- Every part has a **Collisions** section in its Part tab, always shown: **Collides with other parts** on or off, its groups (A, B, C), and the parts it **passes through**.
+- **Pass through a part...** picks parts this one never touches while both stay solid to everything else, overlapping parts listed first. A cover can sit over a bolt without dragging on it.
+- The Parts tab has a collision switch on every part: cubes when it collides, a ghost when it passes through everything.
+- Several parts picked at once can be switched together.
+- Fixed: after turning a part's collisions off you sometimes couldn't turn them back on. The switch was hidden under Every setting, and unticking all three groups hid the groups too.
+
+### Turning parts about the bore
+
+- Turning a part about the gun's length (**Rx**, or the red ring in Rotate) now turns its whole welded piece with it, as turning in the side view does. **Just this part** turns it alone.
+- **Rx about: the bore line** turns parts round the barrel, so lugs, rails and side plates can sit at any angle around the bore. Each part keeps its distance from the bore.
+- Seen straight from the side, the red and green rotation rings used to be thin lines. They're drawn tipped open now, so you can grab them.
+
+## 0.10.31-alpha
+
+### Ammunition that matters
+
+- The round designer has a **Powder and case** section. **Powder**: Standard (as before), Black powder, Fast, Medium and Slow smokeless, and Cordite. **Case made of**: Brass, Steel, Copper or Aluminium. **Powder charge** and **Case walls** are sliders. It shows the round's pressure, the speed from its usual barrel and red warnings when the load is dangerous.
+- Powders change with the barrel. Fast powder gets its speed in a short barrel. Slow powder needs a long one, and in a short barrel it is still burning as it leaves, with a bigger flash.
+- Black powder is weaker and throws out a white cloud and sparks. Its fouling builds up shot by shot until the action drags and cases stick. Cordite runs hot and wears the bore, and a worn bore opens up your groups on the range.
+- Brass springs back off the chamber and comes out easily. Steel cases stick now and then in a gun that opens early, and copper sticks more. When the extractor tears off the rim, the case stays in the chamber until you work the action again.
+- Too little powder and the bullet stops in the bore: a weak pop. Firing another round behind it bursts the barrel. The bench has **Drive it out with a rod**.
+- A hot charge blows through primers (each one marks the firing pin, and a marked pin starts to strike lightly) and splits cases. Thin case walls split sooner.
+
+### Guns that break
+
+- A chamber made of a weak material bursts. An aluminium chamber doesn't even hold a .380.
+- A breech that opens while the pressure is still high blows the case apart. A .50 BMG in a straight blowback pistol breaks it on the first shot.
+- A bolt or slide that slams into its stop far faster than its material takes cracks. A 100 g blowback bolt on a 9 mm cracks; the tutorial's 400 g bolt is fine.
+- A broken gun fires no more. The bench shows what broke and why, with **Start the test again with a new one**. On the range a burst hurts you.
+- The reliability test counts split cases, ruptures, pierced primers, squibs, bursts and cracks, and stops when the gun breaks or a bullet is stuck in the bore.
+- Every built-in round, and every round you made before, behaves exactly as it did.
+
+### Fixes
+
+- In full-auto and bursts the hammer now waits until the bolt is fully home. It used to fall while the bolt was still closing, a millimetre short and not yet locked.
+
 ## 0.10.30-alpha
 
 ### Kneeling, sitting and lying down

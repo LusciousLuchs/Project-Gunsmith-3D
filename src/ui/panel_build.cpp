@@ -26,6 +26,7 @@
 #include "extras/IconsFontAwesome6.h"
 
 #include <algorithm>
+#include <cctype>
 #include <set>
 #include <cmath>
 #include <cstdarg>
@@ -1306,6 +1307,88 @@ static void quickShapeRows(BodyDef& b) {
     }
 }
 
+// ---------------------------------------------------------------- collisions (0.10.32)
+// (a player's report: "when disabling collisions on parts you can't re-enable it"; "add dedicated collision toggles")
+// on or off, its groups, and the parts it passes through by name. Turning collisions off used to live under Every
+// setting (Solid), and unticking all three groups (under Advanced) hid the groups with nothing left to turn it back on.
+static void setPass(BodyDef& a, BodyDef& o, bool through) {
+    auto drop = [](BodyDef& x, const std::string& id) { x.passThrough.erase(std::remove(x.passThrough.begin(), x.passThrough.end(), id), x.passThrough.end()); };
+    drop(a, o.id); drop(o, a.id);
+    if (through) a.passThrough.push_back(o.id);
+}
+static void collisionRows(BodyDef& b) {
+    auto& D = A.design;
+    bool solid = b.layer != "none";
+    bool flip = ImGui::Checkbox("Collides with other parts", &solid);
+    if (tipHover()) ImGui::SetTooltip("On: it pushes on the parts it overlaps (in the side view and in depth), as a real part does.\n"
+                                      "Off: it passes through everything (grip panels, covers, parts drawn over others).\n"
+                                      "Turn it off and on here at any time; the Parts tab has a switch on every part too.");
+    if (flip) {
+        b.layer = solid ? "ABC" : "none";
+        A.nextLabel = b.name + (solid ? " collides" : " passes through everything");
+        editedAny = true;
+    }
+    tutAnchor("part:solid");
+    if (!solid) { muted("It passes through every part."); return; }
+    prop("Groups", "Parts only touch if they share a group (all three by default). Untick the last one and it stops colliding\n"
+                   "(tick Collides above to bring it back). Usually the list below, or depth, does this job better.");
+    bool la = b.layer.find('A') != std::string::npos, lb = b.layer.find('B') != std::string::npos, lc = b.layer.find('C') != std::string::npos;
+    bool ch = ImGui::Checkbox("A##la", &la); ImGui::SameLine();
+    ch |= ImGui::Checkbox("B##lb", &lb); ImGui::SameLine();
+    ch |= ImGui::Checkbox("C##lc", &lc);
+    if (ch) { b.layer = std::string(la ? "A" : "") + (lb ? "B" : "") + (lc ? "C" : ""); if (b.layer.empty()) b.layer = "none"; editedAny = true; }
+    // the parts it passes through (either part may hold the setting: it's one setting between the two)
+    std::vector<int> through;
+    for (int k = 0; k < (int)D.bodies.size(); k++) if (D.bodies[k].id != b.id && passesThrough(b, D.bodies[k])) through.push_back(k);
+    if (through.empty()) muted("It touches every solid part it overlaps.");
+    else {
+        ImGui::TextDisabled("Passes through:");
+        for (int k : through) {
+            ImGui::PushID(k);
+            ImGui::AlignTextToFramePadding();
+            ImGui::Bullet(); ImGui::SameLine();
+            ImGui::TextUnformatted(D.bodies[k].name.c_str());
+            ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+            if (ImGui::SmallButton(ICON_FA_XMARK)) { setPass(b, D.bodies[k], false); A.nextLabel = b.name + " touches " + D.bodies[k].name + " again"; editedAny = true; }
+            if (tipHover()) ImGui::SetTooltip("Touch %s again.", D.bodies[k].name.c_str());
+            ImGui::PopID();
+        }
+    }
+    if (ImGui::Button(ICON_FA_GHOST "  Pass through a part...", {-1, 0})) ImGui::OpenPopup("##passpick");
+    if (tipHover()) ImGui::SetTooltip("Pick parts this one never touches, though both stay solid to everything else\n(a cover drawn over a bolt it shouldn't drag on, a part that has to sit inside another).");
+    if (ImGui::BeginPopup("##passpick")) {
+        // the other solid parts, the ones it overlaps (as drawn) first
+        const BodyDef* me = &b;
+        auto ob = outlineOf(b);
+        double bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9;
+        for (auto& q : ob) { bx0 = std::min(bx0, q.x); bx1 = std::max(bx1, q.x); by0 = std::min(by0, q.y); by1 = std::max(by1, q.y); }
+        std::vector<std::pair<double, int>> list;
+        for (int k = 0; k < (int)D.bodies.size(); k++) {
+            const BodyDef& o = D.bodies[k];
+            if (&o == me || o.magazine || o.layer == "none") continue;
+            double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+            for (auto& q : outlineOf(o)) { x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); y0 = std::min(y0, q.y); y1 = std::max(y1, q.y); }
+            double gx = std::max(0.0, std::max(x0 - bx1, bx0 - x1)), gy = std::max(0.0, std::max(y0 - by1, by0 - y1));
+            bool deep = std::fabs(o.z - b.z) < (o.thick + b.thick) / 2;
+            list.push_back({std::hypot(gx, gy) + (deep ? 0 : 1000), k});
+        }
+        std::sort(list.begin(), list.end());
+        if (list.empty()) muted("No other solid parts.");
+        ImGui::TextDisabled("Passes through (overlapping parts first):");
+        ImGui::BeginChild("##passlist", {300 * S(), std::min(360.f * S(), (list.size() + 1) * ImGui::GetFrameHeightWithSpacing())});
+        for (auto& [dist, k] : list) {
+            BodyDef& o = D.bodies[k];
+            bool on = passesThrough(b, o);
+            ImGui::PushID(k);
+            if (ImGui::Checkbox(o.name.c_str(), &on)) { setPass(b, o, on); A.nextLabel = b.name + (on ? " passes through " : " touches ") + o.name; editedAny = true; }
+            if (dist < 0.01) { ImGui::SameLine(); ImGui::TextDisabled("(overlaps it)"); }
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+        ImGui::EndPopup();
+    }
+}
+
 static void sizePlaceRows(BodyDef& b) {
     auto& D = A.design;
     const int bi = D.bodyIndex(b.id);
@@ -1379,24 +1462,47 @@ static void sizePlaceRows(BodyDef& b) {
         return ch;
     };
     double rx, ry, rz;
-    bool tz = ang(0, "Rz", "##szrz", b.rotZ, "Turned in the side view, about its middle (its welded piece and what's attached turn with it). Any angle.", rz);
-    bool tx = ang(1, "Rx", "##szrx", b.tiltX, "Leaned about the gun's length: + tips its top toward you. Any angle.", rx);
-    bool ty = ang(2, "Ry", "##szry", b.tiltY, "Swung about the upright: + brings its front toward you. Any angle.", ry);
+    const bool welded = weldedWith(D, bi).size() > 1;
+    const char* whole = welded && !A.turnJustThis ? " Its welded piece turns with it." : "";
+    bool tz = ang(0, "Rz", "##szrz", b.rotZ, TextFormat("Turned in the side view, about its middle (what's attached turns with it). Any angle.%s", whole), rz);
+    bool tx = ang(1, "Rx", "##szrx", b.tiltX, TextFormat("Turned about the gun's length (the bore's direction): + tips its top toward you. Any angle.\n"
+                                                         "About its middle, or about the bore line (below).%s", whole), rx);
+    bool ty = ang(2, "Ry", "##szry", b.tiltY, TextFormat("Swung about the upright: + brings its front toward you. Any angle.%s", whole), ry);
+    std::vector<int> piece = A.turnJustThis ? std::vector<int>{bi} : weldedWith(D, bi);
     if (tz) {
         double turn = std::remainder(rz - b.rotZ, 360.0);
-        if (std::fabs(turn) > 1e-9) for (int k : weldedWith(D, bi)) rotateBody(k, c, -turn);
+        if (std::fabs(turn) > 1e-9) for (int k : piece) rotateBody(k, c, -turn);
     }
-    if (tx) b.tiltX = rx;
-    if (ty) b.tiltY = ry;
-    if (b.rotZ != 0 || carve::tilted(b)) {
+    // (0.10.32, a player's report: "parts cannot rotate around an axis facing down the bore") X and Y turn the welded
+    // piece too now, and X can turn about the bore line, so parts can be set round the barrel
+    if (tx) { double d = std::remainder(rx - b.tiltX, 360.0); leanPiece(bi, 0, d); A.nextLabel = "Turned " + D.bodies[bi].name + " about the bore's direction"; }
+    if (ty) { double d = std::remainder(ry - D.bodies[bi].tiltY, 360.0); leanPiece(bi, 1, d); A.nextLabel = "Swung " + D.bodies[bi].name; }
+    BodyDef& nb = D.bodies[bi];   // (leanPiece moves parts: keep using the part by its place)
+    {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("Rx about");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * (welded ? 0.48f : 1.f));
+        ImGui::Combo("##turnabout", &A.turnAbout, "its middle\0the bore line\0");
+        if (tipHover()) ImGui::SetTooltip("Where turning about the gun's length (Rx, and the red ring in Rotate) pivots:\n"
+                                          "its middle, or the bore line, to set parts round the barrel (a lug, a rail, a side plate at an angle).");
+        if (welded) {
+            ImGui::SameLine();
+            ImGui::Checkbox("Just this part", &A.turnJustThis);
+            if (tipHover()) ImGui::SetTooltip("Off: its whole welded piece turns with it (Rx, Ry, Rz and the rings).\nOn: only this part turns.");
+        }
+    }
+    if (nb.rotZ != 0 || carve::tilted(nb)) {
         if (ImGui::SmallButton("Turn it back to 0, 0, 0")) {
-            b.tiltX = b.tiltY = 0;
-            double turn = std::remainder(-b.rotZ, 360.0);
-            if (std::fabs(turn) > 1e-9) for (int k : weldedWith(D, bi)) rotateBody(k, c, -turn);
-            A.nextLabel = "Turned " + b.name + " back";
+            leanPiece(bi, 1, -D.bodies[bi].tiltY);   // (undone in the reverse order of the lean: Y then X)
+            leanPiece(bi, 0, -D.bodies[bi].tiltX);
+            double turn = std::remainder(-D.bodies[bi].rotZ, 360.0);
+            V2 cc = centroidOf(D.bodies[bi]);
+            if (std::fabs(turn) > 1e-9) for (int k : piece) rotateBody(k, cc, -turn);
+            A.nextLabel = "Turned " + D.bodies[bi].name + " back";
             editedAny = true;
         }
-        if (carve::tilted(b)) muted("Leaned parts collide by their turned shape. Their cuts show but don't collide yet.");
+        if (carve::tilted(D.bodies[bi])) muted("Turned parts collide by their turned shape. Their cuts show but don't collide yet.");
     }
 }
 // ---------------------------------------------------------------- mirror planes (0.10.9)
@@ -1579,6 +1685,16 @@ static void pickedCard() {
     int nf = 0; for (int k : ps) nf += D.bodies[k].fixed;
     bool fx = nf == (int)ps.size();
     if (ImGui::Checkbox(nf > 0 && !fx ? "Fixed (some are)" : "Fixed (part of the frame)", &fx)) { for (int k : ps) D.bodies[k].fixed = fx; editedAny = true; }
+    {   // (0.10.32) collisions for all of them at once
+        int ns = 0, nm = 0;
+        for (int k : ps) if (!D.bodies[k].magazine) { nm++; ns += D.bodies[k].layer != "none"; }
+        bool so = nm > 0 && ns == nm;
+        if (nm > 0 && ImGui::Checkbox(ns > 0 && !so ? "Collides with other parts (some do)" : "Collides with other parts", &so)) {
+            for (int k : ps) { auto& o = D.bodies[k]; if (o.magazine) continue; if (!so) o.layer = "none"; else if (o.layer == "none") o.layer = "ABC"; }
+            editedAny = true;
+        }
+        if (tipHover()) ImGui::SetTooltip("Off: they pass through everything. On: they push on what they overlap.");
+    }
     if (!D.layers.empty()) {
         prop("Layer", "Moves every picked part (and what's welded to it) into this layer.");
         ImGui::SetNextItemWidth(-1);
@@ -1691,9 +1807,6 @@ static void inspectPart(BodyDef& b) {
             if (D.energy.on && D.energy.kind == "rail") flag("Magnet coil", b.magnet, "A railgun's coil along the rails: each one makes it more efficient (a faster slug).");
             if (all) {
                 flag("See-through", b.ghost, "Drawn as a ghost while X-ray is on (the eye button, or X), so you can see what's inside it.\nOnly parts you tick (and magazines, so their rounds show) are see-through.");
-                bool solid = b.layer != "none";
-                if (flag("Solid", solid, "Solid parts push on each other wherever they overlap, in the side view and in depth.\nParts that aren't solid (grip panels, covers) pass through everything.")) b.layer = solid ? "ABC" : "none";
-                tutAnchor("part:solid");
                 bool wasRound = b.round;
                 if (flag("Round", b.round, "Turns the part on a lathe: its outline is spun around its long middle line, so a rectangle\n"
                                          "becomes a round bar or barrel, and steps in the outline become shoulders. For barrels, bolts,\n"
@@ -1893,9 +2006,13 @@ static void inspectPart(BodyDef& b) {
         if (all && combineSection(b)) return;   // parts went away: this frame's references are stale
         ImGui::Dummy({0, 2 * S()});
         if (A.tutLesson < 0 && ImGui::Button(CFG.panelAll ? ICON_FA_MINUS "  Fewer settings" : ICON_FA_SLIDERS "  Every setting (round, mass, hollow, shape...)", {-1, 0})) { CFG.panelAll = !CFG.panelAll; saveSettings(); }
-        if (tipHover()) ImGui::SetTooltip(CFG.panelAll ? "Show only the everyday settings. The rest stay as they are." : "Show every setting for this part: see-through, solid, thickness, round,\nposition, turning, mass, hollow, shape, surface, motion, control...");
+        if (tipHover()) ImGui::SetTooltip(CFG.panelAll ? "Show only the everyday settings. The rest stay as they are." : "Show every setting for this part: see-through, thickness, round,\nposition, turning, mass, hollow, shape, surface, motion, control...");
     }
 
+    if (!b.magazine && tutAnchorAfter(section("Collisions", true), "part:collisions")) {   // (0.10.32) always shown
+        if (std::getenv("GUNSMITH_COLLSCROLL")) ImGui::SetScrollHereY(0.1f);   // (screenshots) this section at the top
+        collisionRows(b);
+    }
     fixShape(b);
     if (all && !b.round && !b.magazine && section("Hollow", b.hollow.on)) {   // a shell with walls (0.8.27)
         if (pCheck("Hollow", b.hollow.on, "Makes the part a shell: walls round an empty inside that other parts can sit and move in.\nLighter, and much quicker for the physics than carving the inside out with many cuts.")) commit();
@@ -2306,17 +2423,6 @@ static void inspectPart(BodyDef& b) {
         if (ImGui::Button(ICON_FA_BOX_ARCHIVE "  Edit it in the Operation tab", {-1, 0})) gPanelTab = 4;
     }
 
-    if (all && section("Advanced", false)) {
-        if (b.layer != "none") {
-            prop("Collision groups", "Solid parts only touch if they share a group. Depth usually does this job better.");
-            bool la = b.layer.find('A') != std::string::npos, lb = b.layer.find('B') != std::string::npos, lc = b.layer.find('C') != std::string::npos;
-            bool ch = ImGui::Checkbox("A##la", &la); ImGui::SameLine();
-            ch |= ImGui::Checkbox("B##lb", &lb); ImGui::SameLine();
-            ch |= ImGui::Checkbox("C##lc", &lc);
-            if (ch) { b.layer = std::string(la ? "A" : "") + (lb ? "B" : "") + (lc ? "C" : ""); if (b.layer.empty()) b.layer = "none"; editedAny = true; }
-        }
-    }
-
     ImGui::Dummy({0, 6 * S()});
     float w2 = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
     if (ImGui::Button("Duplicate", {w2, 0})) duplicateSel();
@@ -2603,7 +2709,9 @@ static void outlineTab() {
                 continue;
             }
             bool off = !partPickable(D, b);   // (in a hidden, locked or faint editor layer: listed, not pickable)
-            if (ImGui::Selectable("##row", sel, ImGuiSelectableFlags_AllowDoubleClick, {0, h + 4 * S()})) {
+            const float rowH = h + 4 * S(), swW = ImGui::GetFrameHeight();
+            const bool canSolid = !b.magazine;
+            if (ImGui::Selectable("##row", sel, ImGuiSelectableFlags_AllowDoubleClick | (canSolid ? ImGuiSelectableFlags_AllowOverlap : 0), {0, rowH})) {
               if (off) toast("That part's layer is hidden or locked: show or unlock it in the Layers tab.");
               else {
                 A.sel = {1, (int)i, -1};
@@ -2612,14 +2720,31 @@ static void outlineTab() {
               }
             }
             if (tipHover()) ImGui::SetTooltip("Click to pick it out in the view. Double-click to rename it.");
+            float rowRight = p.x + ImGui::GetContentRegionAvail().x;
+            if (canSolid) {   // (0.10.32) its collision switch: solid (cubes) or passing through everything (ghost)
+                ImVec2 after = ImGui::GetCursorScreenPos();
+                ImGui::SetCursorScreenPos({rowRight - swW, p.y + (rowH - swW) / 2});
+                bool on = b.layer != "none";
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+                ImGui::PushStyleColor(ImGuiCol_Text, on ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                if (ImGui::Button(on ? ICON_FA_CUBES "##col" : ICON_FA_GHOST "##col", {swW, swW})) {
+                    b.layer = on ? "none" : "ABC";
+                    A.nextLabel = b.name + (on ? " passes through everything" : " collides");
+                    editedAny = true;
+                }
+                ImGui::PopStyleColor(2);
+                if (tipHover()) ImGui::SetTooltip(on ? "Collides with other parts. Click: it passes through everything." : "Passes through everything. Click: it collides again.");
+                ImGui::SetCursorScreenPos(after);
+                rowRight -= swW + 4 * S();
+            }
             ImGui::PopID();
             auto* dl = ImGui::GetWindowDrawList();
             dl->AddCircleFilled({p.x + 6 * S(), p.y + (h + 4 * S()) / 2}, 4 * S(), IM_COL32(c.r, c.g, c.b, 255));
             dl->AddText({p.x + 18 * S(), p.y + 2 * S()}, ImGui::GetColorU32(off ? ImGuiCol_TextDisabled : ImGuiCol_Text), b.name.c_str());
-            const char* tag = b.fixed ? "frame" : b.magazine ? "magazine" : b.rollOn ? "turns" : !b.weld.empty() ? "welded" : b.layer == "none" ? "not solid" : "";
+            const char* tag = b.fixed ? "frame" : b.magazine ? "magazine" : b.rollOn ? "turns" : !b.weld.empty() ? "welded" : "";
             if (*tag) {
                 float tw = ImGui::CalcTextSize(tag).x;
-                dl->AddText({p.x + ImGui::GetContentRegionAvail().x - tw - 4 * S(), p.y + 2 * S()}, ImGui::GetColorU32(ImGuiCol_TextDisabled), tag);
+                dl->AddText({rowRight - tw - 4 * S(), p.y + 2 * S()}, ImGui::GetColorU32(ImGuiCol_TextDisabled), tag);
             }
         }
     }
@@ -2963,14 +3088,73 @@ static void firstCartridge(const Cartridge& c) {
     for (size_t i = 0; i < D.bodies.size(); i++) if (D.bodies[i].magazine && D.bodies[i].gen.on) generateMagazine(D, (int)i);
     editedAny = true;
 }
+// (0.10.33, a player's rifle read 21 kg: its stock, grip and handguard had polymer finishes but were still steel) the
+// material a built-in finish looks like: the Polymer, Rubber and Wood groups; "" for metal finishes and the player's pictures
+static const char* finishLooksLike(const std::string& file) {
+    if (file.empty()) return "";
+    for (auto& bt : builtinTextures()) if (bt.file == file) {
+        if (bt.group == "Polymer") return "polymer";
+        if (bt.group == "Rubber") return "rubber";
+        if (bt.group == "Wood") return "wood";
+        return "";
+    }
+    return "";
+}
+// a part made of metal that looks like polymer, rubber or wood (its weight not typed in)
+static bool finishMismatch(const BodyDef& b) { return b.mass <= 0 && *finishLooksLike(b.texture) && wearKind(b.material) <= 2; }
+static int finishMismatches(const Design& d, double* kgNow = nullptr, double* kgMatched = nullptr) {
+    int n = 0; double a = 0, m = 0;
+    for (auto& q : d.bodies) {
+        double k = partMassKgOf(q);
+        a += k;
+        if (finishMismatch(q)) { n++; BodyDef c = q; c.material = finishLooksLike(q.texture); m += partMassKgOf(c); }
+        else m += k;
+    }
+    if (kgNow) *kgNow = a;
+    if (kgMatched) *kgMatched = m;
+    return n;
+}
+static void matchFinishMaterials(Design& d) {
+    int n = 0;
+    for (auto& q : d.bodies) if (finishMismatch(q)) { q.material = finishLooksLike(q.texture); n++; }
+    if (!n) return;
+    A.nextLabel = "Materials matched to finishes";
+    editedAny = true;
+    toast(TextFormat("%d part%s made of what %s like.", n, n == 1 ? "" : "s", n == 1 ? "it looks" : "they look"));
+}
+// The gun's weight (as the physics weighs it: cuts and hollow walls left out), its heaviest parts, and a check that parts
+// look like what they're made of
+static void gunWeightRows() {
+    auto& D = A.design;
+    double kg = 0, mm = 0;
+    bool tri = needsTripod(D, &kg, &mm);
+    ImGui::TextUnformatted(TextFormat(ICON_FA_WEIGHT_HANGING "  Weighs %s", fmtQ(Q::PartMass, kg * 1000).c_str()));
+    if (tipHover()) {
+        std::vector<std::pair<double, int>> h;
+        for (size_t i = 0; i < D.bodies.size(); i++) h.push_back({partMassKgOf(D.bodies[i]), (int)i});
+        std::sort(h.begin(), h.end(), [](auto& a, auto& b) { return a.first > b.first; });
+        std::string t = "Each part's material (Look tab) times what's left of it after its cuts and hollows,\nor the weight you typed in. The heaviest:";
+        for (size_t k = 0; k < h.size() && k < 6; k++) {
+            const BodyDef& q = D.bodies[h[k].second];
+            t += TextFormat("\n  %s: %s, %s%s", q.name.empty() ? q.id.c_str() : q.name.c_str(), fmtQ(Q::PartMass, h[k].first * 1000).c_str(),
+                            q.mass > 0 ? "weight typed in" : materialOf(q.material).name, finishMismatch(q) ? TextFormat(" (looks like %s)", finishLooksLike(q.texture)) : "");
+        }
+        ImGui::SetTooltip("%s", t.c_str());
+    }
+    double now = 0, matched = 0;
+    if (int n = finishMismatches(D, &now, &matched)) {
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(colWarn(), "%d part%s look%s like polymer, rubber or wood but %s made of metal.", n, n == 1 ? "" : "s", n == 1 ? "s" : "", n == 1 ? "is" : "are");
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button(TextFormat(ICON_FA_WAND_MAGIC_SPARKLES "  Make them what they look like (%s)", fmtQ(Q::PartMass, matched * 1000).c_str()), {-1, 0})) matchFinishMaterials(D);
+        if (tipHover()) ImGui::SetTooltip("Sets each such part's Material to match its finish: polymer, rubber or wood.\nIts colour and finish stay as they are; its weight and how it slides change.");
+    }
+    if (tri) ImGui::TextColored(ImVec4{1.f, 0.7f, 0.35f, 1.f}, "Needs a tripod: %.1f kg, %.0f mm (over %.0f kg or %.0f mm can't be fired from the shoulder).", kg, mm, TRIPOD_KG, TRIPOD_MM);
+}
 static void firingTab() {
     auto& D = A.design;
     auto& br = D.breech;
-    {   // (0.9.28) a gun too heavy or long for the shoulder: it has to be fired from a tripod
-        double kg = 0, mm = 0;
-        if (!D.energy.on && needsTripod(D, &kg, &mm))
-            ImGui::TextColored(ImVec4{1.f, 0.7f, 0.35f, 1.f}, "Needs a tripod: %.1f kg, %.0f mm (over %.0f kg or %.0f mm can't be fired from the shoulder).", kg, mm, TRIPOD_KG, TRIPOD_MM);
-    }
+    if (!D.energy.on && !D.attach.on) gunWeightRows();   // (0.9.28 tripod; 0.10.33 the weight, its heaviest parts, finishes vs materials)
     if (br.on && !D.attach.on && !careerNoEnergy()) {   // (0.9.24) a blaster on a real gun: a copy as an energy weapon, the gun left as it is
         if (ImGui::Button(ICON_FA_BOLT "  Make an energy weapon from this gun", {-1, 0})) {
             loadDesign(energyFromGun(D), "Made into an energy weapon: the same parts, shots along its bore, its magazine the battery. Your gun is unchanged; this is a new blueprint (Energy weapons folder).");
@@ -3650,7 +3834,7 @@ void fileButtons() {
                 if (!ids.empty()) { A.sel = {1, D.bodyIndex(ids.front()), -1}; A.selVs.clear(); }
                 A.nextLabel = std::string("Added ") + m[1];
                 commit();
-                toast(std::string(m[1]) + " added. Move or reshape its parts; Wiggle on the top bar shows how it moves. Its parts pass through others until you give them Solid layers.");
+                toast(std::string(m[1]) + " added. Move or reshape its parts; Wiggle on the top bar shows how it moves. Its parts pass through others until you turn on their collisions (Collisions, in the Part tab).");
             }
             if (tipHover()) ImGui::SetTooltip("%s", m[2]);
         }
@@ -4247,6 +4431,13 @@ static void lookTab() {
             ImGui::BeginDisabled(!anyWorn);
             if (ImGui::Button(TextFormat(ICON_FA_SOAP "  Clean the %s (no rust or grime)", what), {-1, 0})) { for (auto& q : D.bodies) q.wear = 0; editedAny = true; toast("Cleaned: every part like new."); }
             ImGui::EndDisabled();
+            double now = 0, matched = 0;
+            if (int n = finishMismatches(D, &now, &matched)) {
+                ImGui::PushTextWrapPos(0);
+                ImGui::TextColored(colWarn(), "%d part%s look%s like polymer, rubber or wood but %s made of metal: the %s weighs %s.", n, n == 1 ? "" : "s", n == 1 ? "s" : "", n == 1 ? "is" : "are", what, fmtQ(Q::PartMass, now * 1000).c_str());
+                ImGui::PopTextWrapPos();
+                if (ImGui::Button(TextFormat(ICON_FA_WAND_MAGIC_SPARKLES "  Make them what they look like (%s)", fmtQ(Q::PartMass, matched * 1000).c_str()), {-1, 0})) matchFinishMaterials(D);
+            }
         }
         return;
     }
@@ -4308,6 +4499,19 @@ static void lookTab() {
                 else if (own) { b.color = "#ffffff"; toast("The part's colour is set to white so the finish shows true. Pick a colour to tint it."); }
                 else if (b.color == "#ffffff") b.color = mt.color;   // (a grey grain on a white part: the material's own colour)
             }
+        }
+        if (finishMismatch(b)) {   // (0.10.33) it looks like polymer, rubber or wood but weighs as metal
+            const char* lk = finishLooksLike(b.texture);
+            BodyDef c = b; c.material = lk;
+            ImGui::PushTextWrapPos(0);
+            std::string mn = mt.name;
+            if (!mn.empty()) mn[0] = (char)std::tolower((unsigned char)mn[0]);
+            ImGui::TextColored(colWarn(), "Looks like %s, but it's made of %s: it weighs %s.", lk, mn.c_str(), fmtQ(Q::PartMass, partMassKgOf(b) * 1000).c_str());
+            ImGui::PopTextWrapPos();
+            if (ImGui::Button(TextFormat("Make it %s (%s)", lk, fmtQ(Q::PartMass, partMassKgOf(c) * 1000).c_str()), {-1, 0})) {
+                b.material = lk; editedAny = true; A.nextLabel = b.name + " made " + lk;
+            }
+            if (tipHover()) ImGui::SetTooltip("Sets its Material (above) to match its finish. Its colour stays; its weight and how it slides change.");
         }
         if (!b.texture.empty()) {
             pNumU("Picture size", b.texScale, 5, Q::Length, -1, "How big one copy of the picture is before it repeats.");

@@ -201,15 +201,20 @@ const MaterialInfo& materialOf(const std::string& id);   // unknown or "": steel
 struct BodyDef;
 double densityOf(const BodyDef& b);                      // kg per mm^3
 double boreVolume(const BodyDef& b);                     // (0.10.17) mm^3 of bore and chamber a weighed barrel loses (else 0)
-double roughMassKg(const BodyDef& b);                    // its weight from the drawing (typed mass, else outline x thickness, round ones as turned, less the bore)
+double roughMassKg(const BodyDef& b);                    // its weight (kg): partMassKgOf
+double solidVolume(const BodyDef& b);                    // (0.10.33) its material in mm3 as the physics builds it: cuts, hollow walls, turned shapes, meshes
+double partMassKgOf(const BodyDef& b);                   // its weight in kg: typed mass, else solidVolume x its material, less a weighed barrel's bore
 int wearKind(const std::string& material);   // how it wears: 0 rusts (steel, iron), 1 turns green (copper, brass, bronze), 2 dulls white
                                              // (aluminum, titanium...), 3 wood, 4 plastics and the rest, 5 glass
 double wearFriction(const BodyDef& b);       // how much more it grips for its rust and grime (1 = clean)
+bool passesThrough(const BodyDef& a, const BodyDef& b);   // (0.10.32) either lists the other in passThrough
+bool partsTouch(const BodyDef& a, const BodyDef& b);      // both solid, on a shared collision group, and neither passes through the other
 
 struct BodyDef {
     std::string id, name;
     bool fixed = false;
     std::string layer = "none";          // "none", "A", "B", "C"
+    std::vector<std::string> passThrough; // (0.10.32) parts it never touches, by id, though both are solid (JSON `passThrough` only when any)
     double thick = 10;                   // depth in mm (also drives mass)
     double z = 0;                        // depth position of its centre, mm (+ = the near side in side view, 0 = the bore)
     double mass = 0;                     // grams; 0 = from its volume and material

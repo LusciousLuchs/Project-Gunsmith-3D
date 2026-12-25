@@ -147,7 +147,7 @@ std::vector<MechProblem> liveProblems(const Design& d, double seconds) {
         sim::Body& a = *s.pairs[k].first; sim::Body& b = *s.pairs[k].second;
         int pi = defIndexOf(d, a.fixed ? b : a);
         out.push_back({nameOf(a.fixed ? b : a) + " is drawn " + mm(drawnDeep[k]) + " inside " + nameOf(a.fixed ? a : b) +
-                       ". The physics shoves them apart at once, hard: move one, or put them on different layers if they shouldn't touch.", pi, -1, true});
+                       ". The physics shoves them apart at once, hard: move one, or set them to pass through each other (Collisions) if they shouldn't touch.", pi, -1, true});
         stuck++;
     }
     // parts stuck inside each other while it ran
@@ -158,7 +158,7 @@ std::vector<MechProblem> liveProblems(const Design& d, double seconds) {
         double deep = pairDeep[k];
         if (deep < 0.5e-3 || pairHits[k] * 3 < looks || (k < drawnDeep.size() && drawnDeep[k] >= 0.5e-3)) continue;   // (deep in, a third of the time or more; not told twice)
         int pi = defIndexOf(d, a.fixed ? b : a);
-        out.push_back({nameOf(a) + " is stuck " + mm(deep) + " inside " + nameOf(b) + ". The physics pushes them apart every step: move one, or put them on different layers.", pi, -1, true});
+        out.push_back({nameOf(a) + " is stuck " + mm(deep) + " inside " + nameOf(b) + ". The physics pushes them apart every step: move one, or set them to pass through each other (Collisions).", pi, -1, true});
         stuck++;
     }
     for (auto& m : notices) out.push_back({m, -1, -1, true});

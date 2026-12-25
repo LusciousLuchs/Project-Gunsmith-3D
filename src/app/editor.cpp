@@ -105,18 +105,93 @@ void partRingsSetup() {
     int i = A.sel.idx;
     V2 c = centroidOf(A.design.bodies[i]);
     gPartR.c = W3(c, bodyZ(i));
+    { V2 pv; double pz; if (turnPivot(i, 0, pv, pz)) gPartR.c = W3({c.x, pv.y}, (float)(pz * U)); }   // (0.10.32: about the bore)
     gPartR.ax[0] = {1, 0, 0}; gPartR.ax[1] = {0, 1, 0}; gPartR.ax[2] = {0, 0, 1};
-    gPartR.label[0] = "X "; gPartR.label[1] = "Y "; gPartR.label[2] = "Z ";
+    gPartR.label[0] = "X (about the bore's direction) "; gPartR.label[1] = "Y (about the upright) "; gPartR.label[2] = "Z (in the side view) ";
+    {   // (0.10.32) a ring seen edge on (straight from the side, X and Y are only lines) is drawn tipped open toward you,
+        // so it reads as a ring and can be grabbed anywhere; the turn is still about the true axis (partRingsApply)
+        Vector3 vd = Vector3Normalize(Vector3Subtract(A.cam.target, A.cam.position));
+        for (int k = 0; k < 2; k++) {
+            float d = Vector3DotProduct(gPartR.ax[k], vd);
+            if (std::fabs(d) < 0.4f) gPartR.ax[k] = Vector3Normalize(Vector3Add(gPartR.ax[k], Vector3Scale(vd, (0.45f - std::fabs(d)) * (d < 0 ? -1.f : 1.f))));
+        }
+    }
     ringsFit(gPartR, [](Vector3 w) { return toScreen(w); }, 65);
 }
 void partRingsApply(int axis, double deg) {
     int i = A.sel.idx;
-    BodyDef& d = A.design.bodies[i];
-    if (axis == 0) d.tiltX = std::remainder(d.tiltX + deg, 360.0);
-    else if (axis == 1) d.tiltY = std::remainder(d.tiltY - deg, 360.0);   // (+ Tilt Y: its front toward you, the other way round the upright)
-    else rotateBody(i, centroidOf(gPartSnap.bodies[i]), deg * gPartSign);
+    if (axis == 0) leanPiece(i, 0, deg);
+    else if (axis == 1) leanPiece(i, 1, -deg);   // (+ Tilt Y: its front toward you, the other way round the upright)
+    else if (A.turnJustThis) rotateBody(i, centroidOf(gPartSnap.bodies[i]), deg * gPartSign);
+    else for (int k : weldedWith(A.design, i)) rotateBody(k, centroidOf(gPartSnap.bodies[i]), deg * gPartSign);   // (0.10.32: its welded piece, as Rz does)
 }
 }  // namespace
+bool turnPivot(int i, int axis, V2& at, double& z) {
+    const Design& D = A.design;
+    if (i < 0 || i >= (int)D.bodies.size()) return false;
+    V2 c = centroidOf(D.bodies[i]);
+    at = c; z = D.bodies[i].z;
+    if (axis != 0 || A.turnAbout != 1) return false;
+    // the bore line: through the breech face toward the muzzle (or the chamber part's middle), at this part's place along it
+    const auto& br = D.breech;
+    int ch = br.on ? D.bodyIndex(br.chamber) : -1;
+    if (br.on && br.hasFace) {
+        at.y = br.face.y;
+        if (br.hasMuzzle && std::fabs(br.muzzle.x - br.face.x) > 1) at.y = br.face.y + (br.muzzle.y - br.face.y) * (c.x - br.face.x) / (br.muzzle.x - br.face.x);
+    } else if (ch >= 0) at.y = centroidOf(D.bodies[ch]).y;
+    else return false;
+    z = ch >= 0 ? D.bodies[ch].z : 0;
+    return true;
+}
+void leanPiece(int i, int axis, double deg) {
+    Design& D = A.design;
+    if (i < 0 || i >= (int)D.bodies.size() || std::fabs(deg) < 1e-12) return;
+    V2 pv; double pz;
+    turnPivot(i, axis, pv, pz);
+    double a = deg * 3.14159265358979 / 180, cs = std::cos(a), sn = std::sin(a);
+    std::vector<int> piece = A.turnJustThis ? std::vector<int>{i} : weldedWith(D, i);
+    bool own = A.turnAbout != 1 || axis != 0;   // (about its own middle, the picked part itself only leans)
+    // the breech face and muzzle (and further chambers') sit on a bore at the chamber's depth: they turn as points about
+    // the pivot, not with their part's middle (on the bore line itself they stay put)
+    auto& br = D.breech;
+    std::set<std::string> ids;
+    for (int k : piece) ids.insert(D.bodies[k].id);
+    struct Pt { V2* p; V2 was; double z; };
+    std::vector<Pt> pts;
+    auto chZ = [&](const std::string& part) { int c = D.bodyIndex(part); return c >= 0 ? D.bodies[c].z : 0.0; };
+    if (br.on) {
+        if (br.hasFace && ids.count(br.breech)) pts.push_back({&br.face, br.face, chZ(br.chamber)});
+        if (br.hasMuzzle && ids.count(br.chamber)) pts.push_back({&br.muzzle, br.muzzle, chZ(br.chamber)});
+        for (auto& c : br.more) {
+            if (ids.count(c.breech.empty() ? br.breech : c.breech)) pts.push_back({&c.face, c.face, chZ(c.chamber)});
+            if (c.hasMuzzle && ids.count(c.chamber)) pts.push_back({&c.muzzle, c.muzzle, chZ(c.chamber)});
+        }
+    }
+    for (int k : piece) {
+        BodyDef& b = D.bodies[k];
+        V2 c = centroidOf(b);
+        if (!(own && k == i)) {   // its middle swings round the pivot as its lean grows (design y is down, as the lean's own sense)
+            if (axis == 0) {
+                double dy = c.y - pv.y, dz = b.z - pz;
+                double ny = cs * dy + sn * dz, nz = -sn * dy + cs * dz;
+                moveBody(k, 0, ny - dy);
+                D.bodies[k].z = pz + nz;
+            } else {
+                double dx = c.x - pv.x, dz = b.z - pz;
+                double nx = cs * dx - sn * dz, nz = sn * dx + cs * dz;
+                moveBody(k, nx - dx, 0);
+                D.bodies[k].z = pz + nz;
+            }
+        }
+        BodyDef& bb = D.bodies[k];
+        if (axis == 0) bb.tiltX = std::remainder(bb.tiltX + deg, 360.0);
+        else bb.tiltY = std::remainder(bb.tiltY + deg, 360.0);
+    }
+    for (auto& q : pts) {   // (a bore point keeps its depth: only its place in the side view can follow)
+        if (axis == 0) { double dy = q.was.y - pv.y, dz = q.z - pz; *q.p = {q.was.x, pv.y + std::cos(a) * dy + std::sin(a) * dz}; }
+        else { double dx = q.was.x - pv.x, dz = q.z - pz; *q.p = {pv.x + std::cos(a) * dx - std::sin(a) * dz, q.was.y}; }
+    }
+}
 bool gPartEnterHold = false;   // (Enter ended a turn: the held button does nothing more until let go)
 std::string gRotTyped;   // degrees typed while turning a part on its rings (0.9.2)
 bool partRingsInput(bool overUI) {
@@ -437,6 +512,14 @@ void partRingTest(int axis, double deg) {   // (tests) as a drag of ring `axis` 
     Vector3 p1 = W3(A.design.bodies[i].pts[0], bodyZ(i));
     double turned = std::atan2(Vector3DotProduct(Vector3CrossProduct(Vector3Subtract(p0, c), Vector3Subtract(p1, c)), {0, 0, 1}), Vector3DotProduct(Vector3Subtract(p0, c), Vector3Subtract(p1, c))) * RAD2DEG;
     std::printf("PARTRING axis %d by %+.0f: tilt X %.1f, tilt Y %.1f, its first corner went %+.1f degrees round the Z axis\n", axis, deg, A.design.bodies[i].tiltX, A.design.bodies[i].tiltY, turned);
+    V2 pv; double pz; bool bore = turnPivot(i, axis, pv, pz);
+    std::printf("PARTRING pivot %s at y %.2f z %.2f\n", bore ? "the bore line" : "its middle", pv.y, pz);
+    for (int k : weldedWith(gPartSnap, i)) {   // each part of its piece: middle and lean, before and after
+        V2 a = centroidOf(gPartSnap.bodies[k]), b = centroidOf(A.design.bodies[k]);
+        double ra = std::hypot(a.y - pv.y, gPartSnap.bodies[k].z - pz), rb = std::hypot(b.y - pv.y, A.design.bodies[k].z - pz);
+        std::printf("PARTRING   %-28s y %7.2f -> %7.2f  z %6.2f -> %6.2f  (from the pivot %.2f -> %.2f)  tilt X %.1f Y %.1f\n", A.design.bodies[k].name.c_str(),
+                    a.y, b.y, gPartSnap.bodies[k].z, A.design.bodies[k].z, ra, rb, A.design.bodies[k].tiltX, A.design.bodies[k].tiltY);
+    }
     commit();
 }
 void partRingsDraw() {

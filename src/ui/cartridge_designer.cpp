@@ -7,6 +7,7 @@
 #include "app/settings.hpp"
 #include "imgui.h"
 #include "core/ammo.hpp"
+#include <cstdlib>
 
 #include <algorithm>
 #include <fstream>
@@ -420,6 +421,7 @@ void cartridgeDesigner() {
     dl->AddText({x0, p0.y + Hh - 18}, IM_COL32(200, 205, 215, 255), buf);
     if (c.nose == "custom") { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Drag the corners. Double-click an edge to add one, right-click a corner to remove it."); ImGui::PopTextWrapPos(); }
     cartridgeFields(c);
+    if (std::getenv("GUNSMITH_CARTSCROLL")) ImGui::SetScrollHereY(0.15f);   // (screenshots) the powder and case at the top
     ammoFields(c);
     heavyRoundFields(c);
     cartridgeButtons(c);

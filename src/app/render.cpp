@@ -764,6 +764,12 @@ static void drawOutline(int i, Matrix M, Color c) {
 }
 // Lathe-turned cartridge meshes, built from the cartridge's profile. Axis along +X, head at x = 0.
 struct RoundMesh { std::string key; Mesh caseM{}, bulletM{}, hullM{}, hullFiredM{}; bool ok = false, bullet = false, hull = false; };
+// (0.10.31) a case's own metal: brass as it always was, steel, copper or aluminium as chosen in the round designer
+static Color caseMetal(const Cartridge& c) {
+    if (c.caseMat.empty()) return Color{214, 168, 78, 255};
+    unsigned k = ammo::caseMatOf(c.caseMat).color;
+    return Color{(unsigned char)(k >> 24), (unsigned char)(k >> 16), (unsigned char)(k >> 8), 255};
+}
 std::vector<V2> hullProfile(const Cartridge& c, bool fired) {  // a shotshell's hull, from inside its brass head to the crimp
     if (c.kind != "shotshell") return {};
     double base = c.baseDia / 2, cr = std::min(3.0, c.caseLen * 0.08), x0 = std::min(c.rimThick, c.caseLen - cr - 0.5);
@@ -998,7 +1004,7 @@ void drawRoundModel(const Cartridge& c, Matrix M, bool cut) {
         cm = &H.caseM; bm = H.bullet ? &H.bulletM : nullptr; hm = H.hull ? &H.hullM : nullptr;
     }
     bool lead = c.kind == "paper" || c.kind == "muzzle";
-    Color caseCol = c.kind == "paper" ? Color{226, 214, 186, 255} : c.kind == "caseless" ? Color{122, 98, 70, 255} : c.rocket() ? Color{110, 116, 104, 255} : Color{214, 168, 78, 255};
+    Color caseCol = c.kind == "paper" ? Color{226, 214, 186, 255} : c.kind == "caseless" ? Color{122, 98, 70, 255} : c.rocket() ? Color{110, 116, 104, 255} : caseMetal(c);
     if (c.rocket() && c.bodyColor) caseCol = shade(GetColor(c.bodyColor), 0.85f);
     Color pc = lead ? Color{128, 130, 136, 255} : Color{184, 102, 62, 255};
     if (c.bodyColor) pc = GetColor(c.bodyColor); else if (c.explosive()) pc = Color{88, 94, 62, 255};
@@ -1092,7 +1098,7 @@ static void drawCartridgeAt(Vector3 o, Vector3 dir, bool caseOnly = false, float
         Color col = c.kind == "paper" ? Color{226, 214, 186, 255} : c.kind == "muzzle" ? Color{46, 46, 50, 255} : Color{122, 98, 70, 255};
         if (!caseOnly) drawMesh(RM.caseM, M, shade(col, bright));
         setSurface(1.f, 0.3f);
-    } else drawMesh(RM.caseM, M, shade(Color{214, 168, 78, 255}, bright));
+    } else drawMesh(RM.caseM, M, shade(caseMetal(c), bright));
     if (lead) setSurface(0.6f, 0.55f);
     Color pc = lead ? Color{128, 130, 136, 255} : Color{184, 102, 62, 255};
     if (c.bodyColor) { pc = GetColor(c.bodyColor); setSurface(0.25f, 0.5f); }   // (0.10.17) painted: a shell, a warhead

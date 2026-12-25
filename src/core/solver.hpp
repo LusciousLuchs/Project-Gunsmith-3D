@@ -177,6 +177,8 @@ struct Sim {
     int wreckMalf = 0;
     unsigned ammoRng = 0x6D2B79F5u;
     std::vector<double> pressJudged;               // per chamber: the shot whose pressure end has been judged
+    std::vector<double> pressShot, pressGapW, pressGapAt;   // per chamber, during the push: the shot, the worst opening x the
+                                                   // pressure left (mm), and how far open it was then (mm)
     double breechPeak = 0;                         // the breech's fastest against the chamber since the shot (m/s)
     bool crackArmed = false;
     double ruptureI = 0;                           // the last shot's rupture index (ammo::ruptureIndex)

@@ -82,7 +82,7 @@ int insertKit(Design& D, const Design& kitIn, V2 at) {
     for (auto b : kit.bodies) {
         b.edLayer = -1;              // (into the layer you're working in)
         if (hasFcg) b.fcg = false;   // (one fire control group per gun: the gun's own stays)
-        ren(b.id); ren(b.feedPawl); ren(b.rail.base);
+        ren(b.id); ren(b.feedPawl); ren(b.rail.base); for (auto& t : b.passThrough) ren(t);
         retag(b.weld); retag(b.mirror);
         std::string base = b.name;
         for (int n = 2; names.count(b.name); n++) b.name = base + " (" + std::to_string(n) + ")";

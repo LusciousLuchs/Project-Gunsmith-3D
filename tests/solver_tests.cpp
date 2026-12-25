@@ -32,6 +32,7 @@
 #include <chrono>
 #include "kits.hpp"
 #include "actionlessons.hpp"
+#include "ammo.hpp"
 #include "muzzle.hpp"
 #include "netradio.hpp"
 #include "json.hpp"
@@ -1100,6 +1101,113 @@ static void tutorialGun() {
     sim::ReliabilityOptions o; o.rounds = 15;
     auto R = sim::runReliability(firstGun(), o);
     CHECK(R.fired == 15 && R.jams == 0, "the reliability test loads it by hand and pushes the un-sprung bolt shut: 15 of 15");
+}
+
+// (0.10.31) Ammunition: powders, case materials, loads, and guns that give way. Older rounds behave exactly as before.
+static const Cartridge* cartNamed(const char* n) { for (auto& c : cartridgePresets()) if (c.name == n) return &c; return nullptr; }
+static sim::ReliabilityReport relOf(const Design& d, int rounds) { sim::ReliabilityOptions o; o.rounds = rounds; return sim::runReliability(d, o); }
+static void ammoTests() {
+    std::printf("Ammunition: powders, cases, loads, guns that break\n");
+    {   // every built-in round is as it was: nothing saved, velocity as typed in any barrel, nothing that splits or pierces
+        bool same = true, quiet = true;
+        for (const auto& c : cartridgePresets()) {
+            Design d = loadPreset("blowback"); d.breech.cart = c;
+            std::string js = designToJson(d);
+            for (const char* k : {"\"powder\"", "\"caseMat\""}) if (js.find(k) != std::string::npos) same = false;
+            if (!c.powder.empty() || !c.caseMat.empty() || c.load != 1 || c.wall != 1) same = false;
+            for (double L : {50.0, 120.0, 600.0}) if (ammo::checked(c) && std::fabs(ammo::velocityIn(c, L) - c.velocity) > 1e-9) same = false;
+            if (ammo::splitChance(c) > 0 || ammo::pierceChance(c) > 0 || ammo::squibChance(c) > 0) quiet = false;
+        }
+        CHECK(same, "older rounds: nothing new saved, and the velocity is what was typed whatever the barrel");
+        CHECK(quiet, "no built-in round splits its case, pierces a primer or stops in the bore");
+    }
+    const Cartridge* nine = cartNamed("9x19mm"); const Cartridge* five = cartNamed("5.56x45mm");
+    if (!nine || !five) { CHECK(false, "the 9 mm and 5.56 are built in"); return; }
+    CHECK(std::fabs(ammo::pressureMPa(*nine) / 235 - 1) < 0.1 && std::fabs(ammo::pressureMPa(*five) / 380 - 1) < 0.1,
+          "estimated pressures within 10% of the published ones (9 mm 235 MPa, 5.56 380)");
+    {   // powders: a fast one gets its speed in a short barrel, a slow one needs a long one
+        Cartridge f = *nine; f.powder = "fast"; Cartridge s = *nine; s.powder = "slow";
+        double L = ammo::usualBarrelMM(*nine);
+        double fLong = ammo::velocityIn(f, L * 2) / ammo::velocityIn(f, L), sLong = ammo::velocityIn(s, L * 2) / ammo::velocityIn(s, L);
+        double fShort = ammo::velocityIn(f, L * 0.5) / ammo::velocityIn(f, L), sShort = ammo::velocityIn(s, L * 0.5) / ammo::velocityIn(s, L);
+        CHECK(sLong > fLong && sShort < fShort, "a slow powder gains more from a long barrel and loses more in a short one than a fast powder");
+        Cartridge r; bool ok = false;
+        { Design d = loadPreset("blowback"); d.breech.cart = s; d.breech.cart.caseMat = "steel"; d.breech.cart.load = 1.2; d.breech.cart.wall = 0.8;
+          Design back; ok = designFromJson(designToJson(d), back); r = back.breech.cart; }
+        CHECK(ok && r.powder == "slow" && r.caseMat == "steel" && std::fabs(r.load - 1.2) < 1e-9 && std::fabs(r.wall - 0.8) < 1e-9, "powder, case, charge and walls survive saving");
+    }
+    Design bb = loadPreset("blowback");
+    {   // case materials: brass springs back, steel and copper grip the chamber of a blowback that pulls them out early
+        Design st = bb; st.breech.cart.caseMat = "steel";
+        Design cu = bb; cu.breech.cart.caseMat = "copper";
+        auto B = relOf(bb, 20), Sx = relOf(st, 20), C = relOf(cu, 20);
+        std::printf("  brass %d, steel %d, copper %d failures to eject in 20\n", B.byType[(int)sim::Malf::FailureToEject], Sx.byType[(int)sim::Malf::FailureToEject], C.byType[(int)sim::Malf::FailureToEject]);
+        CHECK(B.fired == 20 && B.jams == 0, "brass cases: the blowback pistol runs 20 of 20");
+        CHECK(Sx.byType[(int)sim::Malf::FailureToEject] >= 1 && C.byType[(int)sim::Malf::FailureToEject] > Sx.byType[(int)sim::Malf::FailureToEject],
+              "steel cases stick now and then, copper more often");
+    }
+    {   // black powder: fouling builds shot by shot, the action drags, and cleaning puts it right
+        Design d = bb; d.breech.cart.powder = "black";
+        auto S = sim::build(d); sim::run(*S, 0.05);
+        for (int i = 0; i < 6; i++) {
+            S->pressed = S->trigger = true; sim::setKey(*S, "fire", true); sim::run(*S, 0.06);
+            S->trigger = false; sim::setKey(*S, "fire", false); sim::run(*S, 0.25);
+        }
+        double f = S->fouling;
+        ammo::clean(*S);
+        CHECK(f >= 5.5 && S->fouling == 0 && S->shots >= 6, "black powder: fouling builds each shot, and cleaning takes it away");
+        auto R = relOf(d, 30);
+        std::printf("  black powder, blowback: %d fired, %d jams in 30\n", R.fired, R.jams);
+        CHECK(R.fired == 30 && R.byType[(int)sim::Malf::FailureToEject] >= 1, "black powder fouling makes a blowback start sticking");
+    }
+    {   // too little powder: the bullet stops in the bore, and a shot behind it bursts the barrel
+        Design d = bb; d.breech.cart.load = 0.35;
+        auto R = relOf(d, 10);
+        CHECK(R.byType[(int)sim::Malf::Squib] == 1 && R.gaveUp && R.fired <= 2, "too little powder: a squib, and the test stops there");
+        Design g = firstGun(); g.breech.cart.load = 0.35;   // (the tutorial's gun: a built-in hammer, loaded by hand)
+        auto S = sim::build(g); sim::run(*S, 0.05);
+        S->pressed = S->trigger = true; sim::run(*S, 0.05); S->pressed = S->trigger = false; sim::run(*S, 0.3);
+        bool stuck = S->boreBlocked && S->squibShot;
+        S->design.breech.cart.load = 1;   // a good round behind it (the case swapped for it by hand)
+        auto* bolt = S->find("bolt");   // (the squib barely pushed it: it drifted open) pushed shut
+        S->hand = {true, bolt, {0, 0}, {bolt->x0 + 0.002, bolt->y0}}; sim::run(*S, 0.4); S->hand.on = false; sim::run(*S, 0.1);
+        S->spent = false; S->chambered = true; S->cocked = true;
+        S->pressed = S->trigger = true; sim::run(*S, 0.05); S->pressed = S->trigger = false; sim::run(*S, 0.1);
+        CHECK(stuck && S->wreckMalf == (int)sim::Malf::Burst && !S->wrecked.empty(), "a good round fired into the stuck bullet bursts the barrel");
+    }
+    {   // the chamber's material: aluminium doesn't hold even a .380
+        Design d = bb;
+        for (auto& p : d.bodies) if (p.id == d.breech.chamber) p.material = "aluminum";
+        auto R = relOf(d, 5);
+        CHECK(R.fired == 1 && R.byType[(int)sim::Malf::Burst] == 1, "an aluminium chamber bursts on the first shot");
+    }
+    {   // thin walls and a hot charge split cases
+        Design d = bb; d.breech.cart.wall = 0.5; d.breech.cart.load = 1.6;
+        auto R = relOf(d, 20);
+        CHECK(R.byType[(int)sim::Malf::SplitCase] >= 5, "thin case walls and a hot charge: split cases");
+    }
+    {   // an overloaded 9 mm blows through primers, and each marks the pin
+        Design d = firstGun(); d.breech.cart = *nine; d.breech.cart.load = 2.0;
+        auto R = relOf(d, 10);
+        CHECK(R.byType[(int)sim::Malf::PiercedPrimer] >= 5 && R.byType[(int)sim::Malf::Burst] == 0, "twice the charge: pierced primers, but a steel chamber holds");
+    }
+    {   // the gun's own strength: a light bolt slams into its stop and cracks; a .50 BMG in a straight blowback comes apart
+        Design light = firstGun();
+        for (auto& p : light.bodies) if (p.id == "bolt") p.mass = 100;
+        auto L = relOf(light, 10);
+        auto N = relOf(firstGun(), 10);
+        CHECK(N.fired == 10 && N.jams == 0, "the tutorial's 400 g blowback bolt is fine with a 9 mm");
+        CHECK(!L.note.empty() && L.byType[(int)sim::Malf::Cracked] == 1, "a 100 g bolt slams back so hard it cracks");
+        Design big = bb; big.breech.cart = *cartNamed(".50 BMG"); big.breech.cartImpulse = true;
+        auto B = relOf(big, 3);
+        CHECK(B.fired == 1 && B.gaveUp && (B.byType[(int)sim::Malf::Cracked] + B.byType[(int)sim::Malf::Burst] + B.byType[(int)sim::Malf::CaseRupture]) >= 1,
+              "a .50 BMG in the blowback pistol: it breaks on the first shot");
+    }
+    {   // full-auto and bursts drop the hammer only once the bolt is home, not while it's still running in
+        auto S = sim::build(loadPreset("longrecoil")); sim::run(*S, 0.003);
+        S->trigger = true; S->pressed = true; sim::run(*S, 0.3);
+        CHECK(S->shots >= 3 && S->wrecked.empty() && S->malfCount[(int)sim::Malf::CaseRupture] == 0, "the long-recoil gun in full-auto: every shot from a closed, locked bolt");
+    }
 }
 
 // Magazines of any shape: built in (loaded in place) or removable (swapped along an insertion path you shape),
@@ -4168,6 +4276,118 @@ static void fittingAttachments() {
 }
 
 // Shot sounds come from the cartridge and barrel: the recordings play as recorded for their own rounds, bigger is lower
+// (0.10.33, a player's rifle read 21.9 kg and needed a tripod: its hollow stock, grip and receiver and its cut-out
+// handguard were weighed as solid blocks) the weight the designer, tripod check, career sheet and heat use is the physics'
+static void partWeights() {
+    std::printf("partWeights\n");
+    auto physicsKg = [](BodyDef b) {   // the part alone, held still (so no welded piece folds into it)
+        Design d; b.fixed = true; b.weld.clear(); b.rollOn = false; b.magazine = false; d.bodies = {b}; d.breech.on = false;
+        auto S = sim::build(d);
+        double m = 0;
+        for (auto& x : S->bodies) if (x.d) m += x.m;
+        return m;
+    };
+    int n = 0, off = 0; double worst = 0; std::string worstName;
+    for (const char* key : {"blowback", "tilting", "boltaction", "pumpshotgun", "revolver", "gaspistol", "derringer", "longrecoil"}) {
+        Design g = loadPreset(key); syncBarrels(g);
+        for (auto& b : g.bodies) {
+            if (b.mass > 0 || b.rollOn || b.magazine) continue;   // (typed weights; turning bolts and magazines are boxes in the physics)
+            double a = partMassKgOf(b), p = physicsKg(b);
+            if (p <= 0) continue;
+            double e = std::fabs(a - p) / p;
+            n++;
+            if (e > 0.005) off++;
+            if (e > worst) { worst = e; worstName = std::string(key) + ":" + b.id; }
+        }
+    }
+    std::printf("  (%d parts of the examples weighed both ways: %d more than 0.5%% apart, worst %.3f%% (%s))\n", n, off, worst * 100, worstName.c_str());
+    CHECK(n > 60 && off == 0, "every example part weighs the same in the designer as in the physics");
+    {   // a hollow stock 500 x 150 x 40 with 2 mm walls: about 3.1 kg of steel, not the 23.5 kg of a solid block
+        Design d;
+        BodyDef s; s.id = "stock"; s.fixed = true; s.thick = 40; s.pts = {{0, 0}, {500, 0}, {500, 150}, {0, 150}};
+        s.hollow.on = true; s.hollow.wall = 2;
+        BodyDef c = s; c.id = "block"; c.hollow.on = false; c.pts = {{0, 200}, {500, 200}, {500, 350}, {0, 350}};
+        CarveDef hole; hole.shape = "rect"; hole.at = {250, 275}; hole.dz = -1; hole.w = 400; hole.h = 100; hole.depth = 0;
+        c.carves = {hole};
+        d.bodies = {s};
+        double kg = 0, mm = 0;
+        bool tri = needsTripod(d, &kg, &mm);
+        double walls = (500.0 * 150 * 40 - 496.0 * 146 * 36) * 7.85e-6;
+        std::printf("  (hollow stock: %.2f kg, its walls alone %.2f kg, a solid block would be %.2f kg; needs a tripod: %s)\n", kg, walls, 500.0 * 150 * 40 * 7.85e-6, tri ? "yes" : "no");
+        CHECK(!tri && std::fabs(kg - walls) < walls * 0.02, "a hollow part weighs only its walls, and a light gun doesn't need a tripod");
+        double cut = partMassKgOf(c), want = (500.0 * 150 - 400.0 * 100) * 40 * 7.85e-6;
+        std::printf("  (block with a 400 x 100 mm hole right through: %.3f kg, expected %.3f)\n", cut, want);
+        CHECK(std::fabs(cut - want) < want * 0.01, "a hole cut through a part takes its metal out of the weight");
+        BodyDef r; r.id = "rod"; r.round = true; r.thick = 20; r.pts = {{0, 0}, {300, 0}, {300, 20}, {0, 20}};
+        double rod = partMassKgOf(r), rodWant = 3.14159265 / 4 * 20 * 20 * 300 * 7.85e-6;
+        CHECK(std::fabs(rod - rodWant) < rodWant * 0.03, "a turned rod weighs as a cylinder");
+        BodyDef heavy = c; heavy.mass = 750;
+        CHECK(std::fabs(partMassKgOf(heavy) - 0.75) < 1e-9, "a weight typed in wins");
+        BodyDef poly = c; poly.material = "polymer";
+        CHECK(std::fabs(partMassKgOf(poly) - want * 1.4 / 7.85) < want * 0.01, "and its material sets it");
+    }
+}
+
+// (0.10.32, a player's report: "when disabling collisions on parts you can't re-enable it"; "add dedicated collision
+// toggles") collisions off and on again, and two parts set to pass through each other while staying solid to the rest
+static void collisionToggles() {
+    std::printf("collisionToggles\n");
+    auto rig = [](double wallAt) {
+        Design d;
+        BodyDef t; t.id = "block"; t.name = "Block"; t.fixed = true; t.layer = "ABC"; t.thick = 20; t.pts = {{0, 0}, {100, 0}, {100, 20}, {0, 20}};
+        t.rad = {0, 0, 0, 0}; t.bulge = {0, 0, 0, 0};
+        BodyDef s; s.id = "slider"; s.name = "Slider"; s.layer = "ABC"; s.thick = 8; s.pts = {{-60, 7}, {-30, 7}, {-30, 13}, {-60, 13}};
+        s.rad = {0, 0, 0, 0}; s.bulge = {0, 0, 0, 0};
+        d.bodies = {t, s};
+        if (wallAt > 0) {   // a second block further on
+            BodyDef w = t; w.id = "wall"; w.name = "Wall"; w.pts = {{wallAt, 0}, {wallAt + 10, 0}, {wallAt + 10, 20}, {wallAt, 20}};
+            d.bodies.push_back(w);
+        }
+        JointDef j; j.type = "track"; j.a = "slider"; j.b = "world"; j.p = {-45, 10}; j.path = {{-45, 10}, {135, 10}};
+        d.joints = {j};
+        return d;
+    };
+    auto travel = [](const Design& d) {
+        auto S = sim::build(d);
+        sim::Body* b = S->find("slider");
+        S->hand = {true, b, {0, 0}, {0.14, 0.010}};
+        sim::run(*S, 0.8);
+        return (b->x - b->x0) * 1000;
+    };
+    Design solid = rig(0), off = rig(0), back = rig(0), through = rig(0), other = rig(0), walled = rig(110);
+    off.bodies[0].layer = "none";
+    back.bodies[0].layer = "none"; back.bodies[0].layer = "ABC";   // (turned off, then on again, as the Collisions switch does)
+    through.bodies[0].passThrough = {"slider"};
+    other.bodies[1].passThrough = {"block"};
+    walled.bodies[1].passThrough = {"block"};
+    double tS = travel(solid), tO = travel(off), tB = travel(back), tT = travel(through), tX = travel(other), tW = travel(walled);
+    std::printf("  (slider travel: solid block %.0f mm, block not colliding %.0f, turned back on %.0f, block passes through the slider %.0f,\n"
+                "   the slider passes through the block %.0f, through the block but not the wall at 110 mm %.0f)\n", tS, tO, tB, tT, tX, tW);
+    CHECK(tS < 60 && tB < 60 && std::fabs(tS - tB) < 0.5, "a solid block stops the slider, and stops it again once its collisions are turned back on");
+    CHECK(tO > 160, "with the block's collisions off the slider runs straight through it");
+    CHECK(tT > 160 && tX > 160, "set to pass through each other (whichever part holds the setting), the slider runs through the block");
+    CHECK(std::fabs((tW - 140) - (tS - 30)) < 1, "...and still stops at a second block it wasn't set to pass through, exactly as the first one stopped it");
+    CHECK(passesThrough(through.bodies[0], through.bodies[1]) && passesThrough(through.bodies[1], through.bodies[0]) && !partsTouch(through.bodies[0], through.bodies[1])
+          && partsTouch(solid.bodies[0], solid.bodies[1]) && !partsTouch(off.bodies[0], off.bodies[1]), "passing through goes both ways; parts touch only when both are solid and not set to pass");
+    {   // saved and read back; older blueprints have no list and none is written for a part without one
+        Design r; designFromJson(designToJson(through), r);
+        CHECK(r.bodies[0].passThrough.size() == 1 && r.bodies[0].passThrough[0] == "slider" && r.bodies[1].passThrough.empty(), "the parts a part passes through are saved in the blueprint");
+        std::string txt = designToJson(solid);
+        CHECK(txt.find("passThrough") == std::string::npos, "a gun with none writes nothing new (older blueprints load and run the same)");
+    }
+    {   // the design check: a moving part drawn into another is a problem, unless they're set to pass through each other
+        Design d = rig(0);
+        for (auto& p : d.bodies[1].pts) p.x += 70;   // (the slider drawn inside the block)
+        d.joints[0].p.x += 70;
+        auto count = [](const Design& x) { int n = 0; for (auto& m : mechanismProblems(x)) if (m.text.find("into each other") != std::string::npos) n++; return n; };
+        int before = count(d);
+        d.bodies[1].passThrough = {"block"};
+        int after = count(d);
+        std::printf("  (drawn into the block: %d problem(s); set to pass through it: %d)\n", before, after);
+        CHECK(before >= 1 && after == 0, "a part drawn into another is named, and not once they're set to pass through each other");
+    }
+}
+
 static void hollowParts() {
     std::printf("hollowParts\n");
     // a fixed tube (100 x 20 mm side, 20 thick), open at both ends, and a slider pushed along a track through it
@@ -5846,6 +6066,8 @@ int main() {
         else if (o == "layers") layersTest();
         else if (o == "rig") rigTest();
         else if (o == "hollow") hollowParts();
+        else if (o == "collide") collisionToggles();
+        else if (o == "weight") partWeights();
         else if (o == "cheats") cheatsTest();
         else if (o == "furniture") furnitureTest();
         else if (o == "feedmeasure") feedMeasure();
@@ -5875,6 +6097,7 @@ int main() {
         else if (o == "muzzle") muzzleLoaders();
         else if (o == "barrels") barrelRework();
         else if (o == "ordnance") ordnanceTests();
+        else if (o == "ammo") ammoTests();
         std::printf(failures ? "\n%d check(s) failed\n" : "\nAll checks passed\n", failures);
         return failures ? 1 : 0;
     }
@@ -5923,6 +6146,7 @@ int main() {
     magazineAngles();
     tubeFeeding();
     ammoKinds();
+    ammoTests();
     severalChambers();
     beltsAndClips();
     grips();
@@ -5988,6 +6212,8 @@ int main() {
     layersTest();
     rigTest();
     hollowParts();
+    collisionToggles();
+    partWeights();
     cheatsTest();
     furnitureTest();
     npcPaths();

@@ -61,6 +61,7 @@ bool insertPiece(const std::string& text, double dx, double dy) {
     bool hasFcg = std::any_of(D.bodies.begin(), D.bodies.end(), [](const BodyDef& x) { return x.fcg; });
     for (auto b : sub.bodies) {
         b.id = nid[b.id];
+        for (auto& t : b.passThrough) if (nid.count(t)) t = nid[t];   // (parts inside the piece: their new ids; others as they were)
         b.edLayer = -1;              // (into the layer you're working in, not the number it had in the gun it came from)
         if (hasFcg) b.fcg = false;   // (one fire control group per gun: the one already here stays)
         if (!b.weld.empty()) b.weld = ntag[b.weld];

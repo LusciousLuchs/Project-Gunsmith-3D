@@ -11,6 +11,8 @@
 #include <cmath>
 #include <filesystem>
 #include <set>
+#include <unordered_map>
+#include <mutex>
 #include <fstream>
 #include <sstream>
 
@@ -1576,7 +1578,7 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
         for (int k = i + 1; k < n && rubs < 6; k++) {
             const BodyDef &A = d.bodies[i], &B = d.bodies[k];
             if (piece[i] == piece[k] || (fixedPiece(piece[i]) && fixedPiece(piece[k]))) continue;
-            if (!solidOk(A) || !solidOk(B) || !plain(A) || !plain(B) || !layersMeet(A.layer, B.layer)) continue;
+            if (!solidOk(A) || !solidOk(B) || !plain(A) || !plain(B) || !layersMeet(A.layer, B.layer) || passesThrough(A, B)) continue;
             if (std::fabs(A.z - B.z) >= (A.thick + B.thick) / 2 - 0.05) continue;
             if (joined.count({piece[i], piece[k]})) continue;
             const auto oa = outlineOf(A), ob = outlineOf(B);
@@ -1587,7 +1589,7 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
             if (deep < 0.3) continue;
             MechProblem m; m.part = fixedPiece(piece[i]) ? k : i; m.serious = deep > 1;
             char buf[32]; std::snprintf(buf, sizeof buf, "%.1f", deep);
-            m.text = name(i) + " and " + name(k) + " are drawn " + buf + " mm into each other: they push apart and shake. Move one, thin one, or put one on layer none.";
+            m.text = name(i) + " and " + name(k) + " are drawn " + buf + " mm into each other: they push apart and shake. Move one, thin one, or set them to pass through each other (Collisions).";
             out.push_back(m); rubs++;
         }
     return out;
@@ -1716,6 +1718,7 @@ std::string designToJson(const Design& d, bool pretty) {
             }
         }
         if (b.edLayer > 0) jb["edLayer"] = b.edLayer;
+        if (!b.passThrough.empty()) jb["passThrough"] = b.passThrough;
         if (!b.weld.empty()) jb["weld"] = b.weld;
         if (depthShaped(b)) {
             json a = json::array();
@@ -2130,6 +2133,7 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
             c.barCells = std::clamp(opt<int>(jc, "barCells", 10), 2, 40);
         }
         b.edLayer = std::max(0, opt<int>(jb, "edLayer", 0));
+        if (jb.contains("passThrough") && jb["passThrough"].is_array()) for (auto& v : jb["passThrough"]) if (v.is_string()) b.passThrough.push_back(v.get<std::string>());
         b.weld = opt<std::string>(jb, "weld", "");
         b.mirror = opt<std::string>(jb, "mirror", "");
         b.mirrorKind = opt<std::string>(jb, "mirrorKind", "depth");
@@ -3177,13 +3181,62 @@ double boreVolume(const BodyDef& b) {
     double ch = b.barrel.muzzle() ? 0 : std::min(L, c.caseLen), hd = std::max(bore, c.headDia());
     return PI_ / 4 * (bore * bore * L + (hd * hd - bore * bore) * ch);
 }
-double roughMassKg(const BodyDef& b) {
-    if (b.mass > 0) return b.mass / 1000;
-    double a = 0;
-    for (size_t i = 0; i < b.pts.size(); i++) { const V2& p = b.pts[i]; const V2& q = b.pts[(i + 1) % b.pts.size()]; a += p.x * q.y - q.x * p.y; }
-    double v = std::fabs(a / 2) * b.thick * (b.round ? PI_ / 4 : 1.0);   // (a turned part fills a quarter-circle less of its box)
-    return std::max(v * 0.1, v - boreVolume(b)) * densityOf(b);
+// (0.10.33, a player's rifle read 21.9 kg: its hollow stock, grip and receiver and its cut-out handguard were weighed as
+// solid blocks) a part's material in mm3 the way the physics builds it: each depth slice's outline less its cuts (holes,
+// hollow insides, turned shapes, 3D meshes) times the slice's depth; a plain slab is its outline times its thickness.
+// Kept by shape (the Operation tab asks every frame).
+double solidVolume(const BodyDef& b0) {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) { auto c = (const unsigned char*)p; for (size_t i = 0; i < n; i++) { h ^= c[i]; h *= 1099511628211ull; } };
+    auto num = [&](double v) { mix(&v, sizeof v); };
+    auto str = [&](const std::string& t) { mix(t.data(), t.size()); num((double)t.size()); };
+    for (auto& p : b0.pts) { num(p.x); num(p.y); }
+    num(-1); for (double r : b0.rad) num(r);
+    num(-2); for (double r : b0.bulge) num(r);
+    num(b0.z); num(b0.thick); num(b0.round); num(b0.roundSides); num(b0.roundTurn); num(b0.roundSweep); num(b0.roundAxis); num(b0.roundAxisDeg);
+    num(b0.tiltX); num(b0.tiltY);
+    num(-3); for (auto& p : b0.depthOff) { num(p.x); num(p.y); }
+    num(-4); for (double v : b0.depthZn) num(v);
+    num(-5); for (double v : b0.depthZf) num(v);
+    num(-6); for (auto& v : b0.mesh.v) { num(v.x); num(v.y); num(v.z); }
+    for (auto& f : b0.mesh.f) { num(-7); for (int i : f) num(i); }
+    num(-8); for (auto& c : b0.carves) { str(c.shape); num(c.at.x); num(c.at.y); num(c.atZ); num(c.dx); num(c.dy); num(c.dz); num(c.spin); num(c.w); num(c.h); num(c.depth); }
+    num(b0.hollow.on); num(b0.hollow.wall); num(b0.hollow.sides); for (double e : b0.hollow.edges) num(e);
+    static std::mutex mu;
+    static std::unordered_map<uint64_t, double> cache;
+    {
+        std::lock_guard<std::mutex> lk(mu);
+        auto it = cache.find(h);
+        if (it != cache.end()) return it->second;
+    }
+    BodyDef b = b0;
+    carve::syncRound(b);   // (a round part's thickness is its width across, as the physics takes it)
+    std::vector<V2> plain = outlineOf(b);
+    double v = 0;
+    if (b.carves.empty() && !b.round && !carve::tilted(b) && !depthShaped(b) && !meshShaped(b) && !carve::hollowOn(b))
+    {
+        double a = 0;
+        for (size_t i = 0; i < plain.size(); i++) { const V2& p = plain[i]; const V2& q = plain[(i + 1) % plain.size()]; a += p.x * q.y - q.x * p.y; }
+        v = std::fabs(a / 2) * (b.thick > 0 ? b.thick : 10);
+    }
+    else
+        for (auto& c : carve::slices(b))
+            for (auto& shape : c.outlines.empty() ? std::vector<std::vector<V2>>{plain} : c.outlines) {
+                double area = 0, J = 0; V2 cen;
+                if (!carve::material(shape, c.cav, area, cen, J) || area < 0.5) continue;
+                v += area * (c.z1 - c.z0);
+            }
+    std::lock_guard<std::mutex> lk(mu);
+    if (cache.size() > 4000) cache.clear();
+    return cache[h] = v;
 }
+double partMassKgOf(const BodyDef& b) {
+    if (b.mass > 0) return b.mass / 1000;
+    double v = solidVolume(b), bv = boreVolume(b);
+    if (bv > 0 && v > 0) v *= std::max(0.1, 1 - bv / v);   // (a weighed barrel: its bore and chamber aren't steel)
+    return v * densityOf(b);
+}
+double roughMassKg(const BodyDef& b) { return partMassKgOf(b); }
 int wearKind(const std::string& m) {
     if (m == "" || m == "steel" || m == "iron" || m == "tungsten") return 0;
     if (m == "copper" || m == "brass" || m == "bronze" || m == "gunmetal" || m == "superconductor") return 1;
@@ -3198,6 +3251,18 @@ double wearFriction(const BodyDef& b) {
     if (b.wear <= 0) return 1;
     static const double K[6] = {0.6, 0.25, 0.2, 0.1, 0.1, 0.05};
     return 1 + K[wearKind(b.material)] * b.wear;
+}
+
+bool passesThrough(const BodyDef& a, const BodyDef& b) {
+    for (auto& id : a.passThrough) if (id == b.id) return true;
+    for (auto& id : b.passThrough) if (id == a.id) return true;
+    return false;
+}
+bool partsTouch(const BodyDef& a, const BodyDef& b) {
+    if (a.layer == "none" || b.layer == "none") return false;
+    bool share = false;
+    for (char c : a.layer) if (c >= 'A' && c <= 'C' && b.layer.find(c) != std::string::npos) share = true;
+    return share && !passesThrough(a, b);
 }
 
 int magStackOf(const BodyDef& b) { return b.magStack ? b.magStack : (b.gen.on ? b.gen.stack : 1); }

@@ -63,7 +63,7 @@ static void glowSightsForShots(Design& d) {
 int main(int argc, char** argv) {
     installCrashHandler();
     // command-line options for automated screenshots
-    std::string presetArg, shotPath, selectArg, demo;
+    std::string presetArg, shotPath, selectArg, demo, openArg;
     bool meshDemo = false;
     bool perfArg = false, charArg = false;
     int frames = 0;
@@ -96,6 +96,7 @@ int main(int argc, char** argv) {
         }
         auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
         if (a == "--preset") presetArg = next();
+        else if (a == "--open") openArg = next();   // (screenshots) a blueprint file
         else if (a == "--shot") shotPath = next();
         else if (a == "--frames") frames = std::atoi(next().c_str());
         else if (a == "--fire") fireArg = true;
@@ -198,7 +199,8 @@ int main(int argc, char** argv) {
     std::ifstream in(autosavePath());
     if (!in) in.open(OLD_AUTOSAVE);  // carry work over from Action Lab 3D
     bool loaded = false;
-    if (in && presetArg.empty()) { std::stringstream ss; ss << in.rdbuf(); loaded = designFromJson(ss.str(), A.design); }
+    if (!openArg.empty()) { std::ifstream of(openArg); std::stringstream ss; ss << of.rdbuf(); loaded = designFromJson(ss.str(), A.design); }
+    else if (in && presetArg.empty()) { std::stringstream ss; ss << in.rdbuf(); loaded = designFromJson(ss.str(), A.design); }
     if (!loaded) A.design = loadPreset(presetArg.empty() ? "blank" : presetArg);   // (0.9.11: no example gun to start with)
     if (const char* h = std::getenv("GUNSMITH_MANYHOLES")) {   // (tests) every part over 30 mm long gets this many small holes
         int n = std::atoi(h);
@@ -250,7 +252,7 @@ int main(int argc, char** argv) {
         fitView();
     }
     // the game opens on the main menu; the screenshot options go straight to the workshop
-    bool direct = !menuArg && (!presetArg.empty() || !fittingArg.empty() || testArg || sideArg || fireArg || !demo.empty() || designerArg || !selectArg.empty() || relArg > 0 || pauseArg);
+    bool direct = !menuArg && (!presetArg.empty() || !openArg.empty() || !fittingArg.empty() || testArg || sideArg || fireArg || !demo.empty() || designerArg || !selectArg.empty() || relArg > 0 || pauseArg);
     if (direct) enterWorkshop(false);
     if (sideArg) sideView();
     if (const char* pm = std::getenv("GUNSMITH_PICKMORE")) {   // (screenshots) more parts picked with --select's: ids, comma-separated
@@ -261,7 +263,7 @@ int main(int argc, char** argv) {
     if (const char* c = std::getenv("GUNSMITH_SELVS"); c && A.sel.kind == 1) {   // (screenshots) "v,v,...": pick these corners of the selected part
         A.selVs.clear(); A.selMode = 1; for (const char* q = c; q; q = std::strchr(q, ',')) { if (*q == ',') q++; A.selVs.push_back(std::atoi(q)); }
     }
-    if (const char* c = std::getenv("GUNSMITH_PARTRING")) { int ax = 0; double dg = 0; A.rotateMode = true; if (std::sscanf(c, "%d,%lf", &ax, &dg) == 2) partRingTest(ax, dg); }   // (tests) the selected part's rings
+    if (const char* c = std::getenv("GUNSMITH_PARTRING")) { int ax = 0; double dg = 0; A.rotateMode = true; A.turnAbout = std::strstr(c, "bore") ? 1 : 0; A.turnJustThis = std::strstr(c, "just") != nullptr; if (std::sscanf(c, "%d,%lf", &ax, &dg) == 2) partRingTest(ax, dg); }   // (tests) the selected part's rings
     if (carveTool) A.tool = Tool::Carve;
     if (const char* e = std::getenv("GUNSMITH_SIDESPLIT"); e && A.sel.kind == 1) {   // (screenshots) the selected part's side edges split all round, the ring scaled by this
         auto ring = splitAllSideEdges(A.design.bodies[A.sel.idx]);
@@ -364,6 +366,29 @@ int main(int argc, char** argv) {
         }
         (void)id; (void)w; (void)sd;
     }   // (screenshots, tests) an action kit dropped into the loaded gun
+    if (const char* e = std::getenv("GUNSMITH_PASS")) {   // (screenshots) "a:b,c:d": part a passes through part b (ids); "a:-" makes a pass through everything
+        std::string all = e;
+        for (size_t at = 0; at < all.size();) {
+            size_t comma = all.find(',', at); if (comma == std::string::npos) comma = all.size();
+            std::string pr = all.substr(at, comma - at); at = comma + 1;
+            size_t colon = pr.find(':'); if (colon == std::string::npos) continue;
+            int a = A.design.bodyIndex(pr.substr(0, colon));
+            if (a < 0) continue;
+            if (pr.substr(colon + 1) == "-") A.design.bodies[a].layer = "none";
+            else A.design.bodies[a].passThrough.push_back(pr.substr(colon + 1));
+        }
+        commit();
+    }
+    if (const char* e = std::getenv("GUNSMITH_AMMO")) {   // (screenshots) "powder,case,load,walls" on the gun's own round
+        std::vector<std::string> f;
+        for (std::string s = e; ; ) { size_t c = s.find(','); f.push_back(s.substr(0, c)); if (c == std::string::npos) break; s = s.substr(c + 1); }
+        Cartridge& c = A.design.breech.cart;
+        if (f.size() > 0) c.powder = f[0];
+        if (f.size() > 1) c.caseMat = f[1];
+        if (f.size() > 2 && !f[2].empty()) c.load = std::atof(f[2].c_str());
+        if (f.size() > 3 && !f[3].empty()) c.wall = std::atof(f[3].c_str());
+        commit();
+    }
     if (designerArg) { A.editCart = A.design.breech.cart; A.showCartDesigner = true; }
     if (const char* r3 = std::getenv("GUNSMITH_ROUND3D")) {   // (screenshots) the 3D round designer on a preset round ("1" = the gun's own)
         A.editCart = A.design.breech.cart;

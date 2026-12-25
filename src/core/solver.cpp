@@ -638,7 +638,7 @@ std::unique_ptr<Sim> finishBuild(std::unique_ptr<Sim>& S) {
             if (la == "none" || lb == "none") continue;
             bool share = false;  // a part can sit on several layers ("AB")
             for (char c : la) if (c >= 'A' && c <= 'C' && lb.find(c) != std::string::npos) share = true;
-            if (!share) continue;
+            if (!share || passesThrough(*a.d, *b.d)) continue;   // (0.10.32: the player set these two to pass through each other)
             if (!a.rollParent && !b.rollParent && !zCan(a) && !zCan(b) && std::fabs(a.z - b.z) >= a.zh + b.zh - 1e-5) continue;  // side by side in depth: they never meet
             if (welded.count(a.id + "|" + b.id)) continue;
             s.pairs.push_back({&a, &b});
@@ -1395,7 +1395,7 @@ static bool layersMeet(const Body& a, const Body& b) {
     if (!a.d || !b.d) return false;
     const std::string& la = a.d->layer; const std::string& lb = b.d->layer;
     if (la == "none" || lb == "none") return false;
-    for (char c : la) if (c >= 'A' && c <= 'C' && lb.find(c) != std::string::npos) return true;
+    for (char c : la) if (c >= 'A' && c <= 'C' && lb.find(c) != std::string::npos) return !passesThrough(*a.d, *b.d);
     return false;
 }
 static bool overlapSide(Body& q, Body& p) {   // do they overlap, seen from the side (solid material in both)?
@@ -1528,7 +1528,7 @@ static void acrossStep(Sim& S) {
             bool pb = false;
             for (Body* q : mine) {
                 // (a magazine is on no layer, held by its well: going across it still stops against any solid part)
-                if (R.isMag ? !(P.d && P.d->layer != "none" && !P.isMag) : !layersMeet(*q, P)) continue;
+                if (R.isMag ? !(P.d && P.d->layer != "none" && !P.isMag && !(q->d && passesThrough(*q->d, *P.d))) : !layersMeet(*q, P)) continue;
                 double gap = std::fabs(P.z - q->z) - (P.zh + q->zh);
                 double ngap = std::fabs(P.z - (q->z + dz)) - (P.zh + q->zh);
                 if (gap < -1e-6 || ngap >= -1e-6) continue;   // already side by side in depth (in contact in the side view), or still clear
@@ -1619,11 +1619,20 @@ void substep(Sim& S) {
         double pdur = dur * ammo::powderOf((k == S.cur ? br.cart : S.chambers[k].cart).powder).durK;
         if (S.t >= t0 + pdur && S.pressJudged[k] == t0) continue;
         useChamber(S, k);
+        if ((int)S.pressGapW.size() != chamberCount(S)) { S.pressGapW.assign(chamberCount(S), 0); S.pressGapAt.assign(chamberCount(S), 0); S.pressShot.assign(chamberCount(S), -1e9); }
+        if (S.pressShot[k] != t0) { S.pressShot[k] = t0; S.pressGapW[k] = S.pressGapAt[k] = 0; }
         if (S.t >= t0 + pdur) {
-            if (S.pressJudged[k] != t0) { S.pressJudged[k] = t0; ammo::pressureEnd(S, k, breechGap(S)); }
+            if (S.pressJudged[k] != t0) { S.pressJudged[k] = t0; ammo::pressureEnd(S, k, S.pressGapW[k], S.pressGapAt[k]); }
             continue;
         }
         if (!S.BR || !S.hasFace) continue;
+        {   // (0.10.31) how far open the breech is, weighed by the pressure still behind the case: it falls away as the
+            // bullet runs down the bore (as gasForces has it, exp(-b s^2) at the breech), so a blowback that moves a few
+            // millimetres while the push lasts mostly does it once the pressure is low
+            double s = (S.t - t0) / pdur, g = std::max(0.0, breechGap(S));
+            double w = g * std::exp(-ammo::powderOf(br.cart.powder).falloff * s * s);
+            if (w > S.pressGapW[k]) { S.pressGapW[k] = w; S.pressGapAt[k] = g; }
+        }
         double F = br.impulse * S.powerScale * S.shotPower / pdur, cx = std::cos(S.CH->a), cy = std::sin(S.CH->a);
         V2 p = wpt(*S.BR, S.faceB);
         Body& b = *S.BR;
@@ -2053,6 +2062,14 @@ void substep(Sim& S) {
             bool want = S.pressed || (S.trigger && (chamberCount(S) == 1 ? S.chambered : anyChambered(S)) && (full || (burst && S.burstLeft > 0)));
             if (want && S.igniteAt < 0 && S.t > S.fireT + dur * 2) {
                 bool ok = inBattery(S);
+                if (ok && chamberCount(S) == 1 && S.BR && S.CH) {
+                    // (0.10.31) home, not just within the millimetre of play: a held trigger in full-auto or a burst used
+                    // to drop the hammer while the bolt was still running in, short of the face and not yet locked, and
+                    // the shot blew it straight back (as the open bolt's sear already waits)
+                    const Body& Rb = S.BR->root ? *S.BR->root : *S.BR;
+                    const Body& Rc = S.CH->root ? *S.CH->root : *S.CH;
+                    ok = gap <= 0.15 || std::hypot(Rb.vx - Rc.vx, Rb.vy - Rc.vy) < 0.05;
+                }
                 for (int k = 1; k < chamberCount(S) && !ok; k++) { useChamber(S, k); ok = S.BR && S.hasFace && inBattery(S); }  // any one closed
                 useChamber(S, 0);
                 for (auto& p : S.pushers) {  // with a trigger part bound to FIRE, the shot waits until it has been pulled 2 mm
