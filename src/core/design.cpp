@@ -1434,7 +1434,6 @@ std::vector<std::string> addMechanism(Design& d, const std::string& kind, V2 at)
 
 std::vector<MechProblem> mechanismProblems(const Design& d) {
     std::vector<MechProblem> out;
-    if (d.energy.on) return out;   // (an energy weapon's parts are all held still)
     const int n = (int)d.bodies.size();
     // pieces: each part's welded piece, named by its first part
     std::vector<int> piece(n, -1);
@@ -1693,7 +1692,6 @@ std::string designToJson(const Design& d, bool pretty) {
         if (b.fcg) jb["fcg"] = true;
         if (b.glows) jb["glow"] = {{"color", b.glowColor}, {"light", b.glowLight}};
         if (b.heatSink) jb["heatSink"] = true;
-        if (b.magnet) jb["magnet"] = true;
         if (b.counter) {
             jb["counter"] = true; if (b.counterColor != 0x40E0FFFF) jb["counterColor"] = b.counterColor;
             const BodyDef::CounterLook& c = b.cnt, z{};
@@ -1988,14 +1986,6 @@ std::string designToJson(const Design& d, bool pretty) {
             if (a.job == "bayonet" && a.stab > 0) ja["stab"] = a.stab;
             o["attachment"] = ja;
         }
-        if (d.energy.on) {
-            const auto& e = d.energy;
-            o["energy"] = {{"kind", e.kind}, {"shots", e.shots}, {"rate", e.rate}, {"auto", e.autoFire}, {"damage", e.damage}, {"speed", e.speed},
-                           {"spread", e.spread}, {"pellets", e.pellets}, {"color", e.color}, {"power", e.power}, {"battery", e.battery},
-                           {"socketDeg", e.socketDeg}, {"swapTime", e.swapTime}, {"recharge", e.recharge}};
-            if (!e.cutout) o["energy"]["cutout"] = false;
-            if (e.kind == "rail") { o["energy"]["slugGrams"] = e.slugGrams; o["energy"]["shotKJ"] = e.shotKJ; o["energy"]["batteryKJ"] = e.batteryKJ; }
-        }
         json An = json::object();
         for (auto& [slot, a] : d.anims) {
             if (a.keys.empty()) continue;
@@ -2112,7 +2102,6 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
             b.glowColor = opt<unsigned>(jb["glow"], "color", 0x46FF6EFFu);
             b.glowLight = std::clamp(opt<double>(jb["glow"], "light", 0.3), 0.0, 1.0);
         }
-        b.magnet = opt<bool>(jb, "magnet", false);
         b.counterColor = opt<unsigned>(jb, "counterColor", 0x40E0FFFFu);
         if (jb.contains("counterLook") && jb["counterLook"].is_object()) {
             const auto& jc = jb["counterLook"];
@@ -2506,29 +2495,7 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
         d.npcGun.spread = std::clamp(opt<double>(g, "spread", 2.0), 0.0, 45.0);
         d.npcGun.damage = std::clamp(opt<double>(g, "damage", 0.0), 0.0, 1000.0);
     }
-    if (o.contains("energy") && o["energy"].is_object()) {
-        auto& je = o["energy"];
-        auto& e = d.energy;
-        e.on = true;
-        e.kind = opt<std::string>(je, "kind", "bolt");
-        e.shots = std::clamp(opt<int>(je, "shots", 30), 1, 9999);
-        e.rate = std::clamp(opt<double>(je, "rate", 6.0), 0.2, 60.0);
-        e.autoFire = opt<bool>(je, "auto", true);
-        e.damage = std::clamp(opt<double>(je, "damage", 25.0), 0.0, 10000.0);
-        e.speed = std::clamp(opt<double>(je, "speed", 120.0), 5.0, 3000.0);
-        e.spread = std::clamp(opt<double>(je, "spread", 0.4), 0.0, 45.0);
-        e.pellets = std::clamp(opt<int>(je, "pellets", 6), 1, 40);
-        e.color = opt<unsigned>(je, "color", 0x30C0FFFFu);
-        e.power = opt<std::string>(je, "power", "battery");
-        e.battery = opt<std::string>(je, "battery", "");
-        e.socketDeg = opt<double>(je, "socketDeg", 270.0);
-        e.swapTime = std::clamp(opt<double>(je, "swapTime", 1.2), 0.1, 10.0);
-        e.recharge = std::clamp(opt<double>(je, "recharge", 4.0), 0.0, 500.0);
-        e.cutout = opt<bool>(je, "cutout", true);
-        e.slugGrams = std::clamp(opt<double>(je, "slugGrams", 10.0), 0.5, 5000.0);
-        e.shotKJ = std::clamp(opt<double>(je, "shotKJ", 40.0), 0.1, 100000.0);
-        e.batteryKJ = std::clamp(opt<double>(je, "batteryKJ", 600.0), 0.1, 1e7);
-    }
+    // ("energy": an energy weapon's settings, from before 0.10.34; energy weapons are gone, the parts load as they are)
     if (o.contains("attachment") && o["attachment"].is_object()) {
         auto& ja = o["attachment"];
         auto& a = d.attach;
@@ -2902,13 +2869,6 @@ static Design plainLauncher(const std::string& round) {
 Design loadPreset(const std::string& key) {
     if (key.rfind("launcher:", 0) == 0) return plainLauncher(key.substr(9));
     if (key.rfind("lesson:", 0) == 0) return actlessons::buildAll(key.substr(7));   // (tests and screenshots) a lesson's gun, built
-    if (key.rfind("energyfrom:", 0) == 0) return energyFromGun(loadPreset(key.substr(11)));   // (tests and screenshots) a gun made into an energy weapon
-    if (key.rfind("energy", 0) == 0) {   // (tests and screenshots) the starting energy weapon, "energy:plasma" of a kind
-        Design d = newEnergyWeapon();
-        if (key.size() > 7) { energyKindDefaults(d.energy, key.substr(7)); d.energy.battery = "battery"; }
-        if (key == "energy:rail") d = newRailgun();
-        return d;
-    }
     if (key == "rotbarrel") {
         // the blowback pistol with its barrel freed: it slides back 5 mm in the frame, a cam in the frame turns it 20
         // degrees after the first 1.5 mm, and its lugs hold it to the slide until it has turned 15 (Steyr-Hahn M1912)
@@ -3156,14 +3116,10 @@ const std::vector<MaterialInfo>& materials() {
         {"bronze", "Bronze", 8.8, 0.7, "#a8793a", 15, 1.0, "Tin bronze: tough, and slides very easily on steel. Bushings, trigger guards, cannon."},
         {"gunmetal", "Gunmetal", 8.7, 0.75, "#6e6650", 13, 1.0, "Bronze with a little zinc, cast for old cannon and fittings: strong, slippery, and won't rust."},
         {"clear", "Clear polymer", 1.2, 0.8, "#d8dde0", 12, 0.6, "Polycarbonate: tough, light and see-through. Magazines you can see the rounds in."},
-        // space-age (0.9.24): for energy weapons, where heat is the whole fight
-        {"titanium", "Titanium alloy", 4.43, 1.2, "#8a8f99", 60, 1.4, "Strong as steel at half the weight, and takes heat a little better. Poor at carrying it away.", true},
-        {"ceramic", "Ceramic composite", 3.2, 0.9, "#c9c4b8", 90, 1.6, "Silicon carbide: shrugs off heat that melts metal. An emitter made of it can run far hotter before it melts.", true},
-        {"graphene", "Graphene composite", 1.7, 0.7, "#2b2d33", 220, 1.2, "Carries heat away better than anything: light fins of it cool a gun fast.", true},
-        {"tungsten", "Tungsten", 19.3, 1.0, "#6f7378", 80, 2.0, "Very heavy, melts last of all: an emitter or rails that won't give up.", true},
-        {"phasechange", "Phase-change heat sink", 2.0, 1.0, "#7fa8c0", 150, 0.8, "Cells that melt inside as they warm: they soak up huge heat for their weight. Weak, and no good as an emitter.", true},
-        {"superconductor", "Superconducting coil", 6.4, 1.0, "#6fd0e0", 400, 1.5, "Railgun magnets that waste almost nothing while cold. Once the gun runs past half heat they stop superconducting.", true},
-        {"carbon", "Carbon fibre", 1.6, 0.8, "#1c1e22", 120, 1.0, "Light and stiff: receivers and shrouds. Holds little heat.", true},
+        {"titanium", "Titanium alloy", 4.43, 1.2, "#8a8f99", 60, 1.4, "Strong as steel at half the weight: light revolver frames, suppressor tubes. Galls when it rubs, and slow to machine."},
+        {"ceramic", "Ceramic composite", 3.2, 0.9, "#c9c4b8", 90, 1.6, "Silicon carbide: very hard and takes great heat, but brittle. Liners and armour, not springs or bolts."},
+        {"tungsten", "Tungsten", 19.3, 1.0, "#6f7378", 80, 2.0, "Very heavy and very hard: counterweights and buffers that soak up recoil."},
+        {"carbon", "Carbon fibre", 1.6, 0.8, "#1c1e22", 120, 1.0, "Light and stiff: stocks, handguards and barrel sleeves. Holds little heat."},
     };
     return m;
 }
@@ -3305,124 +3261,3 @@ void magazineLayer(Design& d) {
     for (auto& b : d.bodies) if (b.magazine && b.edLayer == 0) b.edLayer = id;
 }
 
-const std::vector<std::string>& energyKinds() { static const std::vector<std::string> k = {"plasma", "bolt", "beam", "scatter", "rail"}; return k; }
-const char* energyKindName(const std::string& k) {
-    return k == "plasma" ? "Plasma" : k == "beam" ? "Laser beam" : k == "scatter" ? "Scatter" : k == "rail" ? "Railgun" : "Laser bolts";
-}
-const char* energyKindBlurb(const std::string& k) {
-    return k == "plasma" ? "Slow, glowing balls of plasma that hit hard."
-         : k == "beam" ? "A steady beam for as long as you hold the trigger: it burns whatever it's on."
-         : k == "scatter" ? "A spread of short bolts at once, like a shotgun."
-         : k == "rail" ? "Magnets throw a metal slug far faster than any bullet. Hungry for power and very hot: more magnet coils and longer rails make it faster."
-         : "Fast streaks of light, one per shot.";
-}
-void energyKindDefaults(EnergyDef& e, const std::string& k) {
-    e.kind = k;
-    if (k == "plasma") { e.speed = 45; e.rate = 2.5; e.damage = 60; e.spread = 0.6; e.color = 0x60FF70FF; e.shots = 12; e.autoFire = false; }
-    else if (k == "beam") { e.speed = 1000; e.rate = 10; e.damage = 90; e.spread = 0; e.color = 0xFF3030FF; e.shots = 60; e.autoFire = true; }
-    else if (k == "rail") { e.speed = 1500; e.rate = 1; e.damage = 0; e.spread = 0.05; e.color = 0x9FD8FFFF; e.shots = 12; e.autoFire = false; e.slugGrams = 10; e.shotKJ = 40; e.batteryKJ = 600; }
-    else if (k == "scatter") { e.speed = 140; e.rate = 1.5; e.damage = 12; e.spread = 4; e.pellets = 8; e.color = 0xFFA030FF; e.shots = 8; e.autoFire = false; }
-    else { e.speed = 160; e.rate = 7; e.damage = 22; e.spread = 0.4; e.color = 0x30C0FFFF; e.shots = 30; e.autoFire = true; }
-}
-
-Design newEnergyWeapon() {
-    Design d;
-    d.name = "New energy weapon";
-    d.fcgRequired = false;
-    auto part = [&](const char* id, const char* name, std::vector<V2> pts, double thick, const char* color, const char* weld) {
-        BodyDef b; b.id = id; b.name = name; b.pts = pts; b.thick = thick; b.z = 0; b.fixed = true; b.color = color; b.weld = weld;
-        b.material = "polymer";
-        d.bodies.push_back(b);
-        return (int)d.bodies.size() - 1;
-    };
-    part("receiver", "Receiver", {{0, 30}, {250, 30}, {262, 42}, {262, 68}, {0, 68}}, 34, "#3a4250", "body");
-    int em = part("emitter", "Emitter", {{262, 42}, {350, 44}, {350, 56}, {262, 58}}, 22, "#9aa4b4", "body");
-    d.bodies[em].material = "alloy";
-    int co = part("coil", "Coil", {{280, 40}, {300, 40}, {300, 60}, {280, 60}}, 28, "#30c0ff", "body");
-    d.bodies[co].material = "alloy";
-    int fins = part("fins", "Cooling fins", {{200, 22}, {258, 22}, {258, 30}, {200, 30}}, 30, "#8c949e", "body");   // (heat: the fight)
-    d.bodies[fins].material = "aluminum"; d.bodies[fins].heatSink = true;
-    part("grip", "Grip", {{40, 68}, {72, 68}, {60, 140}, {26, 140}}, 30, "#22262e", "body");
-    int bat = part("battery", "Battery", {{100, 68}, {150, 68}, {150, 118}, {100, 118}}, 26, "#d0a030", "");
-    d.bodies[bat].fixed = false;   // (it slides out of its socket on a swap: looks only)
-    int ctr = part("counter", "Ammo counter", {{150, 20}, {205, 20}, {205, 30}, {150, 30}}, 20, "#101418", "body");
-    d.bodies[ctr].counter = true;
-    d.breech.on = true;   // (only its face and muzzle points: where the shots leave from and which way)
-    d.breech.hasFace = true; d.breech.hasMuzzle = true;
-    d.breech.face = {60, 50}; d.breech.muzzle = {350, 50};
-    d.breech.breech = "receiver"; d.breech.chamber = "emitter";   // (the emitter takes the heat: its material sets the melting point)
-    d.energy.on = true;
-    energyKindDefaults(d.energy, "bolt");
-    d.energy.battery = "battery";
-    return d;
-}
-
-Design newRailgun() {
-    Design d;
-    d.name = "New railgun";
-    d.fcgRequired = false;
-    auto part = [&](const char* id, const char* name, std::vector<V2> pts, double thick, const char* color, const char* mat, double z = 0) {
-        BodyDef b; b.id = id; b.name = name; b.pts = pts; b.thick = thick; b.z = z; b.fixed = true; b.color = color; b.weld = "body";
-        b.material = mat;
-        d.bodies.push_back(b);
-        return (int)d.bodies.size() - 1;
-    };
-    part("receiver", "Receiver", {{0, 30}, {300, 30}, {300, 78}, {0, 78}}, 44, "#2c3138", "carbon");
-    part("stock", "Stock", {{-260, 40}, {0, 36}, {0, 76}, {-240, 110}, {-260, 110}}, 36, "#1d2026", "carbon");
-    part("grip", "Grip", {{90, 78}, {124, 78}, {112, 150}, {78, 150}}, 30, "#1d2026", "polymer");
-    int rt = part("railtop", "Top rail", {{300, 42}, {900, 42}, {900, 50}, {300, 50}}, 26, "#b0703a", "tungsten");
-    int rb = part("railbottom", "Bottom rail", {{300, 58}, {900, 58}, {900, 66}, {300, 66}}, 26, "#b0703a", "tungsten");
-    (void)rt; (void)rb;
-    for (int i = 0; i < 6; i++) {   // the magnet coils along the rails
-        double x = 330 + i * 95;
-        std::string id = "magnet" + std::to_string(i + 1), nm = "Magnet coil " + std::to_string(i + 1);
-        BodyDef b; b.id = id; b.name = nm; b.pts = {{x, 32}, {x + 50, 32}, {x + 50, 76}, {x, 76}}; b.thick = 48; b.fixed = true;
-        b.color = "#2fb6d8"; b.weld = "body"; b.material = "superconductor"; b.magnet = true;
-        d.bodies.push_back(b);
-    }
-    int fins = part("fins", "Cooling fins", {{300, 20}, {620, 20}, {620, 30}, {300, 30}}, 36, "#8c949e", "aluminum");
-    d.bodies[fins].heatSink = true;
-    int bat = part("battery", "Capacitor bank", {{150, 78}, {280, 78}, {280, 130}, {150, 130}}, 40, "#d0a030", "alloy");
-    d.bodies[bat].fixed = false; d.bodies[bat].weld = "";
-    int ctr = part("counter", "Ammo counter", {{180, 18}, {260, 18}, {260, 30}, {180, 30}}, 24, "#101418", "polymer");
-    d.bodies[ctr].counter = true;
-    d.breech.on = true; d.breech.hasFace = true; d.breech.hasMuzzle = true;
-    d.breech.face = {300, 54}; d.breech.muzzle = {900, 54};
-    d.breech.breech = "receiver"; d.breech.chamber = "railtop";
-    d.energy.on = true;
-    energyKindDefaults(d.energy, "rail");
-    d.energy.battery = "battery";
-    return d;
-}
-
-Design energyFromGun(const Design& g) {
-    Design d = g;
-    syncBarrels(d);   // (a gun drawn with barrels: its bore from them)
-    auto& br = d.breech;
-    double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (auto& b : d.bodies) for (auto& p : b.pts) { x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); }
-    if (!br.hasFace || !br.hasMuzzle) {   // no bore placed: along the top third of the gun, front to back
-        double y = y0 + (y1 - y0) * 0.3;
-        br.face = {x0 + (x1 - x0) * 0.3, y}; br.muzzle = {x1, y};
-    }
-    br.on = true; br.hasFace = true; br.hasMuzzle = true;
-    if (d.bodyIndex(br.chamber) < 0 && !d.bodies.empty()) br.chamber = d.bodies[0].id;
-    if (d.bodyIndex(br.breech) < 0) br.breech = br.chamber;
-    br.more.clear(); br.cylinder.on = false;
-    d.fcgRequired = false;
-    d.energy = EnergyDef{};
-    d.energy.on = true;
-    energyKindDefaults(d.energy, "bolt");
-    d.energy.power = "internal";
-    for (auto& b : d.bodies) {
-        b.barrel.on = false;   // (no bore or rifling cut: it's an emitter now)
-        if (b.magazine) {      // the first magazine becomes the battery, the rest just looks
-            if (d.energy.battery.empty()) { d.energy.battery = b.id; d.energy.power = "battery"; d.energy.shots = std::max(10, b.magCap); }
-            b.magazine = false; b.gen.on = false; b.roundPath.clear(); b.feedPawl.clear();
-            b.fixed = false;
-        }
-    }
-    std::string n = d.name.empty() ? "Gun" : d.name;
-    d.name = n + " (energy)";
-    return d;
-}

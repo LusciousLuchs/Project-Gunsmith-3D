@@ -1,8 +1,6 @@
 // Gunsmith3D - Gunsmith3D entry point: command line, window, main loop.
-#include "app/radio.hpp"
 #include "app/pose.hpp"
 #include "app/app.hpp"
-#include "app/energy.hpp"
 #include "npcai.hpp"
 #include "app/pieces.hpp"
 #include "app/fitbench.hpp"
@@ -547,7 +545,6 @@ int main(int argc, char** argv) {
             else if (!ME.status.empty() && GetTime() - statusAt > 8) { ME.status.clear(); lastStatus.clear(); }
         }
         cursorGuard();
-        radioTick();
         if (actPressed(Act::PerfOverlay)) perf::toggle();
         if (actPressed(Act::Fullscreen)) toggleFullscreenKey();
         if (CFG.uiScaleAuto && IsWindowResized()) setUiScale(autoUiScale(), false);   // (auto size follows the window)   // F3: the frame rate and what's slowing the game down
@@ -582,7 +579,7 @@ int main(int argc, char** argv) {
             rlImGuiBegin();
             if (A.showTutorials) tutorialsWindow();
             else if (modal) pauseMenu();
-            else { rangeSpawnerWindow(); rangeGadgetWindow(); radioWindow(); }
+            else { rangeSpawnerWindow(); rangeGadgetWindow(); }
             toastOverlay();
             perf::overlay();
             rlImGuiEnd();
@@ -601,7 +598,6 @@ int main(int argc, char** argv) {
             rlImGuiBegin();
             if (!ME.walking) { mapToolbar(); mapPanel(); }
             if (shopActive()) shopWindows();   // (on foot: what you're using; building: the shop's checks)
-            if (ME.walking && !modal) radioWindow();
             tutorialPanel();
             if (A.showTutorials) tutorialsWindow();
             else if (modal) pauseMenu();
@@ -724,7 +720,7 @@ int main(int argc, char** argv) {
         if (A.posing || (A.S && sim::animPlaying(*A.S))) {  // the gun at this hold's tilt, and the mannequin holding it
             rlPushMatrix(); rlMultMatrixf(MatrixToFloat(poseGunMatrix())); drawScene(); rlPopMatrix();
             drawPoseBody();
-        } else { drawScene(); if (A.design.energy.on && A.mode == Mode::Test) energy::benchDraw(A.design); }
+        } else drawScene();
         endViewport3D();
         setShadow(false);
         aoOff();
@@ -891,7 +887,6 @@ int main(int argc, char** argv) {
     if (A.saveDue && CFG.autosave != AutosaveEvery::Off) save();
     saveSettings();
     rlImGuiShutdown();
-    radioShutdown();
     if (SFX.ok) { UnloadSound(SFX.bang); UnloadSound(SFX.clack); UnloadSound(SFX.click); CloseAudioDevice(); }
     CloseWindow();
     return 0;

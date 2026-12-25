@@ -469,7 +469,7 @@ void rangePicker() {
     ImGui::SeparatorText("Your sandbox design");
     if (ImGui::Selectable((A.design.name + "##cur").c_str())) go(A.design);
     std::vector<fs::path> files;
-    for (const char* dir : {GUNS_DIR, ENERGY_DIR})   // (energy weapons too: they fire on the range and the bench)
+    for (const char* dir : {GUNS_DIR})
         if (fs::exists(dir))
             for (auto& e : fs::directory_iterator(dir)) if (e.path().extension() == ".json") files.push_back(e.path());
     std::sort(files.begin(), files.end());
@@ -558,7 +558,7 @@ void benchPicker() {
     ImGui::SeparatorText("Your sandbox design");
     if (ImGui::Selectable((A.design.name + "##cur").c_str())) { uiTick(); enterWorkshop(true); }
     std::vector<fs::path> files;
-    for (const char* dir : {GUNS_DIR, ENERGY_DIR})   // (energy weapons too: they fire on the range and the bench)
+    for (const char* dir : {GUNS_DIR})
         if (fs::exists(dir))
             for (auto& e : fs::directory_iterator(dir)) if (e.path().extension() == ".json") files.push_back(e.path());
     std::sort(files.begin(), files.end());
@@ -701,7 +701,6 @@ void audioPage() {
     row("Master"); dirty |= pctSlider("##vm", CFG.volMaster);
     row("Gunfire"); dirty |= pctSlider("##vg", CFG.volGunfire);
     row("Mechanical", "Clicks and clacks of the action: slides, bolts, magazines, cases."); dirty |= pctSlider("##vk", CFG.volMechanical);
-    row("Radios", "Radios placed on maps and in your shop (internet stations)."); dirty |= pctSlider("##vr", CFG.volRadio);
     row("Interface"); dirty |= pctSlider("##vi", CFG.volInterface);
     ImGui::SeparatorText("Behaviour");
     row("Mute when in background"); dirty |= ImGui::Checkbox("##mu", &CFG.muteUnfocused);

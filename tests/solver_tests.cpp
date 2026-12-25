@@ -6,7 +6,6 @@
 #include "shotsound.hpp"
 #include "npc.hpp"
 #include "career.hpp"
-#include "energysound.hpp"
 #include "places.hpp"
 #include "npcai.hpp"
 #include "charmesh.hpp"
@@ -34,7 +33,6 @@
 #include "actionlessons.hpp"
 #include "ammo.hpp"
 #include "muzzle.hpp"
-#include "netradio.hpp"
 #include "json.hpp"
 #include <algorithm>
 #include <array>
@@ -2536,111 +2534,8 @@ static void garageStreet() {
     CHECK(navMs < 4000 && sweepUs < 500, "the street is quick enough to walk and plan routes on");
 }
 static std::string TextLineD(const char* f, double v) { char b[64]; std::snprintf(b, sizeof b, f, v); return b; }
-static double highShare(const std::vector<float>& v, int rate) {   // the share of the energy above ~4 kHz (harshness)
-    double all = 0, high = 0, lp = 0, a = 1 - std::exp(-6.2831853 * 4000.0 / rate);
-    for (float x : v) { lp += a * (x - lp); double h = x - lp; all += x * x; high += h * h; }
-    return all > 0 ? high / all : 0;
-}
-static void energySounds() {
-    std::printf("energySounds\n");
-    bool ok = true;
-    for (const char* w : {"bolt", "scatter", "plasma", "rail", "beam", "beamoff", "empty", "swapout", "swapin"}) {
-        std::vector<float> v = esound::make(w);
-        double peak = 0, endMax = 0, jump = 0;
-        bool finite = true;
-        for (size_t i = 0; i < v.size(); i++) {
-            finite = finite && std::isfinite(v[i]);
-            peak = std::max(peak, (double)std::fabs(v[i]));
-            if (i >= 16 && i > (size_t)esound::RATE / 100) {   // a click is a jump in the sound's level (8-sample averages), not noise
-                double a0 = 0, a1 = 0;
-                for (int k = 0; k < 8; k++) { a1 += v[i - k]; a0 += v[i - 8 - k]; }
-                jump = std::max(jump, std::fabs(a1 - a0) / 8);
-            }
-        }
-        for (size_t i = v.size() - esound::RATE / 1000; i < v.size(); i++) endMax = std::max(endMax, (double)std::fabs(v[i]));
-        bool loop = std::string(w) == "beam";
-        double seam = loop ? std::fabs(v.front() - v.back()) : 0;
-        (void)jump;
-        std::printf("  %-8s %.2f s  peak %.2f  end %.3f  above 4 kHz %.1f%%%s\n", w, v.size() / (double)esound::RATE, peak, endMax, 100 * highShare(v, esound::RATE),
-                    loop ? TextLineD("  loop seam %.3f", seam).c_str() : "");
-        ok = ok && finite && !v.empty() && peak <= 0.92 && (loop ? seam < 0.2 : endMax < 0.02) ;
-    }
-    CHECK(ok, "every energy weapon sound is clean: no clipping, no click at the end, the beam loops without a seam");
-    std::vector<float> oldEmpty(esound::RATE * 6 / 100);
-    for (size_t i = 0; i < oldEmpty.size(); i++) { double t = (double)i / esound::RATE; oldEmpty[i] = (float)((std::sin(6.2831853 * 900 * t) > 0 ? 0.3 : -0.3) * (1 - (double)i / oldEmpty.size())); }
-    double before = highShare(oldEmpty, esound::RATE), after = highShare(esound::make("empty"), esound::RATE);
-    std::printf("  the empty sound's harshness (energy above 4 kHz): %.1f%% before, %.1f%% now\n", 100 * before, 100 * after);
-    CHECK(after < before / 3, "the empty sound is far less harsh than the old square-wave beep");
-}
 static void heatTests() {
     std::printf("heatTests\n");
-    auto fireFlatOut = [](const Design& d, heat::State& st, int shots, int* fired, int* fizz) {
-        heat::Energy he = heat::energy(d);
-        double dt = 1 / std::max(0.2, d.energy.rate);
-        for (int i = 0; i < shots; i++) {
-            heat::Shot r = heat::shoot(st, he, d.energy);
-            if (r == heat::Shot::Fires) (*fired)++; else if (r == heat::Shot::Fizzles) (*fizz)++;
-            heat::cool(st, he, dt);
-        }
-    };
-    Design plasma = loadPreset("energy:plasma"), bolt = loadPreset("energy");
-    heat::Energy hp = heat::energy(plasma), hb = heat::energy(bolt);
-    std::printf("  plasma: %.1f%% a shot, cuts out after %d (battery %d); bolts: %.1f%%, after %d (battery %d); cools 100->40 in %.1f s\n",
-                hp.perShot, hp.shotsToCutout, plasma.energy.shots, hb.perShot, hb.shotsToCutout, bolt.energy.shots, hb.coolSeconds);
-    CHECK(hp.shotsToCutout > 0 && hp.shotsToCutout < plasma.energy.shots, "a stock plasma gun overheats before its battery is spent");
-    CHECK(hb.shotsToCutout > bolt.energy.shots, "a stock laser-bolt gun empties a battery before it overheats");
-    CHECK(hp.meltAt < hb.meltAt, "plasma melts its emitter sooner than bolts do");
-    {   // the cut-out: it stops, never melts, and starts again once cooled to 40%
-        heat::State st; int fired = 0, fizz = 0;
-        fireFlatOut(plasma, st, 60, &fired, &fizz);
-        CHECK(!st.melted && fizz == 0 && fired < 60 && fired > hp.shotsToCutout, "with the cut-out on: it pauses to cool, never fizzles or melts");
-        heat::State v; v.heat = 100; v.venting = true;
-        double t = 0; while (v.venting && t < 60) { heat::cool(v, hp, 0.1); t += 0.1; }
-        CHECK(!v.venting && std::fabs(t - hp.coolSeconds) < 1.5, "it fires again once down to 40%, in about the time the designer says");
-    }
-    {   // the cut-out off: misfires, then melts, and stays broken
-        Design d = plasma; d.energy.cutout = false;
-        heat::State st; int fired = 0, fizz = 0;
-        fireFlatOut(d, st, 60, &fired, &fizz);
-        std::printf("  plasma with no cut-out: %d fired, %d fizzled, melted %d at %.0f%%\n", fired, fizz, (int)st.melted, st.heat);
-        CHECK(st.melted && heat::shoot(st, heat::energy(d), d.energy) == heat::Shot::Blocked, "with the cut-out off plasma melts, and is broken");
-        Design b2 = bolt; b2.energy.cutout = false;
-        heat::State s2; int f2 = 0, z2 = 0;
-        fireFlatOut(b2, s2, 400, &f2, &z2);
-        std::printf("  bolts with no cut-out: %d fired, %d fizzled, melted %d\n", f2, z2, (int)s2.melted);
-        CHECK(z2 > 0 && s2.melted, "laser bolts with no cut-out fizzle more and more, then melt");
-    }
-    {   // materials and heat sinks
-        Design c = plasma; c.bodies[c.bodyIndex(c.breech.chamber)].material = "ceramic";
-        CHECK(heat::energy(c).meltAt > hp.meltAt + 40, "a ceramic emitter can run far hotter before melting");
-        Design f = bolt; for (auto& b : f.bodies) if (b.heatSink) b.heatSink = false;
-        Design g = bolt; for (auto& b : g.bodies) if (b.heatSink) b.material = "graphene";
-        double c0 = heat::energy(f).cool, c1 = heat::energy(bolt).cool, c2 = heat::energy(g).cool;
-        std::printf("  cooling: no fins %.3f, aluminum fins %.3f, graphene fins %.3f a second\n", c0, c1, c2);
-        CHECK(c0 < c1 && c1 < c2, "fins cool it; fins of graphene cool it more");
-        Design h = bolt; BodyDef pc = h.bodies[h.bodyIndex("fins")]; pc.id = "pcm"; pc.material = "phasechange"; pc.heatSink = false; h.bodies.push_back(pc);
-        CHECK(heat::energy(h).perShot < hb.perShot * 0.9, "a phase-change cell soaks up heat: each shot warms the gun less");
-        int space = 0; for (auto& m : materials()) space += m.space;
-        CHECK(space >= 6, "space-age materials for energy weapons");
-    }
-    {   // the railgun
-        Design r = loadPreset("energy:rail");
-        heat::Rail rl = heat::rail(r);
-        heat::Energy he = heat::energy(r);
-        std::printf("  railgun: %d coils, %.0f mm rails, %.0f%% efficient, %.0f m/s, %.1f kJ, %d shots, %.1f%% heat a shot, cuts out after %d\n",
-                    rl.coils, rl.lengthMm, rl.eff * 100, rl.velocity, rl.joules / 1000, rl.shots, he.perShot, he.shotsToCutout);
-        CHECK(rl.velocity > 1200 && rl.shots == std::min(r.energy.shots, (int)(r.energy.batteryKJ / r.energy.shotKJ)), "a railgun throws its slug far faster than a bullet; a battery's shots from its energy");
-        CHECK(he.shotsToCutout > 0 && he.shotsToCutout < rl.shots, "and it overheats in a few shots");
-        Design fewer = r; int n = 0; for (auto& b : fewer.bodies) if (b.magnet && n++ >= 2) b.magnet = false;
-        Design shorter = r; shorter.breech.muzzle.x = shorter.breech.face.x + 200;
-        CHECK(heat::rail(fewer).velocity < rl.velocity && heat::rail(shorter).velocity < rl.velocity, "fewer magnets or shorter rails: a slower slug");
-        CHECK(heat::rail(r, 90).velocity < rl.velocity, "its superconducting coils lose their edge once it's hot");
-        Design back;
-        CHECK(designFromJson(designToJson(r), back) && back.energy.kind == "rail" && back.energy.shotKJ == r.energy.shotKJ && back.bodies[back.bodyIndex("magnet1")].magnet
-              && back.bodies[back.bodyIndex("fins")].heatSink, "a railgun saves and loads with its magnets and fins");
-        auto S = sim::build(r); for (int i = 0; i < 30; i++) sim::run(*S, 1 / 60.0);
-        CHECK(S->shots == 0, "no cartridge in its physics");
-    }
     {   // a gun's barrel: warms with each shot, cools slowly; too hot, it stops; hotter, it's ruined
         Design d = loadPreset("blowback");
         heat::Barrel hb2 = heat::barrel(d);
@@ -2684,20 +2579,6 @@ static void heatTests() {
         auto R = sim::runReliability(t30, o);
         CHECK(R.jams == 0, "thirty rounds through a pistol is nothing to its barrel: no overheating");
     }
-    {   // a gun made into an energy weapon
-        Design g = loadPreset("blowback");
-        Design e = energyFromGun(g);
-        int mags = 0; for (auto& b : e.bodies) mags += b.magazine;
-        std::printf("  blowback made into an energy weapon: '%s', battery %s, %zu parts\n", e.name.c_str(), e.energy.battery.c_str(), e.bodies.size());
-        CHECK(e.energy.on && !e.fcgRequired && mags == 0 && e.bodies.size() == g.bodies.size() && e.name.find("(energy)") != std::string::npos,
-              "a gun made into an energy weapon: every part kept, no magazine left, named as a copy");
-        CHECK(e.energy.power == "battery" && e.bodyIndex(e.energy.battery) >= 0, "its magazine is the battery");
-        CHECK(e.breech.face.x == g.breech.face.x && e.breech.muzzle.x == g.breech.muzzle.x, "it shoots along the gun's own bore");
-        auto S = sim::build(e); for (int i = 0; i < 60; i++) sim::run(*S, 1 / 60.0);
-        int rounds = 0; for (auto& b : S->bodies) if (b.isRound && !b.gone) rounds++;
-        CHECK(S->shots == 0 && rounds == 0, "and holds no cartridges anywhere");
-        CHECK(!g.energy.on, "the gun itself is unchanged");
-    }
 }
 static void tripodAndLooks() {
     std::printf("tripodAndLooks\n");
@@ -2723,7 +2604,7 @@ static void wearAndMetals() {
     std::printf("wearAndMetals\n");
     for (const char* m : {"copper", "bronze", "gunmetal"}) {
         const MaterialInfo& mi = materialOf(m);
-        CHECK(std::string(mi.id) == m && mi.density > 8 && !mi.space && materialStrengthMPa(m) < 900 && heat::matHeat(m).cp < 400, (std::string(m) + " is a material with its own numbers").c_str());
+        CHECK(std::string(mi.id) == m && mi.density > 8 && materialStrengthMPa(m) < 900 && heat::matHeat(m).cp < 400, (std::string(m) + " is a material with its own numbers").c_str());
     }
     CHECK(materialOf("bronze").friction < 1 && materialOf("copper").friction > 1, "bronze slides on steel, copper grabs a little");
     Design d = loadPreset("blowback");
@@ -2750,24 +2631,21 @@ static void wearAndMetals() {
         std::printf("  %s: clean %d fired %d jams, rusted %d fired %d jams\n", g, clean.fired, clean.jams, rusty.fired, rusty.jams);
     }
 }
-static void energyWeapons() {
-    std::printf("energyWeapons\n");
-    Design d = newEnergyWeapon();
-    CHECK(d.energy.on && !d.fcgRequired && d.bodyIndex(d.energy.battery) >= 0, "a new energy weapon: no fire control needed, a battery part");
-    Design back;
-    CHECK(designFromJson(designToJson(d), back) && back.energy.on && back.energy.kind == d.energy.kind && back.energy.shots == d.energy.shots
-          && back.energy.battery == "battery" && back.bodies[back.bodyIndex("counter")].counter, "it saves and loads, with its ammo counter");
-    for (auto& k : energyKinds()) { EnergyDef e; energyKindDefaults(e, k); CHECK(e.kind == k && (e.damage > 0 || k == "rail") && e.rate > 0 && e.shots > 0, (std::string("the ") + energyKindName(k) + " kind has its numbers").c_str()); }
-    auto S = sim::build(d);
-    S->trigger = true; S->pressed = true;
-    for (int i = 0; i < 120; i++) sim::run(*S, 1 / 60.0);
-    bool held = true;
-    for (auto& b : S->bodies) if (!b.gone && !b.isRound) held = held && std::fabs(b.x - b.x0) < 1e-6 && std::fabs(b.y - b.y0) < 1e-6;
-    CHECK(S->shots == 0 && held, "the physics fires no cartridge from it, and its parts (the battery too) stay where they're drawn");
-    Design old = loadPreset("blowback");
-    CHECK(!old.energy.on, "a real gun is not an energy weapon");
+static void energyGone() {   // (the owner's, 0.10.34) energy weapons are gone from the game: older blueprints still open
+    std::printf("energyGone\n");
+    const char* old = R"({"name":"Old blaster","bodies":[{"id":"receiver","pts":[[0,0],[120,0],[120,30],[0,30]],"thick":20,"fixed":true},
+        {"id":"coil","pts":[[20,-10],[40,-10],[40,0],[20,0]],"thick":10,"magnet":true,"material":"superconductor"}],"joints":[],
+        "energy":{"kind":"rail","shots":12,"rate":1,"auto":false,"damage":0,"speed":1500,"battery":"","slugGrams":10,"shotKJ":40,"batteryKJ":600}})";
+    Design d;
+    CHECK(designFromJson(old, d) && d.bodies.size() == 2 && d.name == "Old blaster", "an old energy weapon's blueprint still opens, its parts as they were");
+    std::string again = designToJson(d);
+    CHECK(again.find("\"energy\"") == std::string::npos && again.find("\"magnet\"") == std::string::npos, "and saves without its energy settings");
+    auto S = sim::build(d); sim::run(*S, 0.2);
+    CHECK(S->shots == 0, "it has nothing to fire");
+    CHECK(std::string(materialOf("superconductor").id) == "steel" && std::string(materialOf("graphene").id) == "steel", "the sci-fi materials are gone (read as steel)");
+    for (const char* m : {"titanium", "tungsten", "ceramic", "carbon"}) CHECK(std::string(materialOf(m).id) == m, (std::string(m) + " is still a material for any gun").c_str());
 }
-static void neonGone() {   // (the owner's) the Neon city career is gone: energy weapons are for the sandbox only
+static void neonGone() {   // (the owner's) the Neon city career is gone
     std::printf("neonGone\n");
     using namespace career;
     Career c = newCareer(777);
@@ -4734,33 +4612,13 @@ static void dayNightTest() {
 }
 // A round part rotated in the side view keeps its shape: its turning axis goes round with it (it used to stay level and
 // spin the turned outline into an hourglass)
-static void radioTest() {
-    std::printf("\n== radios\n");
-    CHECK(netradio::icyTitle("StreamTitle='Test Band - Song';StreamUrl='';") == "Test Band - Song", "the song title out of the station's note");
-    CHECK(netradio::icyTitle("nothing here").empty(), "no title when the note has none");
-    CHECK(netradio::playlistUrl("[playlist]\nNumberOfEntries=1\nFile1=https://ice1.example/stream\nTitle1=X\n") == "https://ice1.example/stream", "a .pls playlist's stream link");
-    CHECK(netradio::playlistUrl("#EXTM3U\n#EXTINF:-1,X\nhttp://a.example:8000/live\n") == "http://a.example:8000/live", "an .m3u playlist's stream link");
-    auto st = netradio::parseStations(R"([{"name":"A","url_resolved":"http://a/1","codec":"MP3","bitrate":128},
-        {"name":"B","url_resolved":"http://b/1","codec":"AAC"},{"name":"A again","url_resolved":"http://a/1","codec":"MP3"}])");
-    CHECK(st.size() == 1 && st[0].name == "A", "station search keeps MP3 stations, once each");
-    // where it's heard from
-    auto sp = [](double side, double front, double d, bool blocked = false) { return netradio::spatial(side, front, d, 1, 20, blocked); };
-    auto r = sp(5, 0, 5), l = sp(-5, 0, 5), c = sp(0, 1, 1);
-    CHECK(r.right > 2 * r.left && l.left > 2 * l.right, "a radio on your right is louder in the right ear (and left on the left)");
-    CHECK(std::fabs(c.left - c.right) < 1e-9 && c.left > 0.95, "straight ahead and close: both ears, full");
-    CHECK(sp(0, 8, 8).left < 0.6 * sp(0, 4, 4).left, "twice as far is about half as loud");
-    CHECK(sp(0, 25, 25).left == 0, "out of its reach: silent");
-    auto b = sp(0, 5, 5, true), o = sp(0, 5, 5);
-    CHECK(b.left < 0.5 * o.left && b.cutoff < 1000, "through a wall: quieter and muffled");
-    CHECK(sp(0, -5, 5).cutoff < 0.5 * o.cutoff, "from behind: duller");
-    // saved with the map
-    gmap::Map m; gmap::Entity e; e.type = "radio"; e.ref = "https://x.example/s"; e.label = "X"; e.power = 0.3; e.range = 12; e.playing = false;
-    m.ents.push_back(e);
-    gmap::Map m2;
-    CHECK(gmap::mapFromJson(gmap::mapToJson(m), m2) && m2.ents.size() == 1 && m2.ents[0].ref == e.ref && m2.ents[0].label == "X" &&
-          std::fabs(m2.ents[0].power - 0.3) < 1e-9 && std::fabs(m2.ents[0].range - 12) < 1e-9 && !m2.ents[0].playing, "a radio saves its station, volume, reach and on/off");
+static void radioGone() {   // (the owner's, 0.10.34) the radios are gone: the browser plays music instead
+    std::printf("\n== radios gone\n");
+    gmap::Map m;
+    CHECK(gmap::mapFromJson(R"({"format":"gunsmith3d-map","brushes":[],"entities":[{"type":"radio","pos":[1,0,2],"ref":"https://x.example/s","radio":{"label":"X","volume":0.3,"reach":12,"on":false}},
+        {"type":"player_start","pos":[0,0,0]}]})", m) && m.ents.size() == 1 && m.ents[0].type == "player_start", "a map with a radio on it still opens, without the radio");
     int radios = 0; for (auto& x : gmap::builtinRange().ents) if (x.type == "radio") radios++;
-    CHECK(radios == 1, "the practice range has a radio");
+    CHECK(radios == 0, "the practice range has no radio");
 }
 static void roundTurnTest() {
     std::printf("\n== round parts turned\n");
@@ -6061,7 +5919,7 @@ int main() {
         else if (o == "kitfit") kitFittingTest();
         else if (o == "daynight") dayNightTest();
         else if (o == "roundturn") roundTurnTest();
-        else if (o == "radio") radioTest();
+        else if (o == "radio") radioGone();
         else if (o == "fcg") fireControlTest();
         else if (o == "layers") layersTest();
         else if (o == "rig") rigTest();
@@ -6085,7 +5943,7 @@ int main() {
         else if (o == "guns") gunLessonTests();
         else if (o == "xmag") extendedMagazineTests();
         else if (o == "wear") wearAndMetals();
-        else if (o == "energy") { energyWeapons(); neonGone(); energySounds(); heatTests(); }
+        else if (o == "energy") { energyGone(); neonGone(); }
         else if (o == "heat") { heatTests(); }
         else if (o == "maprot") mapRotateGlass();
         else if (o == "garage") garageStreet();
@@ -6177,7 +6035,7 @@ int main() {
     careerEarlyIncome();
     careerManufacturing();
     gunDisplays();
-    energyWeapons();
+    energyGone();
     tripodAndLooks();
     alphaTenChecks();
     actionLessonTests();
@@ -6186,7 +6044,6 @@ int main() {
     wearAndMetals();
     heatTests();
     neonGone();
-    energySounds();
     mapRotateGlass();
     garageStreet();
     autoAnimTest();
@@ -6207,7 +6064,7 @@ int main() {
     kitFittingTest();
     dayNightTest();
     roundTurnTest();
-    radioTest();
+    radioGone();
     fireControlTest();
     layersTest();
     rigTest();

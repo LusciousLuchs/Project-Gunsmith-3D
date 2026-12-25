@@ -6,7 +6,6 @@
 #include "app/view.hpp"
 #include "app/gfx.hpp"
 #include "app/render.hpp"
-#include "app/energy.hpp"
 #include "solver.hpp"
 #include "heat.hpp"
 #include "raymath.h"
@@ -143,11 +142,10 @@ void drawEngravePreview() {   // Text: the words, faint, where a click would put
     for (auto& l : markLines(m)) strip(l, d, c, M, (float)m.width, col);
 }
 
-// Ammo counters: a part marked as one shows the rounds left (an energy weapon's charge) in glowing digits on both its
+// Ammo counters: a part marked as one shows the rounds left in glowing digits on both its
 // faces, as big as fits. In the designer (no gun running) it shows what it holds full.
 int counterValue() {
     const Design& D = A.design;
-    if (D.energy.on) return A.S || A.screen != Screen::Workshop || A.mode == Mode::Test ? energy::shown(D) : D.energy.shots;
     if (!A.S) {
         int n = 0;
         for (auto& b : D.bodies) if (b.magazine) n = std::max(n, b.magCap > 0 ? b.magCap : 0);
@@ -156,10 +154,9 @@ int counterValue() {
     const sim::Body* m = sim::seatedMag(*A.S);
     return (m ? m->rounds : 0) + sim::chamberedCount(*A.S);
 }
-// what a full one shows: an energy weapon's battery, else the magazine (seated, or the biggest drawn) and the chamber
+// what a full one shows: the magazine (seated, or the biggest drawn) and the chamber
 int counterFull() {
     const Design& D = A.design;
-    if (D.energy.on) return D.energy.kind == "rail" ? heat::rail(D).shots : D.energy.shots;
     if (A.S && sim::hasCylinder(*A.S)) return (int)A.S->cyl.size();
     int cap = 0;
     if (A.S) if (const sim::Body* m = sim::seatedMag(*A.S); m && m->d) cap = m->d->magCap;
@@ -191,12 +188,12 @@ static void counterOn(const BodyDef& d, Matrix M, int value, int full) {
     const auto& L = d.cnt;
     double frac = std::clamp((double)value / full, 0.0, 1.0);
     bool heatShow = L.show == "heat";
-    double heatV = A.design.energy.on ? energy::heatPct() : (A.S ? A.S->barrelC : heat::AMBIENT);
-    if (heatShow) frac = A.design.energy.on ? std::clamp(heatV / 100.0, 0.0, 1.0) : std::clamp((heatV - heat::AMBIENT) / (heat::RUINED - heat::AMBIENT), 0.0, 1.0);
+    double heatV = A.S ? A.S->barrelC : heat::AMBIENT;
+    if (heatShow) frac = std::clamp((heatV - heat::AMBIENT) / (heat::RUINED - heat::AMBIENT), 0.0, 1.0);
     // the words
     std::string txt;
     auto pad = [&](int v) { std::string t = std::to_string(v); while ((int)t.size() < L.digits) t = "0" + t; return t; };
-    if (heatShow) txt = pad((int)std::lround(heatV)) + (A.design.energy.on ? "%" : "C");
+    if (heatShow) txt = pad((int)std::lround(heatV)) + "C";
     else if (L.show == "both") txt = pad(value) + "/" + std::to_string(full);
     else if (L.show == "percent") txt = pad((int)std::lround(frac * 100)) + "%";
     else txt = pad(value);

@@ -51,7 +51,7 @@ struct TutState {
     int animKeys = 0, gripKeys = 0, animEvents = 0;
     // (0.10.18) the reworked editor and the newer lessons
     int selMode = 0, picked = 0, pickedVs = 0, pickedEdges = 0, pickedFaces = 0;
-    bool rotate = false, wiggle = false, refs = false, sights = false, energy = false, round3d = false;
+    bool rotate = false, wiggle = false, refs = false, sights = false, round3d = false;
     size_t hist = 0;
     int layers = 0, worn = 0, glows = 0, counters = 0, mags = 0, mounts = 0, muzzleBarrels = 0, liveChecks = 0;
     std::string colours, materials, cart;
@@ -108,7 +108,7 @@ static TutState snapshot() {
     t.selMode = A.selMode; t.rotate = A.rotateMode; t.wiggle = A.wiggle && A.mode == Mode::Test;
     t.picked = A.sel.kind == 1 ? 1 + (int)A.selMore.size() : 0;
     t.pickedVs = (int)A.selVs.size(); t.pickedEdges = (int)A.selEdges.size(); t.pickedFaces = (int)A.selFaces.size();
-    t.hist = A.hist.size(); t.layers = (int)D.layers.size(); t.refs = gShowRefs; t.sights = D.sights.on; t.energy = D.energy.on;
+    t.hist = A.hist.size(); t.layers = (int)D.layers.size(); t.refs = gShowRefs; t.sights = D.sights.on;
     t.round3d = A.showRound3D; t.liveChecks = gLiveChecks;
     for (auto& b : D.bodies) {
         t.colours += b.color + ";"; t.materials += b.material + ";";
@@ -252,7 +252,6 @@ static bool sightsOn(const TutState&, const TutState& n) { return n.sights; }
 static bool newMount(const TutState& w, const TutState& n) { return n.mounts > w.mounts; }
 static bool venting(const TutState&, const TutState& n) { return n.venturi > 0; }
 static bool newMuzzleBarrel(const TutState& w, const TutState& n) { return n.muzzleBarrels > w.muzzleBarrels; }
-static bool energyOn(const TutState&, const TutState& n) { return n.energy; }
 static bool newBlock(const TutState& w, const TutState& n) { return n.mapBlocks > w.mapBlocks; }
 static bool newThing(const TutState& w, const TutState& n) { return n.mapThings > w.mapThings; }
 
@@ -703,13 +702,6 @@ static const std::vector<Lesson>& lessons() {
         Step("The cap", "A percussion cap on the nipple fires it. Drag the nipple's dot in the view to put it where your hammer falls. Give the gun fire control as usual.").at("part:fcg").onTab(0),
         Step("Load it on the bench", "On the bench, the Muzzle loading card loads it in order (R): powder, ball, ram, cap, then B cocks it. Or one step at a time, mistakes included: a double charge or a ball left halfway down bursts the barrel."),
     }},
-    {"energy", "Energy weapons", "Sci-fi guns with no cartridge: plasma, laser bolts, beams, scatter shots and railguns.", "blank", {
-        Step("A new energy weapon", "New > A new energy weapon starts one. It needs no cartridge, breech or feeding: shape it however you like.").check(energyOn, "Start an energy weapon").at("file:new").designer(),
-        Step("What it shoots", "The Energy tab sets the kind (plasma, laser bolts, a beam, scatter, or a railgun), how many shots, how fast, how hard, and how far it spreads.").at("tab:Energy").onTab(2),
-        Step("Power", "A battery part that slides out and is swapped (R), or its own power that recharges when you rest it.").at("tab:Energy").onTab(2),
-        Step("Heat", "Every shot heats it. Too hot and it cuts out, or misfires; far too hot and it melts. Heat sinks, more surface and better materials (the space-age ones too) keep it cool: that's the real design problem.").at("tab:Energy").onTab(2),
-        Step("Railguns", "New > A new railgun: magnets throw a metal slug down the rails. More magnet coils and longer rails make it faster; keeping it cool is the hard part. Any gun can become one too: New > An energy weapon made from this gun."),
-    }},
     // ================================================================ maps
     {"maps", "Building a range", "Draw a shooting range from blocks and walk around it.", "map", {
         Step("Blocks", "Maps are built from solid blocks you draw, cut and paint, like the editors behind early-2000s shooters."),
@@ -717,7 +709,7 @@ static const std::vector<Lesson>& lessons() {
         Step("Draw a block", "Pick Box in the top bar and drag on the ground. Ramps, cylinders, stairs and other shapes are beside it.").check(newBlock, "Draw a block").at("maptool:1"),
         Step("Move and shape it", "With Select, drag a block to move it, or its arrows to move it one way only; drag the squares on its faces to resize it. Rotate turns it, Corners lets you drag its corners to any shape. H hollows a block into a room.").at("maptool:0"),
         Step("Paint", "Select a block (Ctrl+click for a single face), then click a material in the Textures tab, or give it a colour.").at("map:Textures"),
-        Step("Things to use", "The rest of the top bar places things: where you start, lights, targets (some move), doors, gun spawners, ammo boxes, attachment crates, furniture, props and radios.").check(newThing, "Place something").at("maptool:6|maptool:11|maptool:16"),
+        Step("Things to use", "The rest of the top bar places things: where you start, lights, targets (some move), doors, gun spawners, ammo boxes, attachment crates, furniture and props.").check(newThing, "Place something").at("maptool:6|maptool:11|maptool:16"),
         Step("Walk it", "Walk your range: WASD to move, Space to jump, C to crouch. Esc comes back.").at("map:walk"),
     }},
     };

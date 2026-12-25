@@ -5,7 +5,6 @@
 #include "app/pose.hpp"
 #include "ammo.hpp"
 #include "app/editor.hpp"
-#include "app/energy.hpp"
 #include "app/engrave.hpp"
 #include "app/fitbench.hpp"
 #include "app/settings.hpp"
@@ -115,28 +114,6 @@ Matrix swungMatrix(int t) {   // where a swung-out magazine sits on the gun as d
     V2 c = centroidOf(A.design.bodies[t]);
     return MatrixMultiply(poseMatrix(t, c.x, c.y, 0, 0), sideSwing(t));
 }
-// an energy weapon's battery: out of its socket while it's changed (looks only)
-// the battery during a swap: it and every part welded to it (unless it's welded into the gun's own frame) slide out
-static bool batteryPiece(const Design& D, int t, int bi) {
-    if (t == bi) return true;
-    const BodyDef& b = D.bodies[bi];
-    if (b.weld.empty() || D.bodies[t].weld != b.weld) return false;
-    int ci = D.bodyIndex(D.breech.chamber);
-    return !(ci >= 0 && D.bodies[ci].weld == b.weld);   // (welded to the frame: only the battery itself moves)
-}
-static void batteryOffset(int t, Matrix& M) {
-    const Design& D = A.design;
-    if (!D.energy.on || D.energy.battery.empty()) return;
-    int bi = D.bodyIndex(D.energy.battery);
-    if (bi < 0 || !batteryPiece(D, t, bi)) return;
-    float deg = 0, u = energy::batteryOut(D, &deg);
-    if (u <= 0) return;
-    double dx = std::cos(deg * DEG2RAD), dy = -std::sin(deg * DEG2RAD), lo = 1e9, hi = -1e9;
-    for (int i = 0; i < (int)D.bodies.size(); i++)
-        if (batteryPiece(D, i, bi)) for (auto& q : D.bodies[i].pts) { double s = q.x * dx + q.y * dy; lo = std::min(lo, s); hi = std::max(hi, s); }
-    double dist = (hi - lo + 25) * u;
-    M = MatrixMultiply(M, MatrixTranslate((float)(dx * dist) * U, -(float)(dy * dist) * U, 0));
-}
 // (0.10.6) a fitted extended magazine: the gun's magazine part it stands in for (its index), else -1 for that item
 static int swappedMagPart(const fit::Item& it) {
     if (it.att.attach.job != "magazine" || it.site.rfind("g:mag:", 0) != 0) return -1;
@@ -154,7 +131,6 @@ std::vector<RB> renderList() {
             if (A.screen == Screen::Workshop && !partShown(A.design, A.design.bodies[i])) continue;   // (a hidden editor layer)
             V2 c = centroidOf(A.design.bodies[i]);
             Matrix M = poseMatrix((int)i, c.x, c.y, 0, 0);
-            batteryOffset((int)i, M);
             out.push_back({(int)i, M, 0, nullptr});
         }
         return out;
@@ -189,7 +165,6 @@ std::vector<RB> renderList() {
             Matrix R = MatrixMultiply(MatrixMultiply(MatrixTranslate(0, -ay, -az), MatrixRotateX(-(float)b.rollParent->roll)), MatrixTranslate(0, ay, az));
             M = MatrixMultiply(R, M);
         }
-        batteryOffset(t, M);
         out.push_back({t, M, (float)(b.rollParent ? b.rollParent->roll : b.roll), &b});
     }
     return out;
@@ -1087,7 +1062,6 @@ void drawRoundFins(const Cartridge& c, Matrix M, Color col) {
     }
 }
 static void drawCartridgeAt(Vector3 o, Vector3 dir, bool caseOnly = false, float bright = 1.f, const Cartridge* cart = nullptr) {
-    if (A.design.energy.on) return;   // an energy weapon holds no cartridges (its sim copy may still have made some)
     const Cartridge& c = cart ? *cart : A.design.breech.cart;
     RoundMesh& RM = ensureRoundMesh(c);
     Matrix M = MatrixMultiply(alignX(dir), MatrixTranslate(o.x, o.y, o.z));
@@ -1750,11 +1724,10 @@ static void drawSceneImpl(bool gunOnly) {
         if (A.cutaway && cutAwayPart(D, r.tmpl)) return true;  // the near skin: cut away to show the inside
         return A.xray && d.ghost;
     };
-    // heat (0.9.24): a hot barrel glows dull red to orange; an energy weapon's emitter, magnets and fins in its colour of heat
-    double glowBarrel = 0, glowEnergy = 0;
+    // heat (0.9.24): a hot barrel glows dull red to orange
+    double glowBarrel = 0;
     int glowChamber = D.bodyIndex(D.breech.chamber);
-    if (!building && D.energy.on) glowEnergy = std::clamp((energy::heatPct() - 55) / 70, 0.0, 1.0);
-    else if (!building && A.S) glowBarrel = std::clamp((A.S->barrelC - 420) / 380, 0.0, 1.0);
+    if (!building && A.S) glowBarrel = std::clamp((A.S->barrelC - 420) / 380, 0.0, 1.0);
     std::vector<char> hotPiece;   // a gun's barrel: the chamber part and any Barrel-tool barrels, with all welded to them (as heat::barrel)
     if (glowBarrel > 0) {
         hotPiece.assign(D.bodies.size(), 0);
@@ -1763,9 +1736,7 @@ static void drawSceneImpl(bool gunOnly) {
         for (int k = 0; k < (int)D.bodies.size(); k++) if (D.bodies[k].barrel.on) take(k);
     }
     auto glowOf = [&](int i) -> double {
-        if (glowBarrel <= 0 && glowEnergy <= 0) return 0;
-        const BodyDef& b = D.bodies[i];
-        if (glowEnergy > 0) return i == glowChamber || b.magnet || b.heatSink ? glowEnergy : 0;
+        if (glowBarrel <= 0) return 0;
         return i < (int)hotPiece.size() && hotPiece[i] ? glowBarrel : 0;
     };
     // opaque parts
@@ -1976,7 +1947,7 @@ static void drawSceneImpl(bool gunOnly) {
             } else if (!A.S && c.loaded) drawCartridge(c.chamber, c.face, 0, false, c.ownCart ? &c.cart : nullptr, c.hasMuzzle ? &c.muzzle : nullptr);
         }
     }
-    if (br.on && br.hasFace && !A.design.energy.on) {   // (0.10.2) percussion caps: each nipple, the cap on it, and a ramrod at work
+    if (br.on && br.hasFace) {   // (0.10.2) percussion caps: each nipple, the cap on it, and a ramrod at work
         int n = 1 + (int)br.more.size();
         for (int k = 0; k < n; k++) {
             const std::string& cid = k == 0 ? br.chamber : br.more[k - 1].chamber;
@@ -2092,16 +2063,7 @@ static void drawSceneImpl(bool gunOnly) {
         Vector3 m = W3(curMM(fc, fm), 0);
         Vector3 ax = Vector3Normalize(Vector3Subtract(W3(curMM(fc, {fm.x + 1, fm.y}), 0), m));
         float k = A.flash / 0.12f;
-        if (A.design.energy.on) {   // an energy weapon's muzzle glows its shots' colour
-            Color c = energy::colorOf(A.design);
-            BeginBlendMode(BLEND_ADDITIVE);
-            rlDisableDepthMask();
-            DrawSphere(Vector3Add(m, Vector3Scale(ax, 1.0f)), 1.6f * k + 0.5f, Color{(unsigned char)(170 + c.r / 3), (unsigned char)(170 + c.g / 3), (unsigned char)(170 + c.b / 3), 230});
-            DrawSphere(Vector3Add(m, Vector3Scale(ax, 2.2f)), 2.8f * k + 0.6f, Color{c.r, c.g, c.b, 110});
-            DrawSphere(Vector3Add(m, Vector3Scale(ax, 2.2f)), 5.5f * k + 1.2f, Color{c.r, c.g, c.b, 35});
-            rlEnableDepthMask();
-            EndBlendMode();
-        } else {   // (0.9.28, the owner's "more glow"): added light, not paint: a white-hot core, a flame cone, petals of fire
+        {   // (0.9.28, the owner's "more glow"): added light, not paint: a white-hot core, a flame cone, petals of fire
             // round it at a new angle each shot, and a wide soft halo; bigger for a stronger round
             k = std::min(1.f, A.flash / 0.08f);
             float e = (float)std::clamp(std::sqrt(std::max(1.0, br.cart.energy()) / 500.0), 0.7, 2.2);

@@ -2,7 +2,6 @@
 #include <cstdlib>
 #include "map.hpp"
 #include "defaults.hpp"
-#include "netradio.hpp"
 #include "json.hpp"
 
 #include <algorithm>
@@ -573,7 +572,6 @@ static json entJ(const Entity& e) {
     if (e.type == "light") je["light"] = {{"color", c3j(e.color)}, {"power", e.power}, {"range", e.range}, {"cone", e.cone}, {"pitch", e.pitch}};
     if (e.type == "display_pedestal" && !e.playing) je["turns"] = false;
     if (e.type == "light" && !e.label.empty()) je["label"] = e.label;   // (a light's own name)
-    if (e.type == "radio") je["radio"] = {{"label", e.label}, {"volume", e.power}, {"reach", e.range}, {"on", e.playing}};
     if (!e.parts.empty()) { json ps = json::array(); for (auto& b : e.parts) ps.push_back(brushJ(b)); je["parts"] = ps; }
     if (!e.items.empty()) { json is = json::array(); for (auto& k : e.items) is.push_back(entJ(k)); je["items"] = is; }
     if (e.mass > 0) je["mass"] = e.mass;
@@ -600,17 +598,10 @@ static Entity entFromJ(const json& je) {
         e.pitch = std::clamp(jl.value("pitch", -90.0), -90.0, 90.0);
     }
     if (e.type == "light") e.label = je.value("label", "");
-    if (je.contains("radio") && je["radio"].is_object()) {
-        auto& jr = je["radio"];
-        e.label = jr.value("label", "");
-        e.power = std::clamp(jr.value("volume", 0.6), 0.0, 1.0);
-        e.range = std::clamp(jr.value("reach", 20.0), 2.0, 200.0);
-        e.playing = jr.value("on", true);
-    }
     if (je.contains("parts") && je["parts"].is_array())
         for (auto& jb : je["parts"]) { Brush b; if (brushFromJ(jb, b)) e.parts.push_back(b); }
     if (je.contains("items") && je["items"].is_array())
-        for (auto& k : je["items"]) e.items.push_back(entFromJ(k));
+        for (auto& k : je["items"]) if (k.value("type", "") != "radio") e.items.push_back(entFromJ(k));
     e.mass = std::max(0.0, je.value("mass", 0.0));
     return e;
 }
@@ -719,7 +710,7 @@ bool mapFromJson(const std::string& s, Map& out) {
             if (j["career"].contains("store")) zr(j["career"]["store"], m.store);
             m.roofY = j["career"].value("roof", 0.0);
         }
-        for (auto& je : j.value("entities", json::array())) m.ents.push_back(entFromJ(je));
+        for (auto& je : j.value("entities", json::array())) if (je.value("type", "") != "radio") m.ents.push_back(entFromJ(je));   // (radios: gone in 0.10.34)
         if (j.contains("npcs") && j["npcs"].is_object())
             for (auto& [name, v] : j["npcs"].items()) m.npcs.push_back({name, v.dump()});
         if (j.contains("npcGuns") && j["npcGuns"].is_object())
@@ -1200,11 +1191,6 @@ static Map builtinRangeInCode() {
         shelf.items.push_back(item("box", {0, 0.08, 0.1}, 0));
         shelf.items.push_back(item("bucket", {0, 1.34, 0.22}, 0));
         m.ents.push_back(shelf);
-        Entity radio;   // on top of the shelf: a radio playing an internet station (F at it to tune it or switch it off)
-        radio.type = "radio"; radio.pos = {-7.6, 1.78, -7.2}; radio.yaw = 0;
-        radio.ref = netradio::builtinStations()[0].url; radio.label = netradio::builtinStations()[0].name;
-        radio.power = 0.45; radio.range = 18; radio.playing = true;
-        m.ents.push_back(radio);
         Entity table = piece(builtinFurniture(), "table");
         table.pos = {-6.9, 0, -9.6}; table.yaw = 0;
         m.ents.push_back(table);

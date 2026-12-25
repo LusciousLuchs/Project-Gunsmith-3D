@@ -328,11 +328,6 @@ std::unique_ptr<Sim> build(const Design& design) {
     S->design = design;
     syncBarrels(S->design);  // barrels drawn with the Barrel tool set the chambers and muzzles
     sideMagsForSim(S->design);   // magazines swung out to the side: fed across the gun
-    if (S->design.energy.on) {   // an energy weapon: no cartridge in the physics; its parts are its looks, held as drawn
-        S->design.breech.on = false; S->design.breech.hasFace = false; S->design.breech.hasMuzzle = false;
-        for (auto& b : S->design.bodies) { b.fixed = true; b.magazine = false; }   // (no rounds anywhere in it)
-        S->design.joints.clear();
-    }
     S->fcgOk = hasFireControl(S->design);
     if (S->design.breech.on) { heat::Barrel hb = heat::barrel(S->design); S->barrelPer = hb.perShot; S->barrelCool = hb.cool; }
     Sim& s = *S;

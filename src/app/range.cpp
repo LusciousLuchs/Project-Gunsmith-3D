@@ -6,12 +6,10 @@
 // swings more slowly, and one held in one hand kicks more than one in the shoulder.
 #include "autoanim.hpp"
 #include "app/range.hpp"
-#include "app/energy.hpp"
 #include "heat.hpp"
 #include "muzzle.hpp"
 #include "ammo.hpp"
 #include "app/ao.hpp"
-#include "app/radio.hpp"
 #include "app/doors.hpp"
 #include "app/furnish.hpp"
 #include "core/penetrate.hpp"
@@ -52,11 +50,11 @@ using gmap::V3;
 double segSeg(V3 p1, V3 q1, V3 p2, V3 q2, double* tOut);   // the closest two segments come (below)
 
 namespace {
-struct Bullet { V3 p, v; double k = 0, travelled = 0, life = 0; double mass = 0.008; int npc = -1; double dmg = 0; double dia = 0.009; int ek = 0; Color col{};
+struct Bullet { V3 p, v; double k = 0, travelled = 0, life = 0; double mass = 0.008; int npc = -1; double dmg = 0; double dia = 0.009;
     // (0.10.17) bigger projectiles: a rocket's motor, an explosive fill and its fuze, a tracer, what it looks like in the air
     double thrust = 0, burn = 0, delay = 0, mdot = 0;   // N, s left burning, s before it lights, kg/s
     Blast blast; double fuzeT = 0, arm = 0;             // goes off on a hit past `arm` m, or at fuzeT s in the air (0: never)
-    bool tracer = false; double len = 0; Color body{}; float puffT = 0; };   // ek: an energy shot (1 plasma, 2 bolt), no drop, glowing in col   // dia: the bullet's, m (how far it gets through wood)   // dmg: an NPC gun's set damage to you (0: by energy)   // npc: fired by that NPC (-1: by you)
+    bool tracer = false; double len = 0; Color body{}; float puffT = 0; };   // dia: the bullet's, m (how far it gets through wood)   // dmg: an NPC gun's set damage to you (0: by energy)   // npc: fired by that NPC (-1: by you)
 struct Impact { V3 p, n; bool steel = false; double r = 0.005; int tgt = -1; };   // tgt: a hole in a moving target (p is then from its middle)
 struct Target { V3 c, n; double size = 0.6; V3 base; double travel = 0, speed = 0, phase = 0; };   // travel > 0: it slides side to side
 
@@ -112,7 +110,6 @@ struct Range {
     double lagYaw = 0, lagPitch = 0;     // the gun trailing the view: a heavy gun swings late
     double kickPitch = 0, kickYaw = 0, kickBack = 0, kickVel = 0;
     std::vector<Bullet> bullets;
-    bool beamOn = false; V3 beamA, beamB; bool beamHit = false; float beamScorch = 0;   // an energy weapon's beam this frame
     std::vector<Impact> impacts;
     // (0.10.17) explosions and smoke: a blast's fireball, puffs of smoke and dust (rocket trails, back-blast, blasts)
     struct Boom { V3 p; float t = 0, r = 1; };
@@ -557,92 +554,6 @@ void fireBullets(int chamber) {
     if (gDemo.on) gDemo.shots++;
 }
 
-// An energy weapon's shot (or a scatter's spread of them): out of the muzzle along the bore, straight, glowing. Its damage
-// is set by the player, so its "mass" is whatever gives that damage at its speed (bulletDamage: energy / 20).
-static void muzzleRay(V3& m, V3& dir) {
-    const auto& br = A.design.breech;
-    int ci = A.design.bodyIndex(br.chamber);
-    float zc = ci >= 0 ? bodyZ(ci) : 0;
-    m = gunToMap(br.muzzle, zc);
-    dir = gmap::norm(m - gunToMap(br.face, zc));
-}
-void fireEnergy() {
-    if (!R.placed) return;
-    const EnergyDef& en = A.design.energy;
-    V3 m, dir; muzzleRay(m, dir);
-    V3 side = gmap::norm(gmap::cross(dir, {0, 1, 0})), upv = gmap::cross(side, dir);
-    double err = (1 - R.aim) * (R.twoHands ? 0.035 : 0.045);   // (from the hip, as with any gun)
-    dir = gmap::norm(dir + side * rnd((float)err) + upv * rnd((float)err));
-    side = gmap::norm(gmap::cross(dir, {0, 1, 0})); upv = gmap::cross(side, dir);
-    int n = en.kind == "scatter" ? std::max(1, en.pellets) : 1;
-    float spr = (float)(en.spread * DEG2RAD * 0.5);
-    double v = en.speed;
-    bool rail = en.kind == "rail";
-    heat::Rail rl;
-    if (rail) { rl = heat::rail(A.design, energy::heatPct()); v = rl.velocity; }
-    for (int i = 0; i < n; i++) {
-        V3 d = gmap::norm(dir + side * rnd(spr) + upv * rnd(spr));
-        Bullet b;
-        b.p = m; b.v = d * v; b.k = 0; b.mass = 40 * en.damage / std::max(1.0, v * v); b.dia = 0.01;
-        b.ek = en.kind == "plasma" ? 1 : 2; b.col = energy::colorOf(A.design);
-        if (rail) {   // a real slug: it drops and slows like a bullet, and hits with its own energy
-            b.ek = 3; b.mass = en.slugGrams / 1000;
-            b.dia = std::cbrt(6 * b.mass / (3.14159 * 7850));
-            b.k = 0.5 * 1.2 * 0.3 * 3.14159 * b.dia * b.dia / 4 / std::max(1e-4, b.mass);
-        }
-        R.bullets.push_back(b);
-    }
-    A.flash = 0.05f;
-    if (rail) {   // its slug's push, all of it
-        double kv = en.slugGrams / 1000 * v / std::max(0.3, R.mass);
-        R.kickVel += kv * (R.twoHands ? 0.9 : 1.7) * 0.045 * R.recoilK;
-        R.kickBack = std::min(0.08, R.kickBack + kv * 0.006);
-    } else R.kickVel += 0.012 * std::sqrt(std::max(1.0, en.damage * n) / 25.0) / std::max(0.5, R.mass);   // (a little kick: it's magic, not powder)
-    R.shots++;
-    if (gDemo.on) gDemo.shots++;
-    energy::shotSound(A.design);
-    npcai::hear(R.actors, R.pl.feet, 20);
-}
-// the beam: from the muzzle to whatever it meets first, burning it for as long as it's held there
-static void beamTick(double dt) {
-    R.beamOn = false;
-    if (!R.placed || !energy::beaming()) return;
-    V3 m, dir; muzzleRay(m, dir);
-    double L = 300;
-    gmap::Hit mh = gmap::rayMap(R.map, m, dir, L, true);
-    if (mh.brush >= 0) L = mh.t;
-    double dtD = doors::ray(R.map, m, dir, L);
-    if (dtD >= 0 && dtD < L) L = dtD;
-    int ha = -1, hb = -1; double bestS = 2;
-    for (size_t ai = 0; ai < R.actors.size(); ai++) {
-        const auto& act = R.actors[ai];
-        if (act.dead) continue;
-        for (auto& nb : npcai::bones(act)) {
-            double sAlong;
-            if (segSeg(m, m + dir * L, nb.a, nb.b, &sAlong) < nb.r && sAlong < bestS) { bestS = sAlong; ha = (int)ai; hb = nb.bone; }
-        }
-    }
-    bool npc = ha >= 0;
-    if (npc) L *= bestS;
-    R.beamOn = true; R.beamA = m; R.beamB = m + dir * L; R.beamHit = npc || mh.brush >= 0 || dtD >= 0;
-    if (npc) {
-        auto& act = R.actors[ha];
-        const NpcBone& bone = act.def.bones[hb];
-        double dmg = A.design.energy.damage * dt * (bone.vital ? 2 : 1) * (1 - std::clamp(bone.armor, 0.0, 1.0));
-        if (npcai::hurt(act, dmg, dir)) { R.feed = "Killed the " + act.def.name; R.feedT = 3; }
-        R.lastHit = "Burning the " + act.def.name + ": " + bone.name; R.lastHitT = 0.5;
-    }
-    R.beamScorch += (float)dt;
-    if (R.beamHit && !npc && R.beamScorch > 0.06f) {   // it leaves a scorched trail where it's dragged
-        R.beamScorch = 0;
-        V3 n = mh.brush >= 0 ? mh.n : gmap::norm(-dir);
-        R.impacts.push_back({R.beamB, n, false, 0.007});
-        if (R.impacts.size() > 600) R.impacts.erase(R.impacts.begin());
-    }
-    energy::beamSound(A.design, (float)dt);
-    npcai::hear(R.actors, R.pl.feet, 10);
-}
-
 // A bullet at `at` going along `dir` through `thick` m of wood: if it gets through, it's put just past the far side,
 // slower and turned a little (more the more it lost), and true; false if it stops inside.
 static bool throughWood(Bullet& b, V3 at, V3 dir, double thick) {
@@ -906,7 +817,7 @@ void stepBullets(double dt) {
     for (auto& b : R.bullets) {
         for (int s = 0; s < sub && b.life >= 0; s++) {
             double sp = gmap::len(b.v);
-            V3 acc = b.ek && b.ek != 3 ? V3{0, 0, 0} : V3{0, -9.81, 0} - b.v * (b.k * sp);   // (energy shots fly straight; a railgun's slug doesn't)
+            V3 acc = V3{0, -9.81, 0} - b.v * (b.k * sp);
             if (b.thrust > 0 && b.burn > 0) {   // (0.10.17) a rocket's motor: once it's lit, it pushes along its way, lighter as it burns
                 if (b.delay > 0) b.delay -= h;
                 else {
@@ -987,7 +898,7 @@ void stepBullets(double dt) {
                         V3 dh, de; doors::slab(R.map, doorHit, dh, de);
                         V3 n = gmap::norm(V3{-(de.z - dh.z), 0, de.x - dh.x});
                         double thick = pen::DOOR_THICK / std::max(0.05, std::fabs(gmap::dot(n, dir)));
-                        if ((!b.ek || b.ek == 3) && throughWood(b, b.p + dir * doorT, dir, thick)) continue;
+                        if (throughWood(b, b.p + dir * doorT, dir, thick)) continue;
                     } else { R.lastHit = "Ding! (a steel door)"; R.lastHitT = 1.2; }
                     b.travelled += doorT;
                     bulletEnds(b, b.p + dir * doorT, dir * -1.0);
@@ -1025,7 +936,7 @@ void stepBullets(double dt) {
                         R.lastHit = what + "  at " + d;
                         R.lastHitT = 3;
                     }
-                    if (pen::woodLike(mn) && (!b.ek || b.ek == 3)) {   // wood: through it if it's thin enough, out the other side slower
+                    if (pen::woodLike(mn)) {   // wood: through it if it's thin enough, out the other side slower
                         V3 dir = step * (1 / L);
                         double thick = pen::brushExit(R.map.brushes[hit.brush], at, dir);
                         if (b.blast.radius <= 0 && throughWood(b, at, dir, thick)) {   // (an explosive one goes off on it)
@@ -1111,10 +1022,6 @@ static int loadOpenChambers(sim::Sim& S) {
 }
 void reload() {
     if (!A.S) return;
-    if (A.design.energy.on) {   // an energy weapon: a fresh battery (as many as you like), or it recharges itself
-        if (!energy::swap(A.design)) toast("Its power is inside: it recharges itself when you stop firing.");
-        return;
-    }
     if (R.reserve <= 0) { toast("Out of ammunition: find an ammo box."); return; }
     auto& S = *A.S;
     if (muzzle::anyMuzzle(S)) {   // (0.10.2) loaded from the muzzle, step by step: a load from the reserve for each empty bore
@@ -1160,8 +1067,6 @@ bool inRange() { return A.screen == Screen::Range; }
 // the gun now in your hands (A.design / A.S): how it sits, how heavy it is, where its sights are
 static void armGun() {
     R.kickPitch = R.kickYaw = R.kickBack = R.kickVel = 0;
-    if (A.design.energy.on) energy::reset(A.design);   // (a fresh battery)
-    if (const char* h = std::getenv("GUNSMITH_HEAT")) energy::setHeat(std::atof(h));   // (screenshots) how hot it starts
     A.shells.clear(); A.flungClips.clear(); A.puffs.clear();
     if (!A.S || A.design.bodies.empty()) { R.twoHands = false; R.mass = 0.3; return; }
     R.twoHands = heldWith(A.design) == "two hands";
@@ -1488,7 +1393,7 @@ void rangeSpawnerWindow() {
     ImGui::SeparatorText("Your blueprints");
     std::error_code ec;
     std::vector<std::string> files;
-    for (const char* dir : {GUNS_DIR, ENERGY_DIR})
+    for (const char* dir : {GUNS_DIR})
         for (auto& e : std::filesystem::directory_iterator(dir, ec)) if (e.path().extension() == ".json") files.push_back(e.path().string());
     std::sort(files.begin(), files.end());
     for (auto& f : files) {
@@ -1568,19 +1473,6 @@ static void stepStab(float dt) {
 void rangeUpdate(float dt, bool modal) {
     static bool holdFire = false, skipLook = false;
     if (modal) {   // paused: the mouse is free for the menu (once: freeing it also puts it in the middle), the trigger let go
-        if (IsCursorHidden()) EnableCursor();
-        if (A.S) { A.S->trigger = false; sim::setKey(*A.S, "fire", false); }
-        holdFire = true; skipLook = true;
-        return;
-    }
-    radioListen(R.map, gmap::playerEye(R.pl, R.map), gmap::playerForward(R.pl));   // (radios on the range: heard from where you stand)
-    if (const char* e = std::getenv("GUNSMITH_RANGERADIO")) {   // (screenshots) the first radio's window open; its state printed
-        static int fr = 0;
-        int ri = -1; for (int i = 0; i < (int)R.map.ents.size(); i++) if (R.map.ents[i].type == "radio") { ri = i; break; }
-        if (ri >= 0 && ++fr == 2 && std::atoi(e) == 1) radioOpen(&R.map, ri);
-        if (ri >= 0 && fr % 60 == 0) { double l, r; radioLevels(l, r); std::printf("RADIO %s | %s | ears L %.4f R %.4f | yaw %.0f\n", radioState(R.map.ents[ri]).c_str(), radioSong(R.map.ents[ri]).c_str(), l, r, R.pl.yaw * 57.3); }
-    }
-    if (radioWindowOpen()) {   // tuning a radio: the mouse is for its window
         if (IsCursorHidden()) EnableCursor();
         if (A.S) { A.S->trigger = false; sim::setKey(*A.S, "fire", false); }
         holdFire = true; skipLook = true;
@@ -1726,12 +1618,7 @@ void rangeUpdate(float dt, bool modal) {
             }
             propUse = true;
         }
-        int radio = (!propUse && R.carry < 0 && lookProp < 0 && ground < 0 && ammo < 0 && spawner < 0 && crate < 0) ? radioFacing(R.map, gmap::playerEye(R.pl, R.map), gmap::playerForward(R.pl)) : -1;
-        if (radio >= 0) {
-            R.prompt = std::string(keyName(keyOf(Act::Use))) + ": the radio";
-            if (actPressed(Act::Use)) { radioOpen(&R.map, radio); EnableCursor(); return; }
-        }
-        int door = (!propUse && radio < 0 && ground < 0 && ammo < 0 && spawner < 0 && crate < 0) ? doors::facing(R.map, gmap::playerEye(R.pl, R.map), gmap::playerForward(R.pl)) : -1;
+        int door = (!propUse && ground < 0 && ammo < 0 && spawner < 0 && crate < 0) ? doors::facing(R.map, gmap::playerEye(R.pl, R.map), gmap::playerForward(R.pl)) : -1;
         if (door >= 0) R.prompt = std::string(keyName(keyOf(Act::Use))) + (doors::isOpen(R.map, door) ? ": shut the door" : ": open the door");
         if (door >= 0 && actPressed(Act::Use)) doors::toggle(R.map, door, R.pl.feet);
         else if (actPressed(Act::Use) && !propUse) {
@@ -1870,16 +1757,6 @@ void rangeUpdate(float dt, bool modal) {
         if (std::getenv("GUNSMITH_RANGEHOLD")) trig = true;   // (screenshots) the trigger held down
         S.trigger = trig;
         sim::setKey(S, "fire", trig);
-        if (A.design.energy.on) {   // an energy weapon: the trigger fires its shots, not a cartridge in the physics
-            S.trigger = false; sim::setKey(S, "fire", false);
-            static bool held = false;
-            bool pressed = trig && !held;
-            held = trig;
-            if (std::getenv("GUNSMITH_RANGEAUTOFIRE") && energy::charge() < 1 && !energy::swapping()) reload();
-            int n = energy::tick(A.design, dt, trig && R.placed, pressed && R.placed);   // (not before it's in your hands)
-            for (int i = 0; i < n; i++) fireEnergy();
-            beamTick(dt);
-        } else R.beamOn = false;
         if (R.stripWhenOpen) {
             if (R.reserve <= 0 || sim::benchStrip(S, R.reserve) > 0 || !sim::animPlaying(S)) R.stripWhenOpen = false;
         }
@@ -2213,37 +2090,6 @@ static void drawRangeThings() {
             DrawTriangle3D(rv(o), rv(o + s * (im.r * std::cos(a1)) + t * (im.r * std::sin(a1))), rv(o + s * (im.r * std::cos(a0)) + t * (im.r * std::sin(a0))), c);
         }
     }
-    // energy shots and the beam: glowing, added onto whatever's behind them
-    bool anyGlow = R.beamOn;
-    for (auto& b : R.bullets) anyGlow = anyGlow || b.ek;
-    if (anyGlow) {
-        BeginBlendMode(BLEND_ADDITIVE);
-        rlDisableDepthMask();
-        for (auto& b : R.bullets) {
-            if (!b.ek) continue;
-            Color c = b.col, core{(unsigned char)(150 + c.r * 105 / 255), (unsigned char)(150 + c.g * 105 / 255), (unsigned char)(150 + c.b * 105 / 255), 255};
-            double sp = gmap::len(b.v);
-            V3 d = b.v * (1 / std::max(1e-6, sp));
-            if (b.ek == 1) {   // plasma: a ball with a halo and a short tail
-                DrawSphere(rv(b.p), 0.035f, core);
-                DrawSphere(rv(b.p), 0.075f, Color{c.r, c.g, c.b, 120});
-                DrawCylinderEx(rv(b.p - d * std::min(0.35, b.travelled)), rv(b.p), 0.01f, 0.05f, 8, Color{c.r, c.g, c.b, 70});
-            } else {           // a bolt: a streak along its way
-                double len = std::min(0.9, b.travelled);
-                DrawCylinderEx(rv(b.p - d * len), rv(b.p), 0.006f, 0.008f, 6, core);
-                DrawCylinderEx(rv(b.p - d * len), rv(b.p), 0.016f, 0.022f, 8, Color{c.r, c.g, c.b, 90});
-            }
-        }
-        if (R.beamOn) {
-            Color c = energy::colorOf(A.design), core{(unsigned char)(150 + c.r * 105 / 255), (unsigned char)(150 + c.g * 105 / 255), (unsigned char)(150 + c.b * 105 / 255), 255};
-            float w = 1 + 0.15f * (float)std::sin(R.t * 70);
-            DrawCylinderEx(rv(R.beamA), rv(R.beamB), 0.005f * w, 0.005f * w, 6, core);
-            DrawCylinderEx(rv(R.beamA), rv(R.beamB), 0.016f * w, 0.02f * w, 10, Color{c.r, c.g, c.b, 90});
-            if (R.beamHit) { DrawSphere(rv(R.beamB), 0.05f * w, Color{c.r, c.g, c.b, 160}); DrawSphere(rv(R.beamB), 0.02f, core); }
-        }
-        rlEnableDepthMask();
-        EndBlendMode();
-    }
     // NPCs standing on the map, gun spawners, guns on the ground
     for (auto& a : R.actors) {
         if (!a.dead) {
@@ -2275,7 +2121,6 @@ static void drawRangeThings() {
     for (auto& e : R.map.ents) if (e.type == "attachment_crate") drawAttachmentCrate(rv(e.pos), (float)e.yaw);
     for (auto& e : R.map.ents) if (e.type == "ammo_box") drawAmmoBox(rv(e.pos), (float)e.yaw);
     for (auto& e : R.map.ents) if (e.type == "weapon_crate") drawWeaponCrate(rv(e.pos), (float)e.yaw);
-    for (auto& e : R.map.ents) if (e.type == "radio") drawRadio(rv(e.pos), (float)e.yaw, Color{0, 0, 0, 0}, e.playing);
     for (size_t i = 0; i < R.ground.size(); i++)   // guns lying on the floor, a shelf, a table
         drawDesignModel("ground:" + std::to_string(i), R.ground[i].d, gunItemMatrix(R.ground[i].d, R.ground[i].pos, R.ground[i].yaw));
     drawProps();
@@ -2350,7 +2195,7 @@ static std::vector<Lamp> gunLamps() {
         L.cosCone = (float)std::cos(half * 1.15);
         out.push_back(L);
     }
-    {   // energy shots light what they pass (the first few), and the beam where it lands
+    {   // blasts and burning rockets light what they pass
         auto lamp = [&](V3 p, Color c, float power, float range) {
             Lamp L;
             L.pos[0] = (float)p.x; L.pos[1] = (float)p.y; L.pos[2] = (float)p.z;
@@ -2359,23 +2204,9 @@ static std::vector<Lamp> gunLamps() {
             out.push_back(L);
         };
         int n = 0;
-        for (auto& b : R.bullets) if (b.ek && n < 4) { lamp(b.p, b.col, b.ek == 1 ? 3.f : 1.2f, b.ek == 1 ? 6.f : 3.f); n++; }
         for (auto& b : R.booms) if (n < 6) { float u = 1 - b.t / 0.6f; lamp(b.p, Color{255, 170, 90, 255}, 30 * u * u * b.r, 4 + b.r * 3); n++; }   // (0.10.17) blasts light the place up
         for (auto& b : R.bullets) if (n < 6 && ((b.thrust > 0 && b.burn > 0 && b.delay <= 0) || b.tracer)) { lamp(b.p, Color{255, 150, 70, 255}, 1.5f, 5.f); n++; }
-        if (R.beamOn) lamp(R.beamB, energy::colorOf(A.design), 2.5f, 4.f);
     }
-    if (A.flash > 0 && A.design.energy.on) {   // an energy weapon's muzzle glows its own colour
-        const auto& br = A.design.breech;
-        int ci = A.design.bodyIndex(br.chamber);
-        V3 m = gunToMap(br.muzzle, ci >= 0 ? bodyZ(ci) : 0);
-        Color c = energy::colorOf(A.design);
-        Lamp L;
-        L.pos[0] = (float)m.x; L.pos[1] = (float)m.y; L.pos[2] = (float)m.z;
-        L.col[0] = c.r / 255.f; L.col[1] = c.g / 255.f; L.col[2] = c.b / 255.f;
-        L.power = (float)(4 * std::min(1.0, A.flash / 0.05));
-        L.range = 6;
-        out.push_back(L);
-    } else
     if (A.flash > 0 && R.flashK > 0) {   // the muzzle flash lights the room for a moment
         const auto& br = A.design.breech;
         int ci = A.design.bodyIndex(br.chamber);
@@ -2743,85 +2574,25 @@ void rangeHud() {
     if (!A.S) return;
     auto& S = *A.S;
     char b[128];
-    if (A.design.energy.on) {   // an energy weapon: its charge, and its battery (as many as you like) or its own power
-        const EnergyDef& e = A.design.energy;
-        int n = energy::shown(A.design);
-        int cap = e.kind == "rail" ? heat::rail(A.design).shots : e.shots;
-        std::snprintf(b, sizeof b, "%d / %d", n, cap);
-        float w = viewTextWidth(b, 30);
-        Color cc = energy::colorOf(A.design);
-        {   // heat: a bar over the count, blue to yellow to red; the cut-out and melting said in words
-            double hp = energy::heatPct();
-            heat::Energy he = heat::energy(A.design);
-            float bw = 180, bx = W - bw - 36, by = H - 128;
-            DrawRectangleRounded({bx - 2, by - 2, bw + 4, 12}, 0.4f, 4, Color{20, 23, 28, 170});
-            float f = (float)std::clamp(hp / std::max(100.0, he.meltAt), 0.0, 1.0);
-            Color hc = hp < 60 ? Color{90, 170, 255, 230} : hp < 100 ? Color{255, 200, 80, 240} : Color{255, 80, 60, 250};
-            DrawRectangleRounded({bx, by, bw * f, 8}, 0.4f, 4, hc);
-            float cut = (float)(100 / std::max(100.0, he.meltAt));
-            DrawRectangle((int)(bx + bw * cut), (int)by - 3, 2, 14, Color{235, 238, 242, 200});
-            const char* ht = energy::melted() ? "MELTED: it's broken" : energy::venting() ? "OVERHEATED: cooling down" : hp >= 100 ? "TOO HOT: misfiring, near melting" : hp >= 75 ? "hot" : "heat";
-            std::snprintf(b, sizeof b, "%s  %.0f%%", ht, hp);
-            viewText(b, W - viewTextWidth(b, 13) - 36, by - 18, 13, hp >= 100 || energy::melted() ? Color{255, 110, 90, 245} : Color{200, 204, 212, 200});
-            std::snprintf(b, sizeof b, "%d / %d", n, cap);
-        }
-        viewText(b, W - w - 36, H - 70, 30, n * 4 <= cap ? Color{255, 120, 100, 240} : Color{(unsigned char)(150 + cc.r * 105 / 255), (unsigned char)(150 + cc.g * 105 / 255), (unsigned char)(150 + cc.b * 105 / 255), 245});
-        const char* t = energy::swapping() ? "changing the battery..." : e.power == "internal" ? (n < cap ? "recharging when you stop firing" : "its own power")
-                      : n < 1 ? "battery flat: R for a fresh one" : "battery";
-        viewText(t, W - viewTextWidth(t, 12) - 36, H - 32, 12, Color{200, 204, 212, 200});
-        viewText(energyKindName(e.kind), W - viewTextWidth(energyKindName(e.kind), 15) - 36, H - 96, 15, Color{200, 204, 212, 200});
-        std::snprintf(b, sizeof b, "%s   %d shot%s", A.design.name.c_str(), R.shots, R.shots == 1 ? "" : "s");
-        viewText(b, 24, H - 32, 13, Color{235, 238, 242, 220});
-        if (R.lastHitT > 0) {
-            float a = std::min(1.f, R.lastHitT), tw = viewTextWidth(R.lastHit.c_str(), 18);
-            viewText(R.lastHit.c_str(), cx - tw / 2, cy + 40, 18, Color{255, 220, 120, (unsigned char)(255 * a)});
-        }
-        if (CFG.hints) {
-            const char* help = e.power == "battery" ? "Left mouse fires, right mouse aims.  R changes the battery, I inspects, V stabs or hits.  Wheel: change guns, G drops, F uses.  Esc for the menu."
-                                                    : "Left mouse fires, right mouse aims.  I inspects, V stabs or hits.  Wheel: change guns, G drops, F uses.  Esc for the menu.";
-            float hw = viewTextWidth(help, 13);
-            DrawRectangleRounded({cx - hw / 2 - 12, 14, hw + 24, 24}, 0.4f, 6, Color{20, 23, 28, 150});
-            viewText(help, cx - hw / 2, 19, 13, Color{235, 238, 242, 230});
-        }
-        return;
-    }
-    // rounds: in the magazine, and one in the chamber
-    sim::Body* M = sim::seatedMag(S);
-    int inMag = M ? M->rounds : 0;
-    for (auto& x : S.bodies) if (x.builtInMag && !x.gone) inMag = x.rounds;
-    bool cyl = sim::hasCylinder(S);   // a revolver: what's in the cylinder
-    if (cyl) std::snprintf(b, sizeof b, "%d / %d", sim::cylinderLive(S), (int)S.cyl.size());
-    else std::snprintf(b, sizeof b, "%d%s", inMag, S.chambered ? " + 1" : "");
-    float fs = 30;
-    float w = viewTextWidth(b, fs);
-    viewText(b, W - w - 36, H - 70, fs, Color{240, 242, 245, 240});
-    const char* mag = cyl ? (sim::cylinderLive(S) > 0 ? "in the cylinder" : "empty: R to reload")
-                    : M || S.chambered ? (M ? "in the magazine, + in the chamber" : "in the chamber") : "empty: R to reload";
+    // (0.10.34, the owner's) no round count on screen: you keep count yourself, or look at the gun (its own ammo counter
+    // part, if it has one)
     if (!S.design.breech.selector.empty()) {   // the selector's position (J turns it)
         const std::string& m = S.design.breech.fireMode;
         std::string t = m == "safe" ? "SAFE" : m == "semi" ? "SEMI" : m == "burst" ? TextFormat("BURST %d", S.design.breech.burst) : "AUTO";
-        viewText(t.c_str(), W - viewTextWidth(t.c_str(), 15) - 36, H - 116, 15, m == "safe" ? Color{120, 200, 120, 230} : Color{245, 140, 50, 235});
-    } else if (!S.fcgOk) viewText("NO FIRE CONTROL", W - viewTextWidth("NO FIRE CONTROL", 15) - 36, H - 116, 15, Color{255, 120, 100, 235});
-    {   // what you carry besides
-        std::string rs = TextFormat("%d spare", R.reserve);
-        Color rc = R.reserve == 0 ? Color{255, 120, 100, 240} : R.reserve < R.reserveMax / 5 ? Color{255, 200, 90, 230} : Color{200, 204, 212, 200};
-        viewText(rs.c_str(), W - viewTextWidth(rs.c_str(), 15) - 36, H - 96, 15, rc);
-        if (R.reserve == 0) mag = "no spare ammunition: find an ammo box";
-    }
-    std::string mlWords;
+        viewText(t.c_str(), W - viewTextWidth(t.c_str(), 15) - 36, H - 58, 15, m == "safe" ? Color{120, 200, 120, 230} : Color{245, 140, 50, 235});
+    } else if (!S.fcgOk) viewText("NO FIRE CONTROL", W - viewTextWidth("NO FIRE CONTROL", 15) - 36, H - 58, 15, Color{255, 120, 100, 235});
     if (muzzle::anyMuzzle(S)) {   // (0.10.2) a muzzle loader: what's down the bore, or the step being done
-        mlWords = muzzle::busy(S) ? muzzle::doing(S) : muzzle::state(S, 0);
+        std::string mlWords = muzzle::busy(S) ? muzzle::doing(S) : muzzle::state(S, 0);
         if (S.handCocked && !muzzle::busy(S)) mlWords += S.cocked ? ", cocked" : ", hammer down (B cocks)";
         if (!muzzle::busy(S) && !S.chambered) mlWords += ": R to load";
-        mag = mlWords.c_str();
+        viewText(mlWords.c_str(), W - viewTextWidth(mlWords.c_str(), 12) - 36, H - 32, 12, Color{200, 204, 212, 200});
     }
-    viewText(mag, W - viewTextWidth(mag, 12) - 36, H - 32, 12, Color{200, 204, 212, 200});
     if (S.barrelC > 120 || S.barrelRuined) {   // heat (0.9.24): the barrel's temperature once it's warm
         std::string t = S.barrelRuined ? TextFormat("BARREL RUINED  %.0f\xc2\xb0" "C", S.barrelC)
                       : S.barrelC > heat::FAILS ? TextFormat("TOO HOT: MISFIRING  %.0f\xc2\xb0" "C", S.barrelC)
                       : S.barrelC > heat::HOT ? TextFormat("BARREL HOT  %.0f\xc2\xb0" "C", S.barrelC) : TextFormat("barrel %.0f\xc2\xb0" "C", S.barrelC);
         Color tc = S.barrelRuined || S.barrelC > heat::FAILS ? Color{255, 90, 70, 245} : S.barrelC > heat::HOT ? Color{255, 170, 70, 240} : Color{200, 204, 212, 200};
-        viewText(t.c_str(), W - viewTextWidth(t.c_str(), 13) - 36, H - 140, 13, tc);
+        viewText(t.c_str(), W - viewTextWidth(t.c_str(), 13) - 36, H - 82, 13, tc);
     }
     std::snprintf(b, sizeof b, "%s   %d shot%s", A.design.name.c_str(), R.shots, R.shots == 1 ? "" : "s");
     viewText(b, 24, H - 32, 13, Color{235, 238, 242, 220});

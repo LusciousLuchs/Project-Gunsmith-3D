@@ -35,7 +35,6 @@ double sunkIn(sim::Body& q, sim::Body& p) {
 
 std::vector<MechProblem> liveProblems(const Design& d, double seconds) {
     std::vector<MechProblem> out;
-    if (d.energy.on) return out;   // (energy weapons hold every part fixed)
     auto S = sim::build(d);
     if (!S) return out;
     sim::Sim& s = *S;

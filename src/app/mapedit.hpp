@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-enum class MTool { Select, Box, Wedge, Cylinder, Stairs, Clip, Start, Npc, Spawner, Armor, Crate, Light, Ammo, Weapons, Station, Door, Target, Furniture, Prop, Radio, Pyramid, Cone, Sphere, Tripod };
+enum class MTool { Select, Box, Wedge, Cylinder, Stairs, Clip, Start, Npc, Spawner, Armor, Crate, Light, Ammo, Weapons, Station, Door, Target, Furniture, Prop, Pyramid, Cone, Sphere, Tripod };
 
 struct MapEd {
     std::string doorStyle = "wood";       // the Door tool: wood, metal, glass

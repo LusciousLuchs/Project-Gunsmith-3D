@@ -46,7 +46,7 @@ void migrateCareer() {
         if (fs::exists(root + "/workshop.gsmap", ec)) fs::rename(root + "/workshop.gsmap", to + "/workshop.gsmap", ec);
     }
 }
-bool retiredSlot(const std::string& name) {   // a Neon city save: that career is gone (energy weapons are sandbox only)
+bool retiredSlot(const std::string& name) {   // a Neon city save: that career is gone
     std::ifstream in(careerRoot() + "/" + name + "/career.json");
     std::stringstream ss; ss << in.rdbuf();
     return career::retiredCareer(ss.str());
@@ -289,7 +289,6 @@ const std::vector<CareerGun>& careerGuns() {
         std::stringstream ss; ss << in.rdbuf();
         CareerGun g; g.name = name;
         if (!designFromJson(ss.str(), g.d) || g.d.attach.on || g.d.npcGun.on || !g.d.breech.on) continue;   // (guns only: not attachments, not NPC guns)
-        if (g.d.energy.on) continue;   // (real guns only: energy weapons are for the sandbox)
         g.fresh = career::sheetOf(g.d);
         g.fresh.name = name;
         now.push_back(std::move(g));
@@ -311,12 +310,6 @@ void careerTestStart(const std::string& gun, int contractId) {
     if (T.worker.joinable()) T.worker.join();
     T.cancel = false; T.finished = false; T.done = 0; T.running = true;
     T.gun = gun; T.contract = contractId; T.target = TEST_ROUNDS;
-    if (g->d.energy.on) {   // an energy weapon: nothing to jam, so no test to run: rated as it is
-        std::lock_guard<std::mutex> lk(T.m);
-        T.cancel = false; T.done = TEST_ROUNDS; T.running = true; T.gun = gun; T.contract = contractId; T.target = TEST_ROUNDS;
-        T.sheet = g->fresh; T.stalled = false; T.finished = true;
-        return;
-    }
     Design d = g->d;
     career::GunSheet base = g->fresh;
     sim::ReliabilityOptions o;

@@ -57,7 +57,6 @@ static void muted(const char* fmt, ...) {
 static void warn(const char* t) { ImGui::PushTextWrapPos(0); ImGui::TextColored(colBad(), "%s", t); ImGui::PopTextWrapPos(); }
 int gPanelTab = -1;
 static bool gOpenBolt = false;   // (0.10.15) a "More about the bolt" button: open the Operation tab's Bolt section
-static bool careerNoEnergy() { return inCareer(); }   // the career works on real guns only: energy weapons are for the sandbox
 static void loadDesign(const Design& nd, const std::string& msg);
 void openExample(const char* key, const char* msg) { loadDesign(loadPreset(key), msg); }
 void openDesignInEditor(const Design& d, const std::string& msg) { loadDesign(d, msg); }   // (career mode's office)
@@ -1177,7 +1176,7 @@ static void counterSettings(BodyDef& b) {
         static const char* keys[] = {"rounds", "both", "percent", "bar", "battery", "heat"};
         static const char* names[] = {"Rounds left", "Left / full (12/30)", "Percent left", "A bar", "A battery gauge", "Heat"};
         int k = 0; for (int i = 0; i < 6; i++) if (L.show == keys[i]) k = i;
-        prop("Shows", "What the display shows. Heat: an energy weapon's heat in %, a gun's barrel in degrees C.");
+        prop("Shows", "What the display shows. Heat: the barrel's heat in degrees C.");
         ImGui::SetNextItemWidth(-1);
         if (ImGui::Combo("##ctrshow", &k, names, 6)) { L.show = keys[k]; editedAny = true; }
     }
@@ -1677,7 +1676,6 @@ static void pickedCard() {
     ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##mmat", mt.name)) {
         for (auto& m : materials()) {
-            if (m.space && !D.energy.on) continue;
             if (ImGui::Selectable(m.name, &m == &mt)) { for (int k : ps) D.bodies[k].material = std::string(m.id) == "steel" ? "" : m.id; editedAny = true; }
         }
         ImGui::EndCombo();
@@ -1789,7 +1787,7 @@ static void inspectPart(BodyDef& b) {
                 bool was = b.bolt;
                 if (flag("Bolt", b.bolt, "Mark this part as a bolt: the part whose face holds the cartridge and closes the breech.") && b.bolt && !was && D.breech.on) D.breech.breech = b.id;   // (it closes the breech now)
                 tutAnchor("part:bolt");
-                if (!D.energy.on) {   // (an energy weapon needs no fire control)
+                {
                     bool wasFcg = b.fcg;
                     if (flag("Fire control", b.fcg, "Mark this part as the fire control group: the trigger, sear and hammer or striker, without drawing them.\n"
                                                     "A gun needs one to fire (or its trigger, sear and hammer drawn as real parts).\n"
@@ -1799,12 +1797,11 @@ static void inspectPart(BodyDef& b) {
                     }
                     tutAnchor("part:fcg");
                 }
-                flag("Ammo counter", b.counter, "This part is a display showing the rounds left (an energy weapon's shots left), in glowing digits on its sides.\n"
+                flag("Ammo counter", b.counter, "This part is a display showing the rounds left, in glowing digits on its sides.\n"
                                                          "Make it a flat, dark part where you want the numbers.");
                 tutAnchor("part:counter");
             }
-            flag("Heat sink", b.heatSink, "Its surface sheds three times as much heat: for a barrel that's fired hard, or an energy weapon\n(where heat is the whole fight). Best in a material that carries heat well (aluminum, graphene).");
-            if (D.energy.on && D.energy.kind == "rail") flag("Magnet coil", b.magnet, "A railgun's coil along the rails: each one makes it more efficient (a faster slug).");
+            flag("Heat sink", b.heatSink, "Cooling fins: its surface sheds three times as much heat. For a barrel that's fired hard (weld it to the barrel).\nBest in a material that carries heat well (aluminum, copper).");
             if (all) {
                 flag("See-through", b.ghost, "Drawn as a ghost while X-ray is on (the eye button, or X), so you can see what's inside it.\nOnly parts you tick (and magazines, so their rounds show) are see-through.");
                 bool wasRound = b.round;
@@ -1846,7 +1843,7 @@ static void inspectPart(BodyDef& b) {
                 if (ImGui::Button(ICON_FA_KEY "  More about the bolt: lugs, handle, straight pulls", {-1, 0})) { gPanelTab = 2; gOpenBolt = true; }
             }
             if (b.counter) counterSettings(b);
-            if (!D.energy.on) {   // (an energy weapon needs no fire control)
+            {
             // the fire control group: the built-in trigger, sear and hammer or striker live in this part (new guns need
             // one, or drawn fire control), and its selector's positions
             if (b.fcg) {
@@ -1884,7 +1881,7 @@ static void inspectPart(BodyDef& b) {
             }
             }
         }
-        if (!D.energy.on) {
+        {
             std::string why;
             if (!hasFireControl(D, &why)) ImGui::TextColored(ImVec4{1.f, 0.62f, 0.3f, 1.f}, "%s", why.c_str());
         }
@@ -3154,15 +3151,7 @@ static void gunWeightRows() {
 static void firingTab() {
     auto& D = A.design;
     auto& br = D.breech;
-    if (!D.energy.on && !D.attach.on) gunWeightRows();   // (0.9.28 tripod; 0.10.33 the weight, its heaviest parts, finishes vs materials)
-    if (br.on && !D.attach.on && !careerNoEnergy()) {   // (0.9.24) a blaster on a real gun: a copy as an energy weapon, the gun left as it is
-        if (ImGui::Button(ICON_FA_BOLT "  Make an energy weapon from this gun", {-1, 0})) {
-            loadDesign(energyFromGun(D), "Made into an energy weapon: the same parts, shots along its bore, its magazine the battery. Your gun is unchanged; this is a new blueprint (Energy weapons folder).");
-            A.saveName[0] = 0;
-            return;
-        }
-        if (tipHover()) ImGui::SetTooltip("A copy of this gun as an energy weapon (a blaster built on a real gun): it keeps every part as its looks,\nshoots laser bolts along its bore, and its magazine becomes the battery. Your gun stays as it is.");
-    }
+    if (!D.attach.on) gunWeightRows();   // (0.9.28 tripod; 0.10.33 the weight, its heaviest parts, finishes vs materials)
     if (!br.on) {
         muted("No firing system yet. Add one, then click where the cartridge head sits against the breech.");
         bool addHit = ImGui::Button("Add a firing system", {-1, 0});
@@ -3632,8 +3621,6 @@ void openFile(const fs::path& f) {
     Design nd; std::string err;
     std::string n = f.stem().string();
     if (designFromJson(ss.str(), nd, &err)) {
-        // (the owner's) the career works on real guns only: energy weapons are for the sandbox
-        if (careerNoEnergy() && nd.energy.on) { toast(n + " is an energy weapon: those are for the sandbox, not your gun shop."); return; }
         std::string vn = blueprintVersionNote(nd);
         loadDesign(nd, vn.empty() ? "Opened " + n + ". Undo brings back what you had." : vn);
         std::snprintf(A.saveName, sizeof A.saveName, "%s", n.c_str());  // Ctrl+S saves back to this file
@@ -3673,23 +3660,6 @@ static void blueprintWindow() {
         if (!f.empty() && low.find(f) == std::string::npos) continue;
         bool sel = picked == p.string();
         if (ImGui::Selectable(n.c_str(), sel, ImGuiSelectableFlags_AllowDoubleClick)) {
-            if (!sel) { picked = p.string(); info = readBlueprint(p); renaming = false; }
-            if (ImGui::IsMouseDoubleClicked(0)) openFile(p);
-        }
-    }
-    std::vector<fs::path> ens;
-    if (fs::exists(ENERGY_DIR))
-        for (auto& e : fs::directory_iterator(ENERGY_DIR)) if (e.path().extension() == ".json") ens.push_back(e.path());
-    std::sort(ens.begin(), ens.end());
-    ImGui::SeparatorText("Your energy weapons");
-    if (careerNoEnergy()) { muted("Your gun shop works on real guns only (energy weapons are for the sandbox)."); ens.clear(); }
-    else if (ens.empty()) muted("None yet: New > A new energy weapon.");
-    for (auto& p : ens) {
-        std::string n = p.stem().string(), low = n;
-        std::transform(low.begin(), low.end(), low.begin(), ::tolower);
-        if (!f.empty() && low.find(f) == std::string::npos) continue;
-        bool sel = picked == p.string();
-        if (ImGui::Selectable((n + "##energy").c_str(), sel, ImGuiSelectableFlags_AllowDoubleClick)) {
             if (!sel) { picked = p.string(); info = readBlueprint(p); renaming = false; }
             if (ImGui::IsMouseDoubleClicked(0)) openFile(p);
         }
@@ -3851,25 +3821,6 @@ void fileButtons() {
             loadDesign(loadPreset("blank"), "A new design. Undo brings back what you had (and your last one is still in Open if you saved it).");
             A.saveName[0] = 0;
         }
-        if (!careerNoEnergy()) {
-        if (ImGui::Selectable("A new energy weapon")) {
-            loadDesign(newEnergyWeapon(), "A new energy weapon: sci-fi, so it needs no cartridge, breech or feeding. Shape it however you like; how it shoots is in the Energy tab.");
-            A.saveName[0] = 0;
-        }
-        if (tipHover()) ImGui::SetTooltip("Plasma, laser bolts, laser beams, scatter guns. Powered by a battery that plugs into its socket,\nor by a power source inside it. Kept in its own Energy weapons folder.");
-        if (ImGui::Selectable("A new railgun")) {
-            loadDesign(newRailgun(), "A new railgun: magnets throw a slug down the rails. More coils and longer rails make it faster; keeping it cool is the hard part (Energy tab).");
-            A.saveName[0] = 0;
-        }
-        if (tipHover()) ImGui::SetTooltip("An energy weapon that throws a real slug very fast: tungsten rails, superconducting magnet coils.");
-        if (!A.design.energy.on && !A.design.attach.on && !A.design.bodies.empty()) {
-            if (ImGui::Selectable("An energy weapon made from this gun")) {
-                loadDesign(energyFromGun(A.design), "Made into an energy weapon: the same parts, shots along its bore, its magazine the battery. Your gun is unchanged; this is a new blueprint (Energy weapons folder).");
-                A.saveName[0] = 0;
-            }
-            if (tipHover()) ImGui::SetTooltip("A copy of this gun as an energy weapon (a blaster built on a real gun): it keeps every part as its looks,\nshoots laser bolts along its bore, and its magazine becomes the battery. Change what it shoots in the Energy tab.");
-        }
-        }   // (not in a gunsmith career)
         if (ImGui::Selectable("A new attachment")) {
             Design d; d.name = "New attachment"; d.attach.on = true; d.attach.job = "optic";
             loadDesign(d, "A new attachment: draw it with the same tools as a gun. What it is and how it mounts are in the Attachment tab.");
@@ -4006,125 +3957,6 @@ static void colourRow(const char* label, std::string& hex, const char* usual, co
     if (!hex.empty()) { ImGui::SameLine(); if (ImGui::SmallButton("Usual")) { hex.clear(); editedAny = true; } }
     ImGui::PopID();
 }
-// An energy weapon: what it shoots, how much a battery holds, where its power comes from. None of a real gun's needs.
-static void energyTab() {
-    auto& D = A.design;
-    auto& e = D.energy;
-    ImGui::Dummy({0, 4 * S()});
-    muted("Sci-fi: no cartridge, breech, feeding or fire control. Shape it however you like; this is how it shoots. "
-          "Shots leave from the muzzle point, along the line from the breech face point behind it (drag both in the view).");
-    ImGui::SeparatorText("What it shoots");
-    for (auto& k : energyKinds()) {
-        if (ImGui::RadioButton(energyKindName(k), e.kind == k)) {   // (the kind's usual numbers, keeping your battery's size)
-            int keep = e.shots;
-            energyKindDefaults(e, k);
-            e.shots = keep;
-            editedAny = true;
-        }
-        if (tipHover()) ImGui::SetTooltip("%s", energyKindBlurb(k));
-        if (k == "plasma" || k == "beam") ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.5f + ImGui::GetCursorPosX() * 0);   // (two to a row)
-    }
-    muted(energyKindBlurb(e.kind));
-    bool beam = e.kind == "beam", rail = e.kind == "rail";
-    if (rail) {   // a railgun: a slug, the energy a shot draws, a battery's store; its speed from the rails and magnets
-        heat::Rail rl = heat::rail(D);
-        ImGui::SeparatorText("The railgun");
-        if (pNum("Slug", e.slugGrams, 1, "%.1f g", "The metal slug it throws. Heavier: slower, with the same energy.")) { e.slugGrams = std::clamp(e.slugGrams, 0.5, 5000.0); editedAny = true; }
-        if (pNum("Energy a shot", e.shotKJ, 1, "%.0f kJ", "What a shot draws from the battery. More: faster slugs, and a lot more heat.")) { e.shotKJ = std::clamp(e.shotKJ, 0.1, 100000.0); editedAny = true; }
-        if (pNum("Battery holds", e.batteryKJ, 10, "%.0f kJ", "The battery's store: shots per battery = this / the energy a shot.")) { e.batteryKJ = std::clamp(e.batteryKJ, 0.1, 1e7); editedAny = true; }
-        double sl = e.shots;
-        if (pNum("Slugs a magazine", sl, 1, "%.0f")) { e.shots = std::clamp((int)std::lround(sl), 1, 9999); editedAny = true; }
-        if (pNum("Shots a second", e.rate, 0.1, "%.1f")) { e.rate = std::clamp(e.rate, 0.2, 60.0); editedAny = true; }
-        if (pNum("Spread", e.spread, 0.01, "%.2f\xc2\xb0")) { e.spread = std::clamp(e.spread, 0.0, 45.0); editedAny = true; }
-        muted("Rails %.0f mm (breech face to muzzle), %d magnet coil%s%s: %.0f%% efficient.", rl.lengthMm, rl.coils, rl.coils == 1 ? "" : "s",
-              rl.superFrac > 0 ? TextFormat(" (%.0f%% superconducting)", rl.superFrac * 100) : "", rl.eff * 100);
-        ImGui::Text("Slug speed %s, %.1f kJ: %d shot%s a battery.", fmtQ(Q::Velocity, rl.velocity, 0).c_str(), rl.joules / 1000, rl.shots, rl.shots == 1 ? "" : "s");
-        if (rl.coils == 0) muted("No magnet coils: mark parts along the rails as Magnet coil (below, or in the part's settings). Each one adds speed.");
-        if (A.sel.kind == 1 && A.sel.idx >= 0 && A.sel.idx < (int)D.bodies.size()) {
-            BodyDef& b = D.bodies[A.sel.idx];
-            if (pCheck(TextFormat("%s is a magnet coil##emag", b.name.empty() ? "The selected part" : b.name.c_str()), b.magnet, "A coil along the rails: each one makes the railgun more efficient (faster).\nSuperconducting coils waste almost nothing while the gun is under half heat.")) editedAny = true;
-        }
-    }
-    if (!rail) {
-    double v = e.shots;
-    if (!rail && pNum(beam ? "Charge" : "Shots per battery", v, 1, "%.0f", beam ? "How much charge a battery holds: the beam drains its rate of it every second."
-                                                                     : "How many shots a battery (or its own power) holds when full. Whatever you like.")) { e.shots = std::clamp((int)std::lround(v), 1, 9999); editedAny = true; }
-    if (!rail && pNum(beam ? "Drain a second" : "Shots a second", e.rate, 0.2, "%.1f", beam ? "How much charge the beam uses each second it's on." : "How fast it fires.")) { e.rate = std::clamp(e.rate, 0.2, 60.0); editedAny = true; }
-    if (!beam && pCheck("Full auto", e.autoFire, "Hold the trigger to keep firing. Off: one shot each pull.")) editedAny = true;
-    if (pNum(beam ? "Damage a second" : "Damage a shot", e.damage, 1, "%.0f", "Against NPCs (a weak spot takes more).")) { e.damage = std::clamp(e.damage, 0.0, 10000.0); editedAny = true; }
-    if (!beam && pNumU("Speed", e.speed, 5, Q::Velocity, -1, "How fast its shots fly. Plasma is slow enough to watch; bolts are fast.")) { e.speed = std::clamp(e.speed, 5.0, 3000.0); editedAny = true; }
-    if (!beam && pNum("Spread", e.spread, 0.1, "%.1f\xc2\xb0", "How wide its shots wander (degrees).")) { e.spread = std::clamp(e.spread, 0.0, 45.0); editedAny = true; }
-    if (e.kind == "scatter") { double p = e.pellets; if (pNum("Bolts a shot", p, 1, "%.0f")) { e.pellets = std::clamp((int)std::lround(p), 1, 40); editedAny = true; } }
-    }   // (not a railgun)
-    {
-        prop("Colour", "The colour of its shots and the light they give off.");
-        float col[3] = {((e.color >> 24) & 255) / 255.f, ((e.color >> 16) & 255) / 255.f, ((e.color >> 8) & 255) / 255.f};
-        if (ImGui::ColorEdit3("##ecol", col, ImGuiColorEditFlags_NoInputs)) {
-            e.color = ((unsigned)(col[0] * 255) << 24) | ((unsigned)(col[1] * 255) << 16) | ((unsigned)(col[2] * 255) << 8) | 255u;
-            editedAny = true;
-        }
-        if (ImGui::IsItemDeactivatedAfterEdit()) editedAny = true;
-    }
-    if (ImGui::Button("Use this kind's usual numbers", {-1, 0})) { energyKindDefaults(e, e.kind); editedAny = true; }
-    {   // heat (0.9.24): the fight with energy weapons
-        heat::Energy he = heat::energy(D);
-        ImGui::SeparatorText("Heat");
-        muted("Every shot heats it. Past 100%% it stops (or with the cut-out off, misfires) until it cools; past its melting point it's broken. "
-              "Heavier parts soak up more heat; parts that carry heat well (aluminum, graphene) shed it; Heat sink parts shed three times as much. "
-              "The emitter (the breech's chamber part) sets the melting point: ceramic or tungsten runs hottest.");
-        if (beam) ImGui::Text("A second of beam: +%.1f%% heat", he.perShot);
-        else ImGui::Text("A shot: +%.1f%% heat", he.perShot);
-        ImGui::Text("Sheds %.0f%% of its heat a second: 100%% to 40%% in %.1f s", he.cool * 100, he.coolSeconds);
-        if (he.shotsToCutout > 0) {
-            if (beam) ImGui::TextColored(ImVec4{1.f, 0.62f, 0.3f, 1.f}, "Overheats after %.1f s of beam", he.shotsToCutout / 10.0);
-            else ImGui::TextColored(he.shotsToCutout < std::max(2, e.shots) ? ImVec4{1.f, 0.62f, 0.3f, 1.f} : ImGui::GetStyle().Colors[ImGuiCol_Text], "Overheats after %d shots flat out", he.shotsToCutout);
-        } else ImGui::TextUnformatted(beam ? "Never overheats" : "Never overheats firing flat out");
-        int ci = D.bodyIndex(D.breech.chamber);
-        ImGui::Text("Melts at %.0f%% (%s emitter)", he.meltAt, ci >= 0 ? materialOf(D.bodies[ci].material).name : "no");
-        prop("The emitter", "The part the shots come out of: its material sets how hot the gun can run before it melts.");
-        const char* cur = ci >= 0 ? (D.bodies[ci].name.empty() ? D.bodies[ci].id.c_str() : D.bodies[ci].name.c_str()) : "None";
-        if (ImGui::BeginCombo("##eemit", cur)) {
-            for (auto& b : D.bodies) if (ImGui::Selectable((b.name.empty() ? b.id : b.name).c_str(), b.id == D.breech.chamber)) { D.breech.chamber = b.id; editedAny = true; }
-            ImGui::EndCombo();
-        }
-        if (pCheck("Safety cut-out", e.cutout, "On: at 100% it stops firing until it's down to 40%.\nOff: it keeps going, misfires more and more as it gets hotter, and melts if you push it past its limit.")) editedAny = true;
-        if (A.sel.kind == 1 && A.sel.idx >= 0 && A.sel.idx < (int)D.bodies.size()) {
-            BodyDef& b = D.bodies[A.sel.idx];
-            if (pCheck(TextFormat("%s is a heat sink##ehs", b.name.empty() ? "The selected part" : b.name.c_str()), b.heatSink, "Cooling fins: its surface sheds three times as much heat. Best in a material that carries heat well.")) editedAny = true;
-        } else muted("(select a part to make it a heat sink)");
-    }
-    ImGui::SeparatorText("Power");
-    if (ImGui::RadioButton("A battery", e.power == "battery")) { e.power = "battery"; editedAny = true; }
-    if (tipHover()) ImGui::SetTooltip("A battery plugs into its socket. R changes it for a full one (you carry as many as you like).");
-    ImGui::SameLine();
-    if (ImGui::RadioButton("Its own power", e.power == "internal")) { e.power = "internal"; editedAny = true; }
-    if (tipHover()) ImGui::SetTooltip("A power source inside it: no battery to change. It recharges by itself when you stop firing.");
-    if (e.power == "battery") {
-        prop("The battery", "The part that's the battery: it slides out of its socket and a fresh one goes in when you change it.");
-        int bi = D.bodyIndex(e.battery);
-        const char* cur = bi >= 0 ? (D.bodies[bi].name.empty() ? D.bodies[bi].id.c_str() : D.bodies[bi].name.c_str()) : "None (no battery drawn)";
-        if (ImGui::BeginCombo("##ebat", cur)) {
-            if (ImGui::Selectable("None (no battery drawn)", bi < 0)) { e.battery.clear(); editedAny = true; }
-            for (auto& b : D.bodies) if (ImGui::Selectable((b.name.empty() ? b.id : b.name).c_str(), b.id == e.battery)) { e.battery = b.id; editedAny = true; }
-            ImGui::EndCombo();
-        }
-        if (A.sel.kind == 1 && A.sel.idx >= 0 && A.sel.idx < (int)D.bodies.size() && D.bodies[A.sel.idx].id != e.battery)
-            if (ImGui::Button(TextFormat("Make %s the battery", D.bodies[A.sel.idx].name.empty() ? "the selected part" : D.bodies[A.sel.idx].name.c_str()), {-1, 0})) { e.battery = D.bodies[A.sel.idx].id; editedAny = true; }
-        prop("It comes out", "Which way the battery slides out of its socket.");
-        const char* ways[] = {"Down", "Back", "Up", "Forward"};
-        const double degs[] = {270, 180, 90, 0};
-        int w = 0; for (int i = 0; i < 4; i++) if (std::fabs(e.socketDeg - degs[i]) < 1) w = i;
-        if (ImGui::Combo("##eway", &w, ways, 4)) { e.socketDeg = degs[w]; editedAny = true; }
-        if (pNum("Time to change it", e.swapTime, 0.1, "%.1f s")) { e.swapTime = std::clamp(e.swapTime, 0.1, 10.0); editedAny = true; }
-    } else if (pNum(beam ? "Recharges a second" : "Shots back a second", e.recharge, 0.5, "%.1f", "How fast it refills once you stop firing (after a moment's rest).")) { e.recharge = std::clamp(e.recharge, 0.0, 500.0); editedAny = true; }
-    ImGui::SeparatorText("Ammo counter");
-    muted("Any part can be a display showing the shots left: tick Ammo counter on a part (Part tab), or:");
-    if (A.sel.kind == 1 && A.sel.idx >= 0 && A.sel.idx < (int)D.bodies.size()) {
-        BodyDef& b = D.bodies[A.sel.idx];
-        if (pCheck(TextFormat("%s shows the shots left##ectr", b.name.empty() ? "The selected part" : b.name.c_str()), b.counter)) editedAny = true;
-    } else muted("(select a part first)");
-}
-
 static void boltTab() {
     auto& D = A.design;
     std::vector<int> bolts;
@@ -4463,7 +4295,6 @@ static void lookTab() {
         prop("Made of", "What the part is made of. It sets how heavy the part is (and so how the gun kicks and how fast its parts move),\nhow it slides against other parts, and what it costs to make in career mode.");
         if (ImGui::BeginCombo("##material", mt.name)) {
             for (auto& m : materials()) {
-                if (m.space && !D.energy.on && &m != &mt) continue;   // (space-age materials: for energy weapons)
                 if (ImGui::Selectable(m.name, &m == &mt)) {
                     b.material = std::string(m.id) == "steel" ? "" : m.id; editedAny = true;
                     std::string id = m.id;
@@ -4622,8 +4453,8 @@ void buildPanel() {
     // (0.10.9, the owner's friend) tabs: Part (what it is, how it moves, size, mirror), Look (colour, material, finish,
     // wear, glow), Operation (barrel, cartridge, feeding and the magazine, fire control, gas, sights), Bolt, Parts, Layers
     const bool magAttach = D.attach.on && D.attach.job == "magazine";
-    if (gPanelTab == 4 && !D.energy.on) gPanelTab = 2;
-    if (gPanelTab == 5 && !D.attach.on && !D.energy.on) { gPanelTab = 2; gOpenBolt = true; }   // (the Bolt tab is a section of Operation now, 0.10.15)
+    if (gPanelTab == 4) gPanelTab = 2;
+    if (gPanelTab == 5 && !D.attach.on) { gPanelTab = 2; gOpenBolt = true; }   // (the Bolt tab is a section of Operation now, 0.10.15)
     if (A.mode == Mode::Build) selectModeStrip();
     static int curTab = 0;
     if (ImGui::BeginTabBar("##designtabs", ImGuiTabBarFlags_FittingPolicyResizeDown)) {
@@ -4655,10 +4486,7 @@ void buildPanel() {
             tutAnchor("tab:Look");
             ImGui::BeginChild("##look", {0, 0}); lookTab(); ImGui::EndChild(); ImGui::EndTabItem();
         } else tutAnchor("tab:Look");
-        if (D.energy.on) {   // an energy weapon: how it shoots, instead of a firing system
-            bool enOpen = ImGui::BeginTabItem("Energy", nullptr, tabFlag(2)); tutAnchor("tab:Energy");
-            if (enOpen) { curTab = 2; ImGui::BeginChild("##energy", {0, 0}); energyTab(); ImGui::EndChild(); ImGui::EndTabItem(); }
-        } else if (D.attach.on) {   // an attachment: what it is and how it mounts, instead of a firing system
+        if (D.attach.on) {   // an attachment: what it is and how it mounts, instead of a firing system
             bool attOpen = ImGui::BeginTabItem("Attachment", nullptr, tabFlag(2)); tutAnchor("tab:Attachment");
             if (attOpen) {
                 curTab = 2; ImGui::BeginChild("##attach", {0, 0}); attachmentTab();

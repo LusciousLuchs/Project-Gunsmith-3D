@@ -47,7 +47,7 @@ struct Settings {
     bool grid = true;                    // drafting grid behind the parts in the designer
     bool workbench = true;               // a bench, a few tools and a ruler under the gun in the designer, for scale
     // audio (0..1)
-    float volMaster = 0.8f, volGunfire = 1.0f, volMechanical = 1.0f, volInterface = 0.7f, volRadio = 0.8f;
+    float volMaster = 0.8f, volGunfire = 1.0f, volMechanical = 1.0f, volInterface = 0.7f;
     bool titleSplash = true;       // the game's title splash at start (after the studio's)
     bool menuPicture = true;       // the main menu over the workshop picture (off: your last gun turning in 3D)
     std::string crashSeen;         // (0.10.15) the newest crash file the player was already asked to report

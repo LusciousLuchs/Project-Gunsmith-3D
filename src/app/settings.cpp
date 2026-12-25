@@ -61,7 +61,6 @@ void loadSettings() {
         CFG.volMaster = std::clamp(g("volMaster", d.volMaster), 0.f, 1.f);
         CFG.volGunfire = std::clamp(g("volGunfire", d.volGunfire), 0.f, 1.f);
         CFG.volMechanical = std::clamp(g("volMechanical", d.volMechanical), 0.f, 1.f);
-        CFG.volRadio = std::clamp(g("volRadio", d.volRadio), 0.f, 1.f);
         CFG.titleSplash = g("titleSplash", d.titleSplash);
         CFG.menuPicture = g("menuPicture", d.menuPicture);
         CFG.seenVersion = g("seenVersion", d.seenVersion);
@@ -104,7 +103,7 @@ void saveSettings() {
         {"windowMode", (int)CFG.windowMode}, {"resW", CFG.resW}, {"resH", CFG.resH}, {"monitor", CFG.monitor},
         {"vsync", CFG.vsync}, {"fpsCap", CFG.fpsCap}, {"perfOverlay", CFG.perfOverlay}, {"lastFullMode", CFG.lastFullMode}, {"userDir", CFG.userDir}, {"poseCharacter", CFG.poseCharacter}, {"fpArms", CFG.fpArms}, {"poseRings", CFG.poseRings}, {"poseArrows", CFG.poseArrows}, {"editArrows", CFG.editArrows}, {"panelAll", CFG.panelAll}, {"hoverHelp2", CFG.hoverHelp}, {"editRings", CFG.editRings}, {"sizeLabels", CFG.sizeLabels}, {"paperHelp", CFG.paperHelp}, {"devTools", CFG.devTools}, {"shadows", CFG.shadows}, {"ao", CFG.ao}, {"bumpy", CFG.bumpy}, {"parallax", CFG.parallax}, {"mapUnit", CFG.mapUnit}, {"cheatAutoFeed", CFG.cheatAutoFeed}, {"cheatBruteForce", CFG.cheatBruteForce}, {"uiScale", CFG.uiScale}, {"uiScaleAuto", CFG.uiScaleAuto}, {"msaa", CFG.msaa}, {"renderer", CFG.renderer},
         {"backdrop", (int)CFG.backdrop}, {"solidColor", CFG.solidColor}, {"grid", CFG.grid}, {"workbench", CFG.workbench},
-        {"volMaster", CFG.volMaster}, {"volGunfire", CFG.volGunfire}, {"volMechanical", CFG.volMechanical}, {"volRadio", CFG.volRadio},
+        {"volMaster", CFG.volMaster}, {"volGunfire", CFG.volGunfire}, {"volMechanical", CFG.volMechanical},
         {"titleSplash", CFG.titleSplash}, {"menuPicture", CFG.menuPicture}, {"seenVersion", CFG.seenVersion}, {"crashSeen", CFG.crashSeen},
         {"volInterface", CFG.volInterface}, {"muteUnfocused", CFG.muteUnfocused}, {"autoUpdate", CFG.autoUpdate},
         {"units", (int)CFG.units}, {"metricLen", CFG.metricLen}, {"stats", (int)CFG.stats}, {"tooltips", CFG.tooltips}, {"hints", CFG.hints},

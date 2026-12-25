@@ -194,8 +194,7 @@ struct MountDef {          // an attachment point on a part's surface: it takes 
 };
 // What a part is made of: how heavy (density), how it slides on other parts (friction, against steel = 1), its usual
 // colour, and (career mode) what it costs and how long it takes to shape against steel
-struct MaterialInfo { const char* id; const char* name; double density; double friction; const char* color; double costPerKg; double hoursK; const char* tip;
-                     bool space = false; };   // space: a space-age material, offered for energy weapons (heat.cpp has their heat numbers)
+struct MaterialInfo { const char* id; const char* name; double density; double friction; const char* color; double costPerKg; double hoursK; const char* tip; };
 const std::vector<MaterialInfo>& materials();
 const MaterialInfo& materialOf(const std::string& id);   // unknown or "": steel
 struct BodyDef;
@@ -286,7 +285,6 @@ struct BodyDef {
     unsigned glowColor = 0x46FF6EFF;     // RGBA (tritium green)
     double glowLight = 0.3;              // 0..1: how much light it throws round it in the dark
     bool heatSink = false;               // cooling fins: its surface sheds heat three times as well (heat.cpp)
-    bool magnet = false;                 // a railgun's magnet coil: each one along the rails makes it more efficient
     bool fcg = false;                    // marked as the fire control group: the built-in trigger, sear and hammer/striker
                                          // live here (with the selector's positions in the breech's settings)
     bool rollOn = false;                 // rotates about the bore (rotating bolt)
@@ -682,41 +680,6 @@ void autoAttach(Design& d);        // fills in what isn't set by hand: the mount
 const std::vector<std::string>& attachJobs();
 const char* attachJobName(const std::string& job);
 
-// An energy weapon (0.9.21, the owner's: "sci-fi magic weapons for people who just want to have fun"): none of a real
-// gun's requirements (no cartridge, breech, feeding or fire control); the parts are its looks. It shoots out of the
-// muzzle point along the line from the breech face point, from a battery that plugs into its socket (swapped with R) or
-// a power source inside it that recharges by itself. Kept in its own folder; fired on the range and the bench.
-struct EnergyDef {
-    bool on = false;
-    std::string kind = "bolt";     // plasma (slow glowing balls), bolt (fast laser bolts), beam (a held laser), scatter (a
-                                   // spread of bolts)
-    int shots = 30;                // shots a battery holds (a beam: seconds of firing x 10)
-    double rate = 6;               // shots a second
-    bool autoFire = true;          // held trigger keeps firing (else one per pull)
-    double damage = 25;            // per shot (a beam: per second)
-    double speed = 120;            // m/s
-    double spread = 0.4;           // degrees
-    int pellets = 6;               // scatter: bolts a shot
-    unsigned color = 0x30C0FFFF;   // RGBA of the shot
-    std::string power = "battery"; // battery: one plugs into the socket; internal: recharges by itself
-    std::string battery;           // the part that's the battery (slides out of its socket on a swap)
-    double socketDeg = 270;        // which way the battery comes out (degrees in the side view: 270 down, 180 back)
-    double swapTime = 1.2;         // seconds to change the battery
-    double recharge = 4;           // internal: shots a second back once it rests (0.6 s after the last shot)
-    bool cutout = true;            // heat (0.9.24): a safety cut-out stops it at 100% heat until it has cooled to 40%;
-                                   // off, it keeps firing, misfires more and more, and melts past its limit
-    // a railgun (kind "rail"): a slug thrown by magnets. Its speed comes from the energy, the rails' length (breech face
-    // to muzzle) and the magnet coils (parts marked magnet); shots = slugs a magazine holds
-    double slugGrams = 10;
-    double shotKJ = 40;            // energy drawn from the battery per shot
-    double batteryKJ = 600;        // a battery's store (shots a battery = batteryKJ / shotKJ, at most the slugs)
-};
-const std::vector<std::string>& energyKinds();
-const char* energyKindName(const std::string& kind);
-const char* energyKindBlurb(const std::string& kind);
-void energyKindDefaults(EnergyDef& e, const std::string& kind);   // the kind's usual speed, rate, damage, colour
-Design newEnergyWeapon();   // a starting energy weapon: a receiver, an emitter, a grip, a battery and an ammo counter
-Design newRailgun();
 // too heavy or too long to fire from the shoulder: it needs a tripod set down (the gun alone, not what's fitted to it)
 constexpr double TRIPOD_KG = 15, TRIPOD_MM = 1500;
 bool needsTripod(const Design& d, double* kg = nullptr, double* mm = nullptr);
@@ -726,10 +689,7 @@ Design builtinTripod();            // the ready-made one: a cradle on a pintle, 
 double tripodFootY(const Design& t);   // design mm (y down): its lowest point
 V2 tripodHead(const Design& t);        // where a gun sits on it (design mm)
 // where a gun sits on a tripod: a mount point named "Tripod" on any part, else under its balance point (design mm, z across)
-V2 gunTripodPoint(const Design& g, double* z = nullptr);        // a starting railgun: tungsten rails, six superconducting magnet coils, graphene fins
-// a gun turned into an energy weapon (0.9.24, for blasters made from real guns): the same parts as its looks, the shots
-// leaving along its bore, its first magazine the battery (else its own power), named "... (energy)"
-Design energyFromGun(const Design& g);
+V2 gunTripodPoint(const Design& g, double* z = nullptr);
 
 struct NpcGunDef {
     bool on = false;
@@ -791,7 +751,6 @@ struct Design {
     bool fcgRequired = false;            // built-in fire control needs a part marked as the fire control group (new guns
                                          // since 0.8.39; older blueprints fire as they always did)
     AttachDef attach;                    // this is an attachment, not a gun (the attachment designer)
-    EnergyDef energy;                    // an energy weapon (off in older blueprints)
     std::vector<std::pair<std::string, double>> addMass;   // (not saved) attachments fitted on: grams on the part they ride on
     std::map<std::string, Animation> anims;   // by slot: "work_action", "inspect", "reload", "reload_empty", "clear_jam", "control:<part id>"
     // where the blueprint came from (filled in when loading; saving always writes the current version)
