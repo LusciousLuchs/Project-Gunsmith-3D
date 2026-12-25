@@ -1725,6 +1725,37 @@ static void pickedCard() {
     ImGui::Dummy({0, 4 * S()});
     muted(("The settings below are " + first.name + "'s.").c_str());
 }
+// (0.10.34) what lights the charge: a cap on a nipple, or a pan lit by a flint, a wheel or a match (muzzle loaders, paper
+// cartridges and cap-and-ball cylinders)
+static void lockRows(BreechDef& br, double bore) {
+    const muzzle::LockKind& lk = muzzle::lockOf(A.design);
+    prop("Lock", "What lights the charge.\nPercussion cap: quick and sure.\nFlintlock: a moment's delay, a flash in the pan now and then; the flint dulls with use.\n"
+                 "Wheellock: wound with a spanner before each shot; surer than a flint, a little slower.\nMatchlock: nothing to cock, slowest to go off.");
+    if (ImGui::BeginCombo("##mllock", lk.name)) {
+        for (auto& l : muzzle::lockKinds()) {
+            if (ImGui::Selectable(l.name, br.lock == l.id)) { br.lock = l.id; A.nextLabel = std::string("Made it a ") + l.name; editedAny = true; }
+            if (tipHover()) ImGui::SetTooltip("%s", l.blurb);
+        }
+        ImGui::EndCombo();
+    }
+    if (muzzle::panLock(A.design)) {
+        muted("%s Goes off about %.0f ms after the lock falls; about %.0f in 100 pulls only the pan flashes.", lk.blurb, lk.hang * 1000, lk.misfire * 100);
+    } else {   // caps: the standard sizes, the nipple takes one
+        const muzzle::CapSize& cap = muzzle::capOf(br.nipple, bore);
+        prop("Caps", "Percussion caps come in standard sizes; the nipple is made for one. The big winged musket cap is\nquickest to put on with cold fingers, a #10 the fiddliest. Now and then one pops without lighting the charge.");
+        std::string cn = br.nipple.empty() ? std::string("Usual: ") + cap.name : cap.name;
+        if (ImGui::BeginCombo("##mlcap", cn.c_str())) {
+            if (ImGui::Selectable("The usual for this bore", br.nipple.empty())) { br.nipple.clear(); editedAny = true; }
+            for (auto& c : muzzle::capSizes()) if (ImGui::Selectable(c.name, br.nipple == c.id)) { br.nipple = c.id; editedAny = true; }
+            ImGui::EndCombo();
+        }
+    }
+    if (pCheck(muzzle::panLock(A.design) ? "Pan placed by hand" : "Nipple placed by hand", br.nippleSet,
+               "Off: it sits over the back of the bore. On: drag its dot in the view\n(a drawn hammer has to come down on it).")) {
+        if (br.nippleSet) br.nippleAt = muzzle::nippleAt(A.design, 0);
+        editedAny = true;
+    }
+}
 static void inspectPart(BodyDef& b) {
     auto& D = A.design;
     const bool all = CFG.panelAll || A.tutLesson >= 0;   // every setting (tutorials point at them), else the everyday ones
@@ -2309,23 +2340,12 @@ static void inspectPart(BodyDef& b) {
             muted("%.1f g (%.0f gr) %s at about %s, %.0f J, from %s of bore.", m, m / 0.0648, muzzle::shotName(R.shot), fmtQ(Q::Velocity, v).c_str(), 0.5 * m / 1000 * v * v,
                   fmtQ(Q::Length, L, 0).c_str());
             if (gr > 3 * usual) ImGui::TextColored(colBad(), "Far too much powder: the barrel will burst.");
-            {   // caps: the standard sizes, the nipple takes one
-                auto& br = A.design.breech;
-                const muzzle::CapSize& cap = muzzle::capOf(br.nipple, R.bore);
-                prop("Caps", "Percussion caps come in standard sizes; the nipple is made for one. The big winged musket cap is\nquickest to put on with cold fingers, a #10 the fiddliest. Now and then one pops without lighting the charge.");
-                std::string cn = br.nipple.empty() ? std::string("Usual: ") + cap.name : cap.name;
-                if (ImGui::BeginCombo("##mlcap", cn.c_str())) {
-                    if (ImGui::Selectable("The usual for this bore", br.nipple.empty())) { br.nipple.clear(); editedAny = true; }
-                    for (auto& c : muzzle::capSizes()) if (ImGui::Selectable(c.name, br.nipple == c.id)) { br.nipple = c.id; editedAny = true; }
-                    ImGui::EndCombo();
-                }
-                if (pCheck("Nipple placed by hand", br.nippleSet, "Off: it sits on a bolster over the back of the bore. On: drag its dot in the view\n(a drawn hammer has to come down on it).")) {
-                    if (br.nippleSet) br.nippleAt = muzzle::nippleAt(A.design, 0);
-                    editedAny = true;
-                }
-            }
-            double tLoad = (R.paper ? 4.5 : 3.0 + (R.shot == "ball" && (R.patch) ? 2.5 : 1.4)) + (1.0 + L / 700) * f.rams + muzzle::capOf(A.design.breech.nipple, R.bore).seconds;
-            muted("About %.0f s to load: %s, ram, cap%s.", tLoad, R.paper ? "bite and pour the cartridge" : "powder, ball", A.design.breech.ignition == "striker" ? "" : ", cock");
+            lockRows(A.design.breech, R.bore);
+            bool pan = muzzle::panLock(A.design);
+            double tLoad = (R.paper ? 4.5 : 3.0 + (R.shot == "ball" && (R.patch) ? 2.5 : 1.4)) + (1.0 + L / 700) * f.rams
+                         + (pan ? muzzle::lockOf(A.design).primeSec : muzzle::capOf(A.design.breech.nipple, R.bore).seconds) + (A.design.breech.lock == "wheel" ? 2.5 : 0);
+            muted("About %.0f s to load: %s, ram, %s%s.", tLoad, R.paper ? "bite and pour the cartridge" : "powder, ball", pan ? "prime the pan" : "cap",
+                  A.design.breech.ignition == "striker" || A.design.breech.lock == "match" ? "" : A.design.breech.lock == "wheel" ? ", wind the wheel" : ", cock");
         } else {
         prop("Chambered for", "The cartridge its chamber is cut for. Each barrel can take its own.");
         if (ImGui::BeginCombo("##bcart", R.cart.name.c_str())) {
@@ -3454,6 +3474,51 @@ static void firingTab() {
                 double r = std::hypot(br.face.x - ax.o.x - ax.dir.x * t, br.face.y - ax.o.y - ax.dir.y * t);
                 if (r < 1) warn("The breech face sits on the cylinder's middle line: the chambers go round it, so put the face where the top chamber is.");
                 else muted(TextFormat("Chambers %.1f mm from its middle line.", r));
+            }
+            // (0.10.34) cap and ball: loaded from the front, a cap on each chamber
+            if (pCheck("Loaded from the front (cap and ball)", br.cylinder.frontLoad,
+                       "Each chamber is loaded from the front: loose powder, then a lead ball pressed in by the loading lever,\n"
+                       "then a percussion cap on that chamber's nipple. No cartridges; the load is worked out from the bore.\n"
+                       "Reloading takes a while: every chamber, one at a time.")) editedAny = true;
+            if (br.cylinder.frontLoad) {
+                auto& C = br.cylinder;
+                double bore = muzzle::cylinderBore(D);
+                prop("Chambers' bore", "Any size: the load is worked out from it. From the round: the gun's own round's bullet.");
+                std::string cur = muzzle::caliberName(bore) + "  (" + fmtQ(Q::Length, bore, 2) + ")";
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
+                if (ImGui::BeginCombo("##cybore", cur.c_str())) {
+                    if (ImGui::Selectable("From the gun's round", C.bore <= 0)) { C.bore = 0; editedAny = true; }
+                    for (auto& c : muzzle::calibers()) if (ImGui::Selectable(TextFormat("%s  (%.2f mm)", c.name, c.mm), std::fabs(C.bore - c.mm) < 0.01)) { C.bore = c.mm; editedAny = true; }
+                    ImGui::EndCombo();
+                }
+                ImGui::SameLine(); ImGui::SetNextItemWidth(-1);
+                if (numFieldU("##cyboremm", bore, 0.05, Q::Length, 2)) { C.bore = std::clamp(bore, 2.0, 40.0); editedAny = true; }
+                double gr = muzzle::cylinderGrains(D), usual = muzzle::cylinderUsualGrains(D);
+                prop("Powder", "Grains of black powder in each chamber. More is faster, up to what the chamber holds with the ball seated over it.");
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
+                if (ImGui::DragScalar("##cypowder", ImGuiDataType_Double, &gr, 0.5f, nullptr, nullptr, "%.0f gr")) { C.powder = std::clamp(gr, 1.0, 400.0); editedAny = true; }
+                ImGui::SameLine();
+                if (ImGui::SmallButton(TextFormat("Usual (%.0f)##cyp", usual))) { C.powder = 0; editedAny = true; }
+                double ball = muzzle::cylinderBall(D);
+                bool autoBall = C.ball <= 0;
+                prop("Ball across", "A touch bigger than the chamber: its mouth shaves a ring of lead off as the lever presses it in, and seals it.\n"
+                                    "Smaller balls leave a gap the flash of the next shot can get through (a chain fire).");
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.62f);
+                if (numFieldU("##cyball", ball, 0.02, Q::Length, 2)) { C.ball = std::clamp(ball, 1.0, 40.0); editedAny = true; }
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Usual##cyb", &autoBall)) { C.ball = autoBall ? 0 : ball; editedAny = true; }
+                if (pCheck("Grease over the balls", C.grease, "A dab of grease over each ball keeps a shot's flash out of the chambers beside it.")) editedAny = true;
+                muzzle::CylFit f = muzzle::cylinderFit(D);
+                ImGui::PushTextWrapPos(0);
+                if (!f.goes || gr > usual * 1.35) ImGui::TextColored(colBad(), "%s", f.words.c_str());
+                else if (f.chainChance >= 0.01) ImGui::TextColored(ImVec4{1.f, 0.62f, 0.3f, 1.f}, "%s", f.words.c_str());
+                else muted("%s", f.words.c_str());
+                ImGui::PopTextWrapPos();
+                Cartridge c = muzzle::cylinderLoad(D);
+                muted("%.1f g ball at about %s, %.0f J.", c.bulletMass, fmtQ(Q::Velocity, c.velocity).c_str(), c.energy());
+                lockRows(br, bore);
+                double each = 1.6 + 0.9 + 1.3 * f.rams + (muzzle::panLock(D) ? muzzle::lockOf(D).primeSec : muzzle::capOf(br.nipple, bore).seconds);
+                muted("About %.0f s to load all %d chambers.", each * br.cylinder.chambers, br.cylinder.chambers);
             }
         }
     }

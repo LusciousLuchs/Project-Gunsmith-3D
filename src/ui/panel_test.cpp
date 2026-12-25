@@ -878,7 +878,12 @@ void testPanel() {
             if (nch > 1) { if (ImGui::RadioButton(TextFormat("Barrel %d##mlk%d", k + 1, k), mlK == k)) mlK = k; ImGui::SameLine(); }
             ImGui::TextDisabled("%s", st.c_str());
         }
-        if (S.handCocked) ImGui::TextDisabled("Hammer %s", S.cocked ? "cocked" : "down (B cocks it)");
+        const bool capBall = muzzle::frontCylinder(S.design) && sim::hasCylinder(S), pan = muzzle::panLock(S.design);
+        if (capBall) ImGui::TextDisabled("Cylinder: %s", muzzle::state(S, 0).c_str());
+        if (S.handCocked) ImGui::TextDisabled("%s %s", S.design.breech.lock == "wheel" ? "Wheel" : "Hammer", S.cocked ? (S.design.breech.lock == "wheel" ? "wound" : "cocked") : (S.design.breech.lock == "wheel" ? "run down (B winds it)" : "down (B cocks it)"));
+        if (S.design.breech.lock == "flint")
+            ImGui::TextColored(S.flintUses >= muzzle::FLINT_LIFE ? colWarn() : ImGui::GetStyle().Colors[ImGuiCol_TextDisabled], "Flint: %d strikes%s", S.flintUses,
+                               S.flintUses >= muzzle::FLINT_LIFE ? " (dull: more flashes in the pan; changed when you reload)" : "");
         if (muzzle::busy(S)) {
             const auto& st = S.loading.front();
             ImGui::ProgressBar((float)std::clamp(S.loadT / std::max(0.01, st.dur), 0.0, 1.0), {-1, 0}, muzzle::doing(S).c_str());
@@ -887,7 +892,9 @@ void testPanel() {
         }
         if (!muzzle::isMuzzle(S, mlK)) for (int k = 0; k < nch; k++) if (muzzle::isMuzzle(S, k)) { mlK = k; break; }
         if (accentButton(TextFormat("Load it  (%s)", keyName(keyOf(Act::Reload))), false, {-1, 0})) { if (muzzle::reload(S) >= 0) A.running = true; else toast("It's loaded, capped and cocked."); }
-        if (tipHover()) ImGui::SetTooltip("Every step in order: powder, ball, ram, cap%s.", S.handCocked ? ", cock" : "");
+        if (tipHover()) ImGui::SetTooltip(capBall ? "Every empty chamber in turn: powder, ball, pressed in by the lever; then a cap on each." : "Every step in order: powder, ball, ram, %s%s.",
+                                          pan ? "prime the pan" : "cap", S.handCocked ? (S.design.breech.lock == "wheel" ? ", wind the wheel" : ", cock") : "");
+        if (!capBall) {
         ImGui::TextDisabled("Or one step at a time (mistakes included):");
         static double mlGr = 0;
         const BodyDef* bb = nullptr;
@@ -906,9 +913,12 @@ void testPanel() {
         step("Ball", muzzle::Ball, "Start a ball down the bore (with its patch if it takes one). It has to be rammed home onto the powder.");
         ImGui::SameLine(); step("Paper cartridge", muzzle::Paper, "Bite it open, pour the powder, ball and paper in after it. Still to be rammed.");
         ImGui::SameLine(); step("Ram", muzzle::Ram, "The ramrod pushes the ball down onto the powder. Fired with a gap, the barrel can bulge.");
-        step("Cap", muzzle::Cap, "A percussion cap on the nipple. Without one the hammer just clicks.");
-        if (S.handCocked) { ImGui::SameLine(); step("Cock", muzzle::Cock, "Draw the hammer back (B)."); }
+        if (pan) step("Prime the pan", muzzle::Cap, "A pinch of fine powder in the pan, and close it. Without it the lock just strikes.");
+        else step("Cap", muzzle::Cap, "A percussion cap on the nipple. Without one the hammer just clicks.");
+        if (S.handCocked) { ImGui::SameLine(); step(S.design.breech.lock == "wheel" ? "Wind" : "Cock", muzzle::Cock, S.design.breech.lock == "wheel" ? "Wind the wheel with the spanner (B)." : "Draw the hammer back (B)."); }
         ImGui::SameLine(); step("Pull the ball", muzzle::PullBall, "Screw a ball puller into a ball stuck down a dry bore and draw everything out (slow).");
+        if (S.design.breech.lock == "flint") { ImGui::SameLine(); step("New flint", muzzle::Flint, "Knap or change the flint: fresh sparks."); }
+        }   // (a cap-and-ball cylinder: R loads it)
         if (S.barrelRuined) ImGui::TextColored(colBad(), "The barrel is ruined. %s restarts the test with a new one.", keyName(keyOf(Act::Restart)));
     }
 

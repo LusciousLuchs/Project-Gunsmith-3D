@@ -5685,6 +5685,109 @@ static void muzzleLoaders() {
         CHECK(pullAndHold(*S, 0.3) == 1 && !S->spent, "fires and leaves no case");
     }
 }
+// (0.10.34) Locks before the cap (flint, wheel, match) and cap-and-ball revolvers loaded from the front
+static void muzzleLocks() {
+    std::printf("Flintlocks, wheellocks, matchlocks, cap and ball\n");
+    struct Stat { int pulls = 0, bangs = 0, flashes = 0, longHangs = 0; std::vector<double> delay; };
+    auto trial = [](const char* lock, int n, int flintUses) {
+        Stat st;
+        Design d = muzzleGun(17.53, 1000); d.breech.lock = lock;
+        auto S = sim::build(d); sim::run(*S, 0.003);
+        for (int i = 0; i < n; i++) {
+            muzzle::loadNow(*S);
+            if (flintUses >= 0) S->flintUses = flintUses;
+            size_t ev = S->events.size();
+            S->pressed = true; S->trigger = true; sim::run(*S, 0.06); S->trigger = false; sim::run(*S, 1.4);
+            double tCap = -1, tBang = -1;
+            for (size_t e = ev; e < S->events.size(); e++) {
+                if (S->events[e].kind == sim::Ev::Cap && tCap < 0) tCap = S->events[e].t;
+                if (S->events[e].kind == sim::Ev::Bang && tBang < 0) tBang = S->events[e].t;
+            }
+            st.pulls++;
+            if (tBang >= 0) { st.bangs++; double dl = tCap >= 0 ? tBang - tCap : 0; st.delay.push_back(dl); if (dl > 0.2) st.longHangs++; }
+            else if (tCap >= 0) st.flashes++;
+        }
+        std::sort(st.delay.begin(), st.delay.end());
+        return st;
+    };
+    auto med = [](const Stat& s) { return s.delay.empty() ? -1.0 : s.delay[s.delay.size() / 2]; };
+    Stat flint = trial("flint", 300, 0), wheel = trial("wheel", 300, -1), match = trial("match", 300, -1), cap = trial("", 300, -1), dull = trial("flint", 200, 45);
+    auto line = [&](const char* nm, const Stat& s) { std::printf("  %-9s %3d pulls: %3d bangs, %2d flashes in the pan, %2d hang fires, delay %.0f ms\n", nm, s.pulls, s.bangs, s.flashes, s.longHangs, med(s) * 1000); };
+    line("cap", cap); line("flint", flint); line("dull flint", dull); line("wheel", wheel); line("match", match);
+    CHECK(cap.flashes <= 8 && med(cap) < 0.002, "a percussion cap: the charge goes with the cap (a dud cap now and then)");
+    CHECK(flint.flashes >= 18 && flint.flashes <= 60, "a flintlock flashes in the pan about one pull in eight");
+    CHECK(med(flint) > 0.03 && med(flint) < 0.07, "a flintlock fires some 40 ms after the flint falls");
+    CHECK(flint.longHangs >= 4 && flint.longHangs <= 30, "now and then a hang fire");
+    CHECK(dull.flashes > dull.pulls / 4, "a dull flint flashes in the pan far more");
+    CHECK(wheel.flashes < flint.flashes && med(wheel) > med(flint), "a wheellock: surer than a flint, slower to go off");
+    CHECK(med(match) > med(wheel), "a matchlock: slowest");
+    {   // the matchlock has nothing to cock; the wheellock is wound; a dull flint is changed when reloading
+        Design d = muzzleGun(17.53, 1000); d.breech.lock = "match";
+        auto S = sim::build(d); sim::run(*S, 0.003);
+        CHECK(!S->handCocked && S->cocked, "a matchlock: nothing to cock");
+        int shots = 0;
+        for (int i = 0; i < 6; i++) { muzzle::loadNow(*S); shots += pullAndHold(*S, 0.06, 1.4); }
+        CHECK(shots >= 4, "fires pull after pull with no cocking between");
+        Design w = muzzleGun(17.53, 1000); w.breech.lock = "wheel"; w.breech.loaded = false;
+        auto T = sim::build(w); sim::run(*T, 0.003);
+        T->cocked = false;
+        muzzle::reload(*T);
+        bool wound = false; double secs = 0;
+        for (auto& stp : T->loading) { secs += stp.dur; if (stp.kind == muzzle::Cock && muzzle::stepWords(*T, stp.kind, stp.chamber, stp.cyl) == "Winding the wheel" && stp.dur > 2) wound = true; }
+        CHECK(T->handCocked && wound, "a wheellock is wound with the spanner as it's loaded");
+        CHECK(muzzle::stepWords(*T, muzzle::Cap, 0, -1) == "Priming the pan", "its priming goes in the pan");
+        sim::run(*T, secs + 0.5);
+        CHECK(T->chambered && T->cocked && T->capped[0], "loaded, primed, wound");
+        Design f = muzzleGun(17.53, 1000); f.breech.lock = "flint";
+        auto F = sim::build(f); sim::run(*F, 0.003);
+        F->flintUses = muzzle::FLINT_LIFE + 3; F->charge[0] = {}; F->chambered = false;
+        muzzle::reload(*F);
+        bool changed = false; for (auto& stp : F->loading) if (stp.kind == muzzle::Flint) changed = true;
+        sim::run(*F, 40);
+        CHECK(changed && F->flintUses == 0, "a dull flint is changed as it's reloaded");
+    }
+    {   // cap and ball: the revolver's cylinder loaded from the front, a cap on each chamber
+        Design d = loadPreset("revolver");
+        d.breech.cylinder.frontLoad = true;
+        auto S = sim::build(d); sim::run(*S, 0.003);
+        const Cartridge& c = S->design.breech.cart;
+        std::printf("  cap and ball: %s, %.1f g at %.0f m/s (%.0f J)\n", c.name.c_str(), c.bulletMass, c.velocity, c.energy());
+        CHECK(c.kind == "muzzle" && c.velocity > 180 && c.velocity < 380, "its own load: a lead ball at revolver speed");
+        int n = (int)S->cyl.size();
+        CHECK(sim::cylinderLive(*S) == n, "starts with every chamber loaded");
+        int shots = 0; for (int i = 0; i < n + 1; i++) shots += pullAndHold(*S, 0.3, 0.3);
+        CHECK(shots == n, "fires once a chamber, then clicks");
+        CHECK(muzzle::reload(*S) == n, "reloading loads every chamber from the front");
+        double secs = 0; for (auto& stp : S->loading) secs += stp.dur;
+        std::printf("  reloading six chambers by hand: %.0f s (%s)\n", secs, muzzle::stepWords(*S, S->loading.front().kind, 0, S->loading.front().cyl).c_str());
+        CHECK(secs > 20 && secs < 60, "half a minute or so to load and cap six chambers");
+        sim::run(*S, 3);
+        CHECK(sim::cylinderLive(*S) < n, "not all loaded in 3 s");
+        sim::run(*S, secs);
+        std::printf("  %s\n", muzzle::state(*S, 0).c_str());
+        CHECK(sim::cylinderLive(*S) == n && !muzzle::busy(*S), "then all six");
+        shots = 0; for (int i = 0; i < n; i++) shots += pullAndHold(*S, 0.3, 0.3);
+        CHECK(shots == n, "and all six fire");
+        sim::ReliabilityOptions o; o.rounds = 30;
+        auto R = sim::runReliability(d, o);
+        std::printf("  greased, the balls shaved: %d of %d fired, %d chain fires\n", R.fired, o.rounds, R.byType[(int)sim::Malf::ChainFire]);
+        CHECK(R.fired == 30 && R.byType[(int)sim::Malf::ChainFire] == 0, "loaded properly: no chain fires");
+        Design loose = d; loose.breech.cylinder.ball = muzzle::cylinderBore(d) - 0.15; loose.breech.cylinder.grease = false;
+        auto L = sim::runReliability(loose, o);
+        std::printf("  balls too small, no grease: %d of %d fired, %d chain fires\n", L.fired, o.rounds, L.byType[(int)sim::Malf::ChainFire]);
+        CHECK(L.byType[(int)sim::Malf::ChainFire] >= 1, "small balls and no grease: chain fires");
+        Design big = d; big.breech.cylinder.ball = muzzle::cylinderBore(d) + 0.8;
+        CHECK(!muzzle::cylinderFit(big).goes, "a ball far too big won't press in");
+    }
+    {   // saved and loaded; older guns write nothing new
+        Design d = loadPreset("revolver");
+        d.breech.cylinder.frontLoad = true; d.breech.cylinder.bore = 11.18; d.breech.cylinder.powder = 28; d.breech.cylinder.grease = false; d.breech.lock = "flint";
+        Design e; CHECK(designFromJson(designToJson(d), e), "loads back");
+        CHECK(e.breech.cylinder.frontLoad && e.breech.cylinder.bore == 11.18 && e.breech.cylinder.powder == 28 && !e.breech.cylinder.grease && e.breech.lock == "flint", "kept: front loading, bore, powder, grease, lock");
+        std::string j = designToJson(loadPreset("revolver"));
+        CHECK(j.find("\"front\"") == std::string::npos && j.find("\"lock\"") == std::string::npos, "an older revolver writes nothing new");
+    }
+}
 // (0.10.14) Barrels: four kinds, refitted round a new cartridge (a 12 gauge chamber in a 9 mm barrel took the whole
 // barrel away), a cartridge per chamber, and parts named from what they do
 static void barrelRework() {
@@ -6016,7 +6119,7 @@ int main() {
         else if (o == "animedit") poseAndGunMoves();
         else if (o == "hand") { handSkinTest(); cradleHoldTest(); gripHoldTest(); }
         else if (o == "stance") stanceTest();
-        else if (o == "muzzle") muzzleLoaders();
+        else if (o == "muzzle") { muzzleLoaders(); muzzleLocks(); }
         else if (o == "barrels") barrelRework();
         else if (o == "ordnance") ordnanceTests();
         else if (o == "ammo") ammoTests();
@@ -6027,6 +6130,7 @@ int main() {
     ordnanceTests();
     meshHoles();
     muzzleLoaders();
+    muzzleLocks();
     barrelRework();
     handSkinTest();
     cradleHoldTest();

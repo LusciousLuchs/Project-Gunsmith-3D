@@ -113,7 +113,9 @@ void testInput(bool overUI) {
 void workAction() {
     if (!A.S || sim::animPlaying(*A.S)) return;
     if (A.S->handCocked) {   // (0.10.2) a muzzle loader: the action is the thumb drawing the hammer back
-        if (A.S->cocked) toast("The hammer's already back.");
+        bool wheel = A.S->design.breech.lock == "wheel";   // (0.10.34) a wheellock is wound with a spanner: it takes a moment
+        if (A.S->cocked) toast(wheel ? "The wheel's already wound." : "The hammer's already back.");
+        else if (wheel) { if (!muzzle::busy(*A.S)) { muzzle::queue(*A.S, muzzle::Cock, 0); A.running = true; toast("Winding the wheel."); } }
         else { muzzle::cock(*A.S); toast("Hammer cocked."); if (SFX.ok && A.sound) PlaySound(SFX.click); }
         return;
     }
@@ -207,6 +209,16 @@ void stepSim(float dt) {
         }
         if (e.kind == sim::Ev::Click) { A.clickT = 1.0f; if (SFX.ok && A.sound) PlaySound(SFX.click); }
         if (e.kind == sim::Ev::Cap && SFX.ok && A.sound) PlaySound(SFX.cap);
+        if (e.kind == sim::Ev::Cap && muzzle::panLock(A.design) && A.design.breech.hasFace) {   // (0.10.34) the pan flashes: a puff of white smoke from the lock
+            const BreechDef& pb = A.design.breech;
+            int ci = A.design.bodyIndex(pb.chamber);
+            float zs = ci >= 0 ? bodyZ(ci) + (float)(A.design.bodies[ci].thick / 2 + 4) * U : 0.f;
+            Vector3 p = W3(curMM(pb.chamber, pb.face), zs);
+            for (int i = 0; i < 8; i++)
+                A.puffs.push_back({Vector3Add(p, {GetRandomValue(-10, 10) / 20.f, i * 0.15f, GetRandomValue(0, 10) / 20.f}),
+                                   {GetRandomValue(-10, 10) / 10.f, 1.2f + GetRandomValue(0, 10) / 10.f, 0.6f + GetRandomValue(0, 10) / 10.f},
+                                   0.25f + i * 0.06f, 1.8f, 1.8f});
+        }
         if (e.kind == sim::Ev::Index && SFX.ok && A.sound) { SetSoundPitch(SFX.click, 1.7f); PlaySound(SFX.click); SetSoundPitch(SFX.click, 1.f); }   // (a cylinder turning)
         if (e.kind == sim::Ev::EjectLive || e.kind == sim::Ev::Chambered) actionEventSound(S, e.kind);
         if (e.kind == sim::Ev::MagLoaded && SFX.ok && A.sound) PlaySound(SFX.click);

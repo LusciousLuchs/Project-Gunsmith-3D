@@ -46,6 +46,27 @@ double velocity(const BarrelDef& b, double grains, double massG, double boreLen)
 Cartridge loadOf(const BodyDef& barrel);                    // the usual load as a cartridge (kind "muzzle")
 V2 nippleAt(const Design& d, int chamber = 0);              // where the cap sits (design mm)
 
+// (0.10.34) what lights the charge (BreechDef::lock): a percussion cap, or a pan of priming powder lit by a flint,
+// a smouldering match or a wheel spun against pyrite. A pan lock fires a moment after it falls (`hang` s), sometimes
+// much later (`longChance` of a hang fire, `longMin`..`longMax` s), and now and then only the pan goes off (`misfire`).
+struct LockKind { const char* id; const char* name; const char* blurb; double primeSec, misfire, hang, longChance, longMin, longMax; };
+const std::vector<LockKind>& lockKinds();                  // percussion, flint, wheel, match
+const LockKind& lockOf(const Design& d);
+bool panLock(const Design& d);                             // flint, match or wheel
+const char* primeName(const Design& d);                    // "cap" / "priming"
+constexpr int FLINT_LIFE = 20;                             // strikes before a flint starts to dull (it's changed when reloading)
+double lockMisfire(const Design& d, int flintUses);        // the chance only the cap or pan goes off
+
+// (0.10.34) cap and ball: a revolver's cylinder loaded from the front (CylinderDef::frontLoad)
+bool frontCylinder(const Design& d);
+double cylinderBore(const Design& d);                      // mm
+double cylinderUsualGrains(const Design& d);
+double cylinderGrains(const Design& d);
+double cylinderBall(const Design& d);                      // mm
+struct CylFit { double over = 0; bool goes = true, seals = true; double rams = 1, loss = 1, chainChance = 0; std::string words; };
+CylFit cylinderFit(const Design& d);
+Cartridge cylinderLoad(const Design& d);                   // one chamber's load as a cartridge (kind "muzzle")
+
 // ---- in the simulation (the Sim's own fields: muzzleCh, charge, fired, capped, loading)
 void setup(sim::Sim& S);                    // at build: which chambers are loaded from the muzzle, start loaded and capped
 bool isMuzzle(const sim::Sim& S, int k);
@@ -55,14 +76,18 @@ bool anyCaps(const sim::Sim& S);
 int capIndex(const sim::Sim& S, int k);     // its place in Sim::capped (a cylinder: the chamber in line)
 bool capFails(sim::Sim& S);                 // the cap goes off but doesn't light the charge (a roll against its size's rate)
 void shot(sim::Sim& S);                     // the swapped-in muzzle chamber fires: what it throws, burst/bulged barrels
-enum Step { Powder, Ball, Paper, Ram, Cap, Cock, PullBall, STEPS };
+enum Step { Powder, Ball, Paper, Ram, Cap, Cock, PullBall, Flint, STEPS };
 const char* stepName(int step);
 double stepTime(const sim::Sim& S, int step, int chamber);
-void queue(sim::Sim& S, int step, int chamber, double grains = 0);   // one step, after whatever is being done
+void queue(sim::Sim& S, int step, int chamber, double grains = 0, int cyl = -1);   // one step, after whatever is being done (cyl: a front-loaded cylinder's chamber)
+std::string stepWords(const sim::Sim& S, int kind, int chamber, int cyl);   // "Priming the pan (chamber 3)"
 int reload(sim::Sim& S);                    // queue everything to make it ready (loads for empty bores, caps, cock); loads queued, -1 if nothing to do
 bool busy(const sim::Sim& S);
 std::string doing(const sim::Sim& S);       // "Ramming it home  1.2 s" ("" when idle)
 void tick(sim::Sim& S, double dt);          // (sim::run calls it)
+double hangTime(sim::Sim& S);               // (0.10.34) this pull: how long the pan's flash takes to reach the charge (s)
+void cylinderShot(sim::Sim& S);             // (0.10.34) a front-loaded cylinder fired: maybe the chamber beside it too
+int cylinderLoaded(const sim::Sim& S);      // its chambers loaded (the one in line included)
 double ramrod(const sim::Sim& S, int& chamber);   // the ramrod's tip down the bore, 0 muzzle .. 1 home (< 0: not in use)
 void loadNow(sim::Sim& S);                  // everything loaded, rammed, capped and cocked at once (the reliability test)
 bool cock(sim::Sim& S);                     // the built-in hammer drawn back by the thumb; false if it isn't cocked that way

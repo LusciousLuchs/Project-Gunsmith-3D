@@ -316,7 +316,10 @@ ReliabilityReport runReliability(const Design& design, const ReliabilityOptions&
 
     const bool ml = muzzle::anyMuzzle(S);   // (0.10.2) loaded from the muzzle: powder, ball, ram, cap and cock, all at once here
     auto chamberNext = [&]() {  // get a round into the chamber the way this gun is loaded
-        if (ml) { muzzle::loadNow(S); R.reloads++; return; }
+        if (ml) {   // (a cap-and-ball cylinder: only once it's empty)
+            if (!(muzzle::frontCylinder(S.design) && cyl) || cylinderLive(S) == 0) { muzzle::loadNow(S); R.reloads++; }
+            return;
+        }
         if (cyl) { if (cylinderLive(S) == 0) { cylinderReload(S); R.reloads++; } return; }
         if (!S.magTmpl && S.feedMode == "internal" && S.rounds == 0) { S.rounds = std::max(1, counterRounds); R.reloads++; }   // (a built-in counter: refill it)
         if (R.singleLoad) { run_.open(); run_.loadAll(); run_.close(); return; }
@@ -348,7 +351,7 @@ ReliabilityReport runReliability(const Design& design, const ReliabilityOptions&
     // (0.10.31) what the round itself did is counted as it happens (a split case in a bolt action doesn't stop the gun,
     // a pierced primer never does); a stoppage it then causes isn't counted twice
     int seen[(int)Malf::Count] = {0};
-    const Malf ROUND[] = {Malf::SplitCase, Malf::CaseRupture, Malf::PiercedPrimer};
+    const Malf ROUND[] = {Malf::SplitCase, Malf::CaseRupture, Malf::PiercedPrimer, Malf::ChainFire};   // (0.10.34: a chain fire too)
     for (Malf m : ROUND) seen[(int)m] = S.malfCount[(int)m];
     auto record = [&](Malf m) {
         for (Malf q : ROUND) if (m == q) return;
@@ -400,9 +403,11 @@ ReliabilityReport runReliability(const Design& design, const ReliabilityOptions&
             R.note = "A squib: the bullet stopped in the bore. The test stopped there (another shot would burst the barrel).";
             break;
         }
+        if (S.shots == before && S.hangAt >= 0)   // (0.10.34) a pan lock: the flash is on its way to the charge (a hang fire: a long way)
+            for (int i = 0; i < 40 && S.hangAt >= 0 && S.shots == before; i++) run(S, 0.05);
         if (S.shots == before) {
             if (wasChambered) {  // the trigger fell on a chambered round and nothing happened
-                record(S.deadPull || (S.design.breech.openBolt && !S.strikerIgnition && !S.searHeld) ? Malf::FailureToCock : Malf::LightStrike);
+                record(S.deadPull || (S.design.breech.openBolt && !S.strikerIgnition && !S.searHeld) ? Malf::FailureToCock : muzzle::panLock(S.design) && muzzle::anyCaps(S) ? Malf::FlashInPan : Malf::LightStrike);
                 if (!cyl && !ml) run_.cycle();     // work the action to get rid of the dud (a muzzle loader: a fresh cap next time) (a cylinder just turns past it on the next pull)
             } else if (S.malf == Malf::None) {
                 chamberNext();

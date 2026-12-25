@@ -1,4 +1,5 @@
 // Gunsmith3D - Shared app state, small helpers, undo, modes.
+#include "muzzle.hpp"
 #include "app/app.hpp"
 #include "app/fitbench.hpp"
 #include "app/paths.hpp"
@@ -258,7 +259,7 @@ static void buildSim() {
         A.trace.clear(); A.shells.clear(); A.flungClips.clear(); A.puffs.clear(); A.flash = 0; A.hover = nullptr;
         return;
     }
-    if (A.S->hasFace && !A.S->magTmpl && A.S->feedMode != "internal")  // hand-loaded designs start with ammunition on the bench
+    if (A.S->hasFace && !A.S->magTmpl && A.S->feedMode != "internal" && !muzzle::frontCylinder(A.design))  // hand-loaded designs start with ammunition on the bench (not cap and ball: loaded from the front)
         for (int k = 0; k < 5; k++) spawnBenchRound(true);
     A.trace.clear(); A.shells.clear(); A.flungClips.clear(); A.puffs.clear(); A.flash = 0; A.hover = nullptr;
 }

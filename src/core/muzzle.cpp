@@ -165,10 +165,90 @@ V2 nippleAt(const Design& d, int k) {
     return {f.x - u.x * 2 + n.x * (r + 6), f.y - u.y * 2 + n.y * (r + 6)};   // on a bolster over the back of the bore
 }
 
+// ---------------------------------------------------------------- locks (0.10.34)
+// Figures from period trials and modern shooters' experience: a good flintlock misfires about one pull in eight and
+// fires some 40 ms after the flint falls; a wheellock is surer and slower (the wheel has to spin up); a matchlock's
+// serpentine lowers the match slowly and the match can blow out of the pan. Hang fires: a damp or poorly primed pan.
+const std::vector<LockKind>& lockKinds() {
+    static const std::vector<LockKind> v = {
+        {"", "Percussion cap", "A copper cap on a nipple: the hammer crushes it and its flash goes straight down to the charge. Quick and sure.", 0, 0, 0, 0, 0, 0},
+        {"flint", "Flintlock", "The flint strikes the steel frizzen, flipping the pan open; its sparks light the priming, whose flash goes in through the touch hole. "
+                                "A moment's delay after the flint falls, now and then a flash in the pan, and the flint dulls with use (it's changed when you reload).",
+         2.2, 0.12, 0.045, 0.05, 0.25, 0.9},
+        {"wheel", "Wheellock", "A spring-wound steel wheel spins against a piece of pyrite, showering sparks into the pan. Wound with a spanner before each shot. "
+                               "Surer than a flint, a little slower to go off.",
+         2.2, 0.06, 0.12, 0.03, 0.3, 0.8},
+        {"match", "Matchlock", "The trigger lowers a smouldering match into the pan. Nothing to cock, but slow to fire and the match can blow out of the pan.",
+         2.0, 0.10, 0.18, 0.07, 0.4, 1.2},
+    };
+    return v;
+}
+const LockKind& lockOf(const Design& d) {
+    for (auto& l : lockKinds()) if (d.breech.lock == l.id) return l;
+    return lockKinds()[0];
+}
+bool panLock(const Design& d) { return d.breech.lock == "flint" || d.breech.lock == "match" || d.breech.lock == "wheel"; }
+const char* primeName(const Design& d) { return panLock(d) ? "priming" : "cap"; }
+double lockMisfire(const Design& d, int uses) {
+    if (!panLock(d)) return capFor(d).misfire;
+    double m = lockOf(d).misfire;
+    if (d.breech.lock == "flint") m += 0.012 * std::max(0, uses - FLINT_LIFE);   // a dull flint: weaker sparks
+    return std::min(0.7, m);
+}
+
+// ---------------------------------------------------------------- cap and ball (0.10.34)
+bool frontCylinder(const Design& d) { return d.breech.cylinder.on && d.breech.cylinder.frontLoad; }
+double cylinderBore(const Design& d) {
+    const CylinderDef& c = d.breech.cylinder;
+    if (c.bore > 0) return c.bore;
+    return d.breech.cart.kind == "muzzle" ? d.breech.cart.baseDia : std::max(2.0, d.breech.cart.bulletDia);
+}
+double cylinderUsualGrains(const Design& d) { double b = cylinderBore(d) / 11.43; return std::max(3.0, std::round(30 * b * b)); }   // .44 Army 30 gr, .36 Navy 20, .31 15
+double cylinderGrains(const Design& d) { return d.breech.cylinder.powder > 0 ? d.breech.cylinder.powder : cylinderUsualGrains(d); }
+double cylinderBall(const Design& d) { return d.breech.cylinder.ball > 0 ? d.breech.cylinder.ball : cylinderBore(d) + 0.1; }
+CylFit cylinderFit(const Design& d) {
+    CylFit f;
+    double bore = cylinderBore(d), ball = cylinderBall(d);
+    f.over = ball - bore;
+    f.goes = f.over <= 0.5;                   // the loading lever can't press anything bigger in
+    f.seals = f.over >= 0.04;                 // a ring of lead shaved off: sealed
+    f.rams = 1 + 3 * std::max(0.0, f.over);
+    f.loss = f.over < 0 ? std::max(0.4, 1 + 0.6 * f.over) : 1;
+    bool grease = d.breech.cylinder.grease;
+    f.chainChance = f.seals ? (grease ? 0.0 : 0.005) : (grease ? 0.02 : 0.12);
+    double gr = cylinderGrains(d), usual = cylinderUsualGrains(d);
+    char b[220];
+    if (!f.goes) std::snprintf(b, sizeof b, "%.2f mm over the chamber: the loading lever can't press it in.", f.over);
+    else if (gr > usual * 1.35) std::snprintf(b, sizeof b, "Too much powder: the ball can't be seated over it (the chamber holds about %.0f gr).", usual * 1.35);
+    else if (!f.seals && !grease) std::snprintf(b, sizeof b, "The ball doesn't fill the chamber and there's no grease over it: a shot's flash can set off the chambers beside it (about %.0f%% of shots).", f.chainChance * 100);
+    else if (!f.seals) std::snprintf(b, sizeof b, "The ball doesn't fill the chamber; the grease over it keeps most flashes out (chain fires about %.0f%% of shots).", f.chainChance * 100);
+    else std::snprintf(b, sizeof b, "The chamber's mouth shaves a ring of lead off the ball (%.2f mm over): sealed.", f.over);
+    f.words = b;
+    return f;
+}
+Cartridge cylinderLoad(const Design& d) {
+    Cartridge c;
+    double bore = cylinderBore(d), ball = cylinderBall(d), gr = std::min(cylinderGrains(d), cylinderUsualGrains(d) * 1.35);
+    BarrelDef B; B.kind = "muzzle"; B.bore = bore; B.ball = ball; B.shot = "ball"; B.rifled = true;
+    double L = d.breech.hasFace && d.breech.hasMuzzle ? std::hypot(d.breech.muzzle.x - d.breech.face.x, d.breech.muzzle.y - d.breech.face.y) + 20 : 200;
+    double area = PI * bore * bore / 4, column = gr * GRAIN / 0.95 * 1000 / std::max(1.0, area);
+    c.kind = "muzzle";
+    c.caseLen = std::max(2.0, column);
+    c.rimDia = c.baseDia = c.shoulderDia = c.neckDia = bore; c.rimThick = 0; c.rimmed = false; c.shoulderAt = c.caseLen;
+    c.bulletDia = ball; c.nose = "ball"; c.noseLen = ball;
+    c.oal = c.caseLen + ball;
+    c.bulletMass = 4.0 / 3.0 * PI * std::pow(ball / 20, 3) * LEAD;
+    c.velocity = velocity(B, gr, c.bulletMass, L) * cylinderFit(d).loss * 0.96;   // (a little lost at the gap to the barrel)
+    c.projectiles = 1;
+    char nm[96]; std::snprintf(nm, sizeof nm, "%s ball, %.0f gr (cap and ball)", caliberName(bore).c_str(), gr);
+    c.name = nm;
+    return c;
+}
+
 // ---------------------------------------------------------------- in the simulation
 static int nCh(const Sim& S) { return chamberCount(S); }
 bool isMuzzle(const Sim& S, int k) { return k >= 0 && k < (int)S.muzzleCh.size() && S.muzzleCh[k]; }
-bool anyMuzzle(const Sim& S) { for (char c : S.muzzleCh) if (c) return true; return false; }
+bool anyMuzzle(const Sim& S) { if (frontCylinder(S.design) && hasCylinder(S)) return true; for (char c : S.muzzleCh) if (c) return true; return false; }   // (a cap-and-ball cylinder is loaded from the front too)
 static const Cartridge& cartOf(const Sim& S, int k) {
     if (k == S.cur || S.chambers.empty() || k >= (int)S.chambers.size()) return S.design.breech.cart;
     return S.chambers[k].cart;
@@ -193,7 +273,13 @@ void setup(Sim& S) {
         const BodyDef* b = barrelOf(S, k);
         S.muzzleCh[k] = b && b->barrel.muzzle();
     }
-    S.handCocked = isMuzzle(S, 0) && !S.strikerIgnition && !S.design.breech.openBolt;
+    S.handCocked = isMuzzle(S, 0) && !S.strikerIgnition && !S.design.breech.openBolt && S.design.breech.lock != "match";   // (a matchlock has nothing to cock)
+    if (frontCylinder(S.design)) {   // (0.10.34) cap and ball: each chamber's load is worked out from the cylinder
+        int w = S.cur; useChamber(S, 0);
+        S.design.breech.cart = cylinderLoad(S.design);
+        if (S.design.breech.cartImpulse) S.design.breech.impulse = std::round(S.design.breech.cart.impulse() * 100) / 100;
+        useChamber(S, w);
+    }
     // as drawn: loaded (unless the design says it starts empty), capped, cocked
     int was = S.cur;
     for (int k = 0; k < n; k++) {
@@ -207,10 +293,44 @@ void setup(Sim& S) {
     }
     useChamber(S, was);
     if (hasCylinder(S)) for (size_t j = 0; j < S.cyl.size(); j++) if (S.cyl[j] == 1 && needsCap(S, 0)) S.capped[n + j] = 1;
+    S.matchLock = S.design.breech.lock == "match" && anyCaps(S) && !S.strikerIgnition && !S.design.breech.openBolt;
 }
 bool capFails(Sim& S) {
     S.capRng ^= S.capRng << 13; S.capRng ^= S.capRng >> 17; S.capRng ^= S.capRng << 5;
-    return (S.capRng & 0xFFFF) / 65536.0 < capFor(S.design).misfire;
+    return (S.capRng & 0xFFFF) / 65536.0 < lockMisfire(S.design, S.flintUses);
+}
+double hangTime(Sim& S) {
+    const LockKind& L = lockOf(S.design);
+    if (!panLock(S.design)) return 0;
+    S.capRng ^= S.capRng << 13; S.capRng ^= S.capRng >> 17; S.capRng ^= S.capRng << 5;
+    double u = (S.capRng & 0xFFFF) / 65536.0;
+    S.capRng ^= S.capRng << 13; S.capRng ^= S.capRng >> 17; S.capRng ^= S.capRng << 5;
+    double v = (S.capRng & 0xFFFF) / 65536.0;
+    if (u < L.longChance) {
+        double t = L.longMin + (L.longMax - L.longMin) * v;
+        char b[120]; std::snprintf(b, sizeof b, "Hang fire: the pan flashed and the charge went off %.1f s later.", t);
+        S.notices.push_back(b);
+        return t;
+    }
+    return L.hang * (0.8 + 0.4 * v);
+}
+int cylinderLoaded(const Sim& S) { return cylinderLive(S); }
+void cylinderShot(Sim& S) {
+    if (!frontCylinder(S.design) || !hasCylinder(S)) return;
+    double p = cylinderFit(S.design).chainChance;
+    if (p <= 0) return;
+    S.capRng ^= S.capRng << 13; S.capRng ^= S.capRng >> 17; S.capRng ^= S.capRng << 5;
+    if ((S.capRng & 0xFFFF) / 65536.0 >= p) return;
+    int n = (int)S.cyl.size();
+    for (int step : {1, n - 1}) {   // the chamber either side: whichever is loaded
+        int j = (S.cylAt + step) % n;
+        if (j == S.cylAt || S.cyl[j] != 1) continue;
+        S.cyl[j] = 2;
+        S.malfCount[(int)Malf::ChainFire]++;
+        S.events.push_back({Ev::Malfunction, S.t});
+        S.notices.push_back("Chain fire: the flash set off the chamber beside it too, and its ball hit the frame.");
+        return;
+    }
 }
 void shot(Sim& S) {
     int k = S.cur;
@@ -249,7 +369,7 @@ void shot(Sim& S) {
 
 const char* stepName(int s) {
     static const char* n[STEPS] = {"Pouring the powder", "Starting the ball", "Biting the cartridge, pouring, ball in", "Ramming it home",
-                                   "Putting a cap on", "Cocking the hammer", "Pulling the ball out"};
+                                   "Putting a cap on", "Cocking the hammer", "Pulling the ball out", "Changing the flint"};
     return s >= 0 && s < STEPS ? n[s] : "";
 }
 double stepTime(const Sim& S, int s, int k) {
@@ -259,14 +379,31 @@ double stepTime(const Sim& S, int s, int k) {
         case Ball: return b && wrapped(b->barrel) ? 2.5 : 1.4;
         case Paper: return 4.5;
         case Ram: return b ? (1.0 + boreLength(*b) / 700) * fitOf(b->barrel).rams : 2.0;
-        case Cap: return capFor(S.design).seconds;
-        case Cock: return 0.5;
+        case Cap: return panLock(S.design) ? lockOf(S.design).primeSec : capFor(S.design).seconds;
+        case Cock: return S.design.breech.lock == "wheel" ? 2.5 : 0.5;   // (a wheellock: wound with the spanner)
         case PullBall: return 12.0;
+        case Flint: return 7.0;
     }
     return 1;
 }
-void queue(Sim& S, int s, int k, double gr) {
-    S.loading.push_back({s, k, stepTime(S, s, k), gr});
+static double cylStepTime(const Sim& S, int s) {   // (0.10.34) a cap-and-ball chamber: a flask's measure, a ball, the loading lever
+    switch (s) {
+        case Powder: return 1.6;
+        case Ball: return 0.9;
+        case Ram: return 1.3 * cylinderFit(S.design).rams;
+        case Cap: return panLock(S.design) ? lockOf(S.design).primeSec : capFor(S.design).seconds;
+    }
+    return 1;
+}
+void queue(Sim& S, int s, int k, double gr, int cyl) {
+    S.loading.push_back({s, k, cyl >= 0 ? cylStepTime(S, s) : stepTime(S, s, k), gr, cyl});
+}
+std::string stepWords(const Sim& S, int kind, int chamber, int cyl) {
+    std::string w = kind == Cap && panLock(S.design) ? "Priming the pan" : kind == Cock && S.design.breech.lock == "wheel" ? "Winding the wheel"
+                  : kind == Ram && cyl >= 0 ? "Pressing the ball in" : stepName(kind);
+    if (cyl >= 0) w += " (chamber " + std::to_string(cyl + 1) + ")";
+    else if (nCh(S) > 1 && kind != Flint && kind != Cock) w += " (barrel " + std::to_string(chamber + 1) + ")";
+    return w;
 }
 bool busy(const Sim& S) { return !S.loading.empty(); }
 static bool builtInHammer(const Sim& S) { return !S.strikerIgnition && !S.design.breech.openBolt; }
@@ -287,9 +424,26 @@ int reload(Sim& S) {
             loads++;
         } else if (c.balls > 0 && !c.rammed) queue(S, Ram, k);
     }
+    if (frontCylinder(S.design) && hasCylinder(S)) {   // (0.10.34) cap and ball: every empty or fired chamber from the front
+        CylFit f = cylinderFit(S.design);
+        if (!f.goes) { S.notices.push_back("The balls are too big for the loading lever to press into the chambers."); S.loading.clear(); return -1; }
+        int n = (int)S.cyl.size();
+        std::vector<char> load(n, 0);
+        for (int i = 0; i < n; i++) {
+            int j = (S.cylAt + i) % n;
+            bool live = j == S.cylAt ? (S.cur == 0 ? S.chambered : S.chambers[0].chambered) : S.cyl[j] == 1;
+            if (!live) { load[j] = 1; queue(S, Powder, 0, 0, j); queue(S, Ball, 0, 0, j); queue(S, Ram, 0, 0, j); loads++; }
+        }
+        for (int i = 0; i < n; i++) {
+            int j = (S.cylAt + i) % n;
+            bool live = j == S.cylAt ? (S.cur == 0 ? S.chambered : S.chambers[0].chambered) : S.cyl[j] == 1;
+            if ((live || load[j]) && !S.capped[nCh(S) + j]) queue(S, Cap, 0, 0, j);
+        }
+    }
+    if (S.design.breech.lock == "flint" && S.flintUses >= FLINT_LIFE) queue(S, Flint, 0);   // a dull flint: a fresh one
     // caps: every loaded chamber (and those just being loaded) that hasn't one
     for (int k = 0; k < nCh(S); k++) {
-        if (!needsCap(S, k)) continue;
+        if (!needsCap(S, k) || (k == 0 && frontCylinder(S.design) && hasCylinder(S))) continue;
         bool willLoad = false;
         for (auto& st : S.loading) if (st.chamber == k && (st.kind == Powder || st.kind == Paper)) willLoad = true;
         bool loaded = isMuzzle(S, k) ? S.charge[k].grains + S.charge[k].over > 0 : (k == S.cur ? S.chambered : S.chambers[k].chambered);
@@ -303,12 +457,21 @@ int reload(Sim& S) {
 std::string doing(const Sim& S) {
     if (S.loading.empty()) return "";
     const auto& st = S.loading.front();
-    char b[120];
-    std::snprintf(b, sizeof b, "%s%s  %.1f s", stepName(st.kind), nCh(S) > 1 ? (" (barrel " + std::to_string(st.chamber + 1) + ")").c_str() : "",
-                  std::max(0.0, st.dur - S.loadT));
+    char b[160];
+    std::snprintf(b, sizeof b, "%s  %.1f s", stepWords(S, st.kind, st.chamber, st.cyl).c_str(), std::max(0.0, st.dur - S.loadT));
     return b;
 }
 static void apply(Sim& S, const Sim::LoadStep& st) {
+    if (st.kind == Flint) { S.flintUses = 0; return; }
+    if (st.cyl >= 0) {   // (0.10.34) a cap-and-ball chamber: live once its ball is pressed home; its cap on its own nipple
+        if (!hasCylinder(S) || st.cyl >= (int)S.cyl.size()) return;
+        if (st.kind == Ram) {
+            if (st.cyl == S.cylAt) { int w = S.cur; useChamber(S, 0); S.chambered = true; S.spent = false; S.gripped = false; useChamber(S, w); }
+            else S.cyl[st.cyl] = 1;
+        }
+        if (st.kind == Cap && nCh(S) + st.cyl < (int)S.capped.size()) S.capped[nCh(S) + st.cyl] = 1;
+        return;
+    }
     int k = st.chamber;
     if (k < 0 || k >= nCh(S)) return;
     const BodyDef* b = isMuzzle(S, k) ? barrelOf(S, k) : nullptr;
@@ -334,12 +497,13 @@ static void apply(Sim& S, const Sim::LoadStep& st) {
 }
 void tick(Sim& S, double dt) {
     // a cap fired breech-loader (paper cartridges): the cap goes on as the round is chambered (a pellet primer's job)
+    bool frontCyl = frontCylinder(S.design);   // (0.10.34: cap and ball is capped by hand)
     for (int k = 0; k < nCh(S); k++) {
-        if (isMuzzle(S, k) || !needsCap(S, k)) continue;
+        if (isMuzzle(S, k) || !needsCap(S, k) || (k == 0 && frontCyl)) continue;
         bool loaded = k == S.cur ? S.chambered : (k < (int)S.chambers.size() && S.chambers[k].chambered);
         if (loaded) S.capped[capIndex(S, k)] = 1;
     }
-    if (hasCylinder(S) && needsCap(S, 0) && !isMuzzle(S, 0))
+    if (hasCylinder(S) && needsCap(S, 0) && !isMuzzle(S, 0) && !frontCyl)
         for (size_t j = 0; j < S.cyl.size(); j++) if (S.cyl[j] == 1) S.capped[nCh(S) + j] = 1;
     if (S.loading.empty()) return;
     S.loadT += dt;
@@ -355,6 +519,7 @@ double ramrod(const Sim& S, int& k) {
     if (S.loading.empty()) return -1;
     const auto& st = S.loading.front();
     k = st.chamber;
+    if (st.cyl >= 0) return -1;   // (a cylinder's chambers: the loading lever, no ramrod)
     double u = std::clamp(S.loadT / std::max(0.01, st.dur), 0.0, 1.0);
     if (st.kind == Ram) return u < 0.6 ? u / 0.6 : 1 - (u - 0.6) / 0.4;                // down to the powder, then out
     if (st.kind == PullBall) return u < 0.3 ? u / 0.3 : u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3;
@@ -372,6 +537,11 @@ void loadNow(Sim& S) {
         }
         if (needsCap(S, k) && S.chambered) S.capped[capIndex(S, k)] = 1;
     }
+    if (frontCylinder(S.design) && hasCylinder(S) && cylinderFit(S.design).goes) {   // (0.10.34) every chamber loaded and capped
+        useChamber(S, 0);
+        for (size_t j = 0; j < S.cyl.size(); j++) { S.cyl[j] = 1; if (nCh(S) + j < S.capped.size()) S.capped[nCh(S) + j] = 1; }
+        S.chambered = true; S.spent = false; S.gripped = false;
+    }
     useChamber(S, was);
     if (S.handCocked) S.cocked = true;
 }
@@ -381,6 +551,12 @@ bool cock(Sim& S) {
     return true;
 }
 std::string state(const Sim& S, int k) {
+    if (k == 0 && frontCylinder(S.design) && hasCylinder(S)) {   // (0.10.34) cap and ball
+        int n = (int)S.cyl.size(), caps = 0;
+        for (int j = 0; j < n; j++) if (nCh(S) + j < (int)S.capped.size() && S.capped[nCh(S) + j]) caps++;
+        char b[120]; std::snprintf(b, sizeof b, "%d of %d chambers loaded, %d capped", cylinderLive(S), n, caps);
+        return b;
+    }
     if (!isMuzzle(S, k)) return "";
     const Sim::Charge& c = S.charge[k];
     std::string s;

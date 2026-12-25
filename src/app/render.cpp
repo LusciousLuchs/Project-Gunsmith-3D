@@ -1920,13 +1920,29 @@ static void drawSceneImpl(bool gunOnly) {
         double shown = A.S && sim::hasCylinder(*A.S) ? gCylShown : 0;
         V2 to{cyg.face.x + cyg.u.x, cyg.face.y + cyg.u.y};
         int cur = A.S && sim::hasCylinder(*A.S) ? A.S->cylAt : 0;
+        bool front = muzzle::frontCylinder(D);   // (0.10.34) cap and ball: powder and a ball in each chamber, a cap on each nipple
+        Cartridge load = front ? muzzle::cylinderLoad(D) : Cartridge{};
+        int nCh = A.S ? (int)A.S->chambers.size() : 0;
         for (int j = 0; j < cyg.n; j++) {
+            float zc = bodyZ(cyg.part);   // (the cylinder's own depth: it needn't sit on the gun's middle)
+            double turns = j - shown;
+            if (front) {   // the nipple behind the chamber, and its cap
+                V2 n0{cyg.face.x - cyg.u.x * 1.5, cyg.face.y - cyg.u.y * 1.5}, n1{cyg.face.x - cyg.u.x * 5.5, cyg.face.y - cyg.u.y * 5.5};
+                Vector3 a0 = cylPoint(cyg, n0, zc, turns), a1 = cylPoint(cyg, n1, zc, turns);
+                const muzzle::CapSize& cap = muzzle::capFor(D);
+                setSurface(0.7f, 0.45f);
+                drawCyl(a0, a1, (float)(cap.dia / 2 - 0.35) * U, Color{92, 96, 104, 255});
+                bool capped = A.S ? (nCh + j < (int)A.S->capped.size() && A.S->capped[nCh + j]) : true;
+                if (capped) {
+                    setSurface(0.9f, 0.35f);
+                    Vector3 dir = Vector3Normalize(Vector3Subtract(a1, a0));
+                    drawCyl(Vector3Add(a1, Vector3Scale(dir, -2.6f * U)), Vector3Add(a1, Vector3Scale(dir, 0.6f * U)), (float)(cap.dia / 2) * U, Color{176, 104, 62, 255});
+                }
+            }
             int st = !A.S || !sim::hasCylinder(*A.S) ? (br.loaded ? 1 : 0) : j == cur ? (A.S->chambered ? 1 : A.S->spent ? 2 : 0) : A.S->cyl[j];
             if (st == 0) continue;
-            double turns = j - shown;
-            float zc = bodyZ(cyg.part);   // (the cylinder's own depth: it needn't sit on the gun's middle)
             Vector3 o = cylPoint(cyg, cyg.face, zc, turns), o2 = cylPoint(cyg, to, zc, turns);
-            drawCartridgeAt(o, Vector3Normalize(Vector3Subtract(o2, o)), st == 2);
+            drawCartridgeAt(o, Vector3Normalize(Vector3Subtract(o2, o)), st == 2, 1.f, front ? &load : nullptr);
         }
     }
     if (br.on && br.hasFace && !cyg.ok) {
@@ -1965,9 +1981,38 @@ static void drawSceneImpl(bool gunOnly) {
             Vector3 tip = W3(curMM(cid, np), zc), base = W3(curMM(cid, {np.x - up.x * 4, np.y - up.y * 4}), zc);
             Vector3 ax = Vector3Normalize(Vector3Subtract(tip, base));
             const muzzle::CapSize& cap = muzzle::capFor(D);
+            bool capped = A.S ? (muzzle::capIndex(*A.S, k) < (int)A.S->capped.size() && A.S->capped[muzzle::capIndex(*A.S, k)]) : true;
+            if (muzzle::panLock(D)) {   // (0.10.34) a pan of priming powder beside the barrel (on its right), and what lights it
+                double rr = br.roundDia / 2;
+                V2 touch{face.x - u.x * 2 - up.x * rr * 0.35, face.y - u.y * 2 - up.y * rr * 0.35};
+                if (br.nippleSet) touch = np;
+                float zs = zc + (float)(D.bodies[ci].thick / 2 + 4) * U;
+                Vector3 panC = W3(curMM(cid, touch), zs);
+                Vector3 fwd = Vector3Normalize(Vector3Subtract(W3(curMM(cid, {touch.x + u.x, touch.y + u.y}), zs), panC)), back = Vector3Scale(fwd, -1.f);
+                Vector3 zA = {0, 0, 1};
+                setSurface(0.7f, 0.5f);
+                drawCyl(Vector3Subtract(panC, Vector3Scale(ax, 3.f * U)), panC, 5.f * U, Color{82, 84, 90, 255});   // the pan
+                drawCyl(Vector3Subtract(panC, Vector3Scale(zA, 4.5f * U)), panC, 1.2f * U, Color{70, 72, 78, 255});    // to the touch hole
+                if (capped) { setSurface(0.f, 0.95f); drawCyl(panC, Vector3Add(panC, Vector3Scale(ax, 0.4f * U)), 3.9f * U, Color{38, 36, 34, 255}); }   // primed
+                if (D.breech.lock == "flint") {   // the frizzen standing at the pan's back edge
+                    setSurface(0.75f, 0.45f);
+                    Vector3 f0 = Vector3Add(panC, Vector3Scale(back, 3.5f * U));
+                    drawCyl(f0, Vector3Add(Vector3Add(f0, Vector3Scale(ax, 16.f * U)), Vector3Scale(fwd, 2.f * U)), 2.f * U, Color{120, 124, 132, 255});
+                } else if (D.breech.lock == "wheel") {   // the wheel under the pan, its edge through the pan's floor
+                    setSurface(0.8f, 0.35f);
+                    Vector3 w0 = Vector3Subtract(panC, Vector3Scale(ax, 8.f * U));
+                    drawCyl(Vector3Subtract(w0, Vector3Scale(zA, 1.8f * U)), Vector3Add(w0, Vector3Scale(zA, 1.8f * U)), 7.f * U, Color{150, 154, 162, 255});
+                } else {   // a matchlock: the end of the match, smouldering, held back over the pan
+                    Vector3 m0 = Vector3Add(Vector3Add(panC, Vector3Scale(ax, 9.f * U)), Vector3Scale(back, 5.f * U)), m1 = Vector3Add(Vector3Add(m0, Vector3Scale(back, 22.f * U)), Vector3Scale(ax, 5.f * U));
+                    setSurface(0.f, 0.95f);
+                    drawCyl(m0, m1, 1.6f * U, Color{120, 92, 60, 255});
+                    drawCyl(m0, Vector3Add(m0, Vector3Scale(Vector3Normalize(Vector3Subtract(m0, m1)), 1.f * U)), 1.75f * U, Color{255, 110, 30, 255});
+                }
+                setSurface(0.7f, 0.4f);
+                continue;
+            }
             setSurface(0.7f, 0.45f);
             drawCyl(base, tip, (float)(cap.dia / 2 - 0.35) * U, Color{92, 96, 104, 255});   // the nipple
-            bool capped = A.S ? (muzzle::capIndex(*A.S, k) < (int)A.S->capped.size() && A.S->capped[muzzle::capIndex(*A.S, k)]) : true;
             if (capped) {   // a copper cap pressed on it (a musket cap with its skirt)
                 setSurface(1.f, 0.35f);
                 Vector3 c0 = Vector3Subtract(tip, Vector3Scale(ax, 2.6f * U)), c1 = Vector3Add(tip, Vector3Scale(ax, 0.5f * U));

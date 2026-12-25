@@ -1941,6 +1941,14 @@ void rangeUpdate(float dt, bool modal) {
             }
             if (e.kind == sim::Ev::Click && SFX.ok && A.sound) PlaySound(SFX.click);
             if (e.kind == sim::Ev::Cap && SFX.ok && A.sound) PlaySound(SFX.cap);
+            if (e.kind == sim::Ev::Cap && muzzle::panLock(A.design) && A.design.breech.hasFace) {   // (0.10.34) the pan flashes beside your face
+                const BreechDef& pb = A.design.breech;
+                int ci = A.design.bodyIndex(pb.chamber);
+                float zs = ci >= 0 ? bodyZ(ci) + (float)(A.design.bodies[ci].thick / 2 + 4) * U : 0.f;
+                V3 p = gunToMap(curMM(pb.chamber, pb.face), zs);
+                for (int i = 0; i < 6; i++) puff(p + V3{rnd(0.02f), 0.02 * i, rnd(0.02f)}, V3{rnd(0.3f), 0.5 + rnd(0.3f), rnd(0.3f)} + R.pl.vel, 1.6f + rnd(0.5f), 0.04f + 0.01f * i, Color{232, 232, 236, 255});
+                for (int i = 0; i < 6; i++) puff(p, V3{rnd(1.5f), 1.0 + rnd(1.f), rnd(1.5f)}, 0.18f + rnd(0.08f), 0.004f, Color{255, 200, 100, 255});
+            }
             if (e.kind == sim::Ev::Index && SFX.ok && A.sound) { SetSoundPitch(SFX.click, 1.7f); PlaySound(SFX.click); SetSoundPitch(SFX.click, 1.f); }   // (a cylinder turning)
             if (e.kind == sim::Ev::Malfunction && S.malf != sim::Malf::None && SFX.ok && A.sound) PlaySound(SFX.click);
         }

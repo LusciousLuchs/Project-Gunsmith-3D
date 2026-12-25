@@ -1912,9 +1912,18 @@ std::string designToJson(const Design& d, bool pretty) {
             jb["cylinder"] = {{"chambers", r.cylinder.chambers}};
             if (!r.cylinder.indexBy.empty()) jb["cylinder"]["indexBy"] = r.cylinder.indexBy;
             if (r.cylinder.stroke > 0) jb["cylinder"]["stroke"] = r.cylinder.stroke;
+            if (r.cylinder.frontLoad) {
+                json f = json::object();
+                if (r.cylinder.bore > 0) f["bore"] = r.cylinder.bore;
+                if (r.cylinder.powder > 0) f["powder"] = r.cylinder.powder;
+                if (r.cylinder.ball > 0) f["ball"] = r.cylinder.ball;
+                if (!r.cylinder.grease) f["grease"] = false;
+                jb["cylinder"]["front"] = f;
+            }
         }
         if (r.feedHelp != 1.0) jb["feedHelp"] = r.feedHelp;
         if (!r.nipple.empty()) jb["nipple"] = r.nipple;
+        if (!r.lock.empty()) jb["lock"] = r.lock;
         if (r.nippleSet) jb["nippleAt"] = v2j(r.nippleAt);
         if (r.venturi > 0) jb["venturi"] = r.venturi;
         if (r.holdOpen) { jb["holdOpen"] = true; if (r.holdAt > 0) jb["holdAt"] = r.holdAt; if (r.holdReleaseMag) jb["holdReleaseMag"] = true; }
@@ -2429,11 +2438,21 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
             r.cylinder.chambers = std::clamp(opt<int>(jc, "chambers", 6), 2, 12);
             r.cylinder.indexBy = opt<std::string>(jc, "indexBy", "");
             r.cylinder.stroke = std::clamp(opt<double>(jc, "stroke", 0.0), 0.0, 180.0);
+            if (jc.contains("front") && jc["front"].is_object()) {
+                const auto& jf = jc["front"];
+                r.cylinder.frontLoad = true;
+                r.cylinder.bore = std::clamp(opt<double>(jf, "bore", 0.0), 0.0, 40.0);
+                r.cylinder.powder = std::clamp(opt<double>(jf, "powder", 0.0), 0.0, 400.0);
+                r.cylinder.ball = std::clamp(opt<double>(jf, "ball", 0.0), 0.0, 40.0);
+                r.cylinder.grease = opt<bool>(jf, "grease", true);
+            }
         }
         r.holdAt = opt<double>(jb, "holdAt", 0.0);
         r.holdReleaseMag = opt<bool>(jb, "holdReleaseMag", false);
         r.feedHelp = std::clamp(opt<double>(jb, "feedHelp", 1.0), 0.0, 1.0);
         r.nipple = opt<std::string>(jb, "nipple", "");
+        r.lock = opt<std::string>(jb, "lock", "");
+        if (r.lock != "flint" && r.lock != "match" && r.lock != "wheel") r.lock.clear();
         r.venturi = std::max(0.0, opt<double>(jb, "venturi", 0.0));
         if (jb.contains("nippleAt") && jb["nippleAt"].is_array() && jb["nippleAt"].size() >= 2) { r.nippleAt = {jb["nippleAt"][0].get<double>(), jb["nippleAt"][1].get<double>()}; r.nippleSet = true; }
         if (jb.contains("gas") && jb["gas"].is_array())
@@ -2866,7 +2885,26 @@ static Design plainLauncher(const std::string& round) {
     return d;
 }
 
+// (0.10.34, tests and screenshots) "musket:<lock>": a .69 smooth bore on a wooden stock, its lock "" / flint / wheel / match
+static Design plainMusket(const std::string& lock) {
+    Design d;
+    d.name = std::string("Test musket") + (lock.empty() ? "" : " (" + lock + "lock)");
+    BodyDef b = makeBarrelPart({0, 0}, {1000, 0}, cartridgePresets()[0], BK_MUSKET);
+    b.id = "barrel"; b.name = "Barrel"; b.fixed = true;
+    d.bodies.push_back(b);
+    double r = b.barrel.bore / 2 + 5;
+    BodyDef st; st.id = "stock"; st.name = "Stock"; st.fixed = true; st.thick = 38; st.material = "wood"; st.color = "#7a4e2d";
+    st.pts = {{720, 0.6 * r}, {30, 0.6 * r}, {-60, 0.6 * r}, {-330, r + 30}, {-330, r + 130}, {-250, r + 130}, {-60, r + 45}, {30, r + 22}, {720, r + 12}};   // (y down: under the barrel)
+    fixShape(st); d.bodies.push_back(st);
+    syncBarrels(d);
+    d.breech.ignition = "button"; d.breech.hammer = "hammer"; d.breech.fireMode = "semi";
+    d.breech.lock = lock;
+    return d;
+}
+
 Design loadPreset(const std::string& key) {
+    if (key.rfind("musket:", 0) == 0 || key == "musket") return plainMusket(key.size() > 7 ? key.substr(7) : "");
+    if (key == "capandball") { Design d = loadPreset("revolver"); d.breech.cylinder.frontLoad = true; d.name = "Cap and ball revolver"; return d; }
     if (key.rfind("launcher:", 0) == 0) return plainLauncher(key.substr(9));
     if (key.rfind("lesson:", 0) == 0) return actlessons::buildAll(key.substr(7));   // (tests and screenshots) a lesson's gun, built
     if (key == "rotbarrel") {

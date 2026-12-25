@@ -33,6 +33,8 @@ const char* malfName(Malf m) {
     case Malf::Squib: return "Squib (bullet stuck in the bore)";
     case Malf::Burst: return "The gun burst";
     case Malf::Cracked: return "Cracked breech";
+    case Malf::FlashInPan: return "Flash in the pan";
+    case Malf::ChainFire: return "Chain fire";
     default: return "";
     }
 }
@@ -53,6 +55,8 @@ const char* malfAdvice(Malf m) {
     case Malf::Squib: return "Too little powder: the bullet stopped in the bore. Firing another round behind it bursts the barrel. Clear the bore first (Clear the bore on the test bench, or start again), and load more powder.";
     case Malf::Burst: return "The chamber or barrel burst. The pressure was more than its material holds (an overload, a round fired into a blocked bore, or a weak material such as aluminium or plastic for a chamber). Make the chamber part from steel, or use a weaker round.";
     case Malf::Cracked: return "The breech slammed into its stop faster than its material can take, and cracked. Slow it down: a heavier breech, a stronger spring, a locked action for this round, or a stronger material.";
+    case Malf::FlashInPan: return "The priming in the pan went off but its flash didn't reach the charge. Pan locks do this now and then (a flintlock most, a wheellock least); a worn flint does it more: change it. Pull again after priming the pan again: the charge is still there.";
+    case Malf::ChainFire: return "The flash of one chamber set off the one beside it: its ball hit the frame. Use balls a little bigger than the chamber, so its mouth shaves a ring off and seals it, and grease over them.";
     default: return "";
     }
 }

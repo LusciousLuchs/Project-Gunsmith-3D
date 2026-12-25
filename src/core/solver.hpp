@@ -152,7 +152,8 @@ enum class Ev { Bang, Eject, EjectLive, Click, Chambered, Malfunction, MagLoaded
 
 // What can go wrong when a gun cycles. Physical feeding lets these happen for real.
 enum class Malf { None, FailureToFeed, DoubleFeed, Stovepipe, FailureToEject, FailureToReturn, LightStrike, FailureToCock, LugsSheared, Overheated,
-                  SplitCase, CaseRupture, PiercedPrimer, Squib, Burst, Cracked, Count };   // (0.10.31: the round or the gun gave way, ammo.hpp)
+                  SplitCase, CaseRupture, PiercedPrimer, Squib, Burst, Cracked,
+                  FlashInPan, ChainFire, Count };   // (0.10.34: a pan lock's priming went off alone; a revolver's chambers went off together)   // (0.10.31: the round or the gun gave way, ammo.hpp)
 const char* malfName(Malf m);
 const char* malfAdvice(Malf m);
 struct Event { Ev kind; double t; };
@@ -322,11 +323,17 @@ struct Sim {
     std::vector<Fired> fired;
     std::vector<char> capped;
     bool handCocked = false;             // the built-in hammer is cocked by the thumb (B), not by the action (a muzzle loader)
+    bool matchLock = false;              // (0.10.34) a matchlock's serpentine: nothing to cock, every pull lowers the match
     double shotPower = 1;                // this shot's push against the cartridge's (a muzzle load's own charge)
-    struct LoadStep { int kind = 0, chamber = 0; double dur = 0, grains = 0; };
+    struct LoadStep { int kind = 0, chamber = 0; double dur = 0, grains = 0; int cyl = -1; };   // (cyl: a front-loaded cylinder's chamber)
     std::deque<LoadStep> loading;        // loading by hand, step by step: the first is being done
     double loadT = 0;                    // how far into it (s)
     unsigned capRng = 0x9E3779B9u;
+    // (0.10.34) flint, match and wheel locks: the pan's flash reaches the charge a moment after the lock falls (a hang
+    // fire: a long moment); the flint dulls with use. -1 = nothing on its way
+    double hangAt = -1;
+    int hangCh = 0;
+    int flintUses = 0;
 
     Body* find(const std::string& id);
 };

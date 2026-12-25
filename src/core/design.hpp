@@ -465,6 +465,14 @@ struct CylinderDef {
     int chambers = 6;
     std::string indexBy;
     double stroke = 0;
+    // (0.10.34) cap and ball: each chamber loaded from the front with loose powder and a ball pressed in by the loading
+    // lever, a cap on its own nipple behind it (muzzle.cpp `cylinderLoad`). bore: the chambers' bore (0 = the gun's
+    // round's bullet), powder grains (0 = the usual for the bore), ball mm (0 = a touch over the bore, so the chamber's
+    // mouth shaves a ring off it and seals it), grease over the balls. A ball that doesn't seal, with no grease, lets the
+    // flash of one shot set off the chamber beside it (a chain fire). JSON `cylinder.front` only when on.
+    bool frontLoad = false;
+    double bore = 0, powder = 0, ball = 0;
+    bool grease = true;
 };
 struct BreechDef {
     bool on = false;
@@ -519,6 +527,13 @@ struct BreechDef {
     std::string nipple;
     V2 nippleAt;
     bool nippleSet = false;
+    // (0.10.34) what lights a muzzle loader's charge (and a paper cartridge's): "" a percussion cap on the nipple (as
+    // before), "flint" a flintlock (the flint strikes the frizzen, sparks light powder primed in the pan, and its flash
+    // goes through the touch hole), "match" a matchlock (a smouldering match dropped into the pan by the trigger; nothing
+    // to cock), "wheel" a wheellock (a spring-wound wheel spun against pyrite; wound with a spanner before each shot).
+    // The pan locks fire a moment after the hammer falls, sometimes a long moment (a hang fire), and sometimes only the
+    // pan goes off (a flash in the pan). muzzle.cpp `lockOf`. JSON `lock` only when set.
+    std::string lock;
     // (0.10.17) A vent behind the chamber (a recoilless gun's venturi, or a rocket tube left open at the back): mm across
     // its narrowest point; 0 = a closed breech, as before. Only rounds whose gas can get out backwards use it
     // (recoilless, rocket, caseless, paper); a brass case seals the breech whatever is behind it. JSON only when set.

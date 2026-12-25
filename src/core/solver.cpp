@@ -276,6 +276,7 @@ static void fireChamber(Sim& S) {  // the chamber that's swapped in goes off
     if (!S.chambers.empty()) S.chambers[S.cur].shotT = S.t;
     S.chambered = false; S.spent = leavesCase(S); S.shots++; S.recoilPeak = 0; S.recoilImpulse = 0;
     if (muzzle::isMuzzle(S, S.cur)) muzzle::shot(S);   // what was down the bore: its own push and what it throws
+    else if (S.cur == 0) muzzle::cylinderShot(S);       // (0.10.34) cap and ball: its flash may set off the chamber beside it
     ammo::onShot(S);   // (0.10.31) the powder, the case, the load: squibs, bursts, split cases, fouling
     S.events.push_back({Ev::Bang, S.t});
     // designed lugs too small for the push: they shear, and nothing holds the bolt any more
@@ -293,10 +294,17 @@ static bool strike(Sim& S) {
         int ci = muzzle::capIndex(S, S.cur);
         if (ci < 0 || ci >= (int)S.capped.size() || !S.capped[ci]) { S.events.push_back({Ev::Click, S.t}); return false; }
         S.capped[ci] = 0;
+        bool pan = muzzle::panLock(S.design);
+        if (S.design.breech.lock == "flint") S.flintUses++;
         if (!S.chambered || muzzle::capFails(S)) {
-            if (S.chambered) { S.malfCount[(int)Malf::LightStrike]++; S.events.push_back({Ev::Malfunction, S.t}); }
+            if (S.chambered) { S.malfCount[(int)(pan ? Malf::FlashInPan : Malf::LightStrike)]++; S.events.push_back({Ev::Malfunction, S.t}); }
             S.events.push_back({Ev::Cap, S.t});
             return false;
+        }
+        if (pan) {   // (0.10.34) a flint, match or wheel lock: the pan flashes, and its fire reaches the charge a moment later
+            S.events.push_back({Ev::Cap, S.t});
+            S.hangAt = S.t + muzzle::hangTime(S); S.hangCh = S.cur;
+            return true;
         }
     }
     if (S.chambered && ammo::strikeFails(S)) {   // a pin marked by pierced primers: this strike is too light
@@ -2025,7 +2033,7 @@ void substep(Sim& S) {
             if (S.searUp && !S.searHeld && gap >= at) { S.searHeld = true; S.boltFree = false; }
         } else {
             // The built-in hammer or striker: no parts, but the action must open far enough to cock it again.
-            if (!S.handCocked && (br.cockAt <= 0 || gap >= br.cockAt)) S.cocked = true;   // (a muzzle loader's is cocked by the thumb)
+            if (S.matchLock || (!S.handCocked && (br.cockAt <= 0 || gap >= br.cockAt))) S.cocked = true;   // (a muzzle loader's is cocked by the thumb)
             auto ignite = [&]() {  // the hammer reaches the primer
                 S.igniteAt = -1;
                 int n = chamberCount(S);
@@ -2079,7 +2087,7 @@ void substep(Sim& S) {
                     if (fresh && burst) S.burstLeft = std::max(1, br.burst);
                     if (S.cocked || br.doubleAction) {
                         if (fresh && hasCylinder(S) && br.cylinder.indexBy.empty()) cylinderIndex(S);   // double action: the pull turns the cylinder first
-                        S.cocked = !S.handCocked && br.cockAt <= 0;  // it falls; older designs are cocked again at once
+                        S.cocked = S.matchLock || (!S.handCocked && br.cockAt <= 0);  // it falls; older designs are cocked again at once (a match comes back up)
                         S.deadPull = false;
                         if (burst) S.burstLeft--;
                         S.igniteAt = S.t + br.lockTime / 1000;
@@ -2091,6 +2099,13 @@ void substep(Sim& S) {
                 }
             }
         }
+    }
+    if (S.hangAt >= 0 && S.t >= S.hangAt) {   // (0.10.34) the pan's flash reaches the charge
+        S.hangAt = -1;
+        int was = S.cur;
+        useChamber(S, std::clamp(S.hangCh, 0, chamberCount(S) - 1));
+        if (S.chambered && S.wrecked.empty()) fireChamber(S);
+        useChamber(S, was);
     }
     // (0.10.31) the breech's speed against the chamber along the bore after a shot: slammed into its stop far faster than
     // its material takes, it cracks
