@@ -1,5 +1,6 @@
 // Gunsmith3D - Map editor: the top bar (tools, grid, walk) and the panel (edit, textures, map settings, files).
 #include "spawn.hpp"
+#include "level.hpp"
 #include "app/usertex.hpp"
 #include "app/app.hpp"
 #include "app/audio.hpp"
@@ -111,6 +112,8 @@ void mapToolbar() {
         {ICON_FA_PERSON, "Player start", MTool::Start}, {ICON_FA_GHOST, "NPC: place an NPC from the NPC editor", MTool::Npc},
         {ICON_FA_BOX_OPEN, "Gun spawner: a stand players take guns from", MTool::Spawner},
         {ICON_FA_SHIELD_HALVED, "Armour plates: walk over them to fill the armour bar", MTool::Armor},
+        {ICON_FA_KIT_MEDICAL, "Health pack: walk over it when you're hurt to heal", MTool::Health},
+        {ICON_FA_FLAG_CHECKERED, "Trigger: an area that does something when you walk in (sets spawners going, opens doors, shows a message, or is the way out)", MTool::Trigger},
         {ICON_FA_TOOLBOX, "Attachment crate: fit attachments to the gun in your hands", MTool::Crate},
         {ICON_FA_CAMERA_RETRO, "Tripod: stands where you put it, pointing the way you look. On foot, F at it puts your gun on it", MTool::Tripod},
         {ICON_FA_LIGHTBULB, "Light: a lamp or a spotlight. Click a ceiling, a wall or the floor", MTool::Light},
@@ -126,6 +129,7 @@ void mapToolbar() {
     const bool shop = !ME.careerFile.empty();
     auto shown = [&](MTool t) {
         if (shop) return !(t == MTool::Start || t == MTool::Npc || t == MTool::Spawner || t == MTool::Armor || t == MTool::Crate || t == MTool::Tripod
+                           || t == MTool::Health || t == MTool::Trigger
                            || t == MTool::Ammo || t == MTool::Weapons || t == MTool::Target);
         return t != MTool::Station;
     };
@@ -254,6 +258,7 @@ static void outliner() {
         std::string t = e.type; for (auto& c : t) if (c == '_') c = ' ';
         if (!t.empty()) t[0] = (char)std::toupper((unsigned char)t[0]);
         if (!e.ref.empty() && e.type != "light") t += ": " + e.ref;
+        if (!e.label.empty()) t += " \"" + e.label + "\"";   // (0.10.35) its name
         rows.push_back({t, -1, (int)i});
     }
     for (size_t i = 0; i < M.brushes.size(); i++) {
@@ -300,6 +305,31 @@ static void outliner() {
     ImGui::EndChild();
 }
 
+// (0.10.35) a thing's name, for triggers to find it by
+static void nameRow(gmap::Entity& e, const char* tip) {
+    prop("Name", tip);
+    std::string n = e.label;
+    if (inputText("##entname", n)) { e.label = n; ME.dirty = true; }
+    if (ImGui::IsItemDeactivatedAfterEdit()) meChanged();
+}
+// the triggers on the map that name this thing in one of their lists
+static std::vector<std::string> triggersNaming(const gmap::Map& M, const gmap::Entity& e, bool spawner) {
+    std::vector<std::string> out;
+    if (e.label.empty()) return out;
+    for (auto& t : M.ents) {
+        if (t.type != "trigger") continue;
+        bool hit = false;
+        if (spawner) { for (auto& n : t.trig.start) if (n == e.label) hit = true; }
+        else { for (auto& n : t.trig.open) if (n == e.label) hit = true; for (auto& n : t.trig.shut) if (n == e.label) hit = true; }
+        if (hit) out.push_back(t.label.empty() ? "a trigger" : t.label);
+    }
+    return out;
+}
+static std::string joinNames(const std::vector<std::string>& v) {
+    std::string s;
+    for (size_t i = 0; i < v.size(); i++) s += (i ? (i + 1 == v.size() ? " and " : ", ") : "") + v[i];
+    return s;
+}
 static void editTab() {
     auto& M = ME.map;
     if (ME.ent >= 0 && ME.ent < (int)M.ents.size()) {
@@ -312,8 +342,21 @@ static void editTab() {
                 for (auto& f : npcFiles()) if (ImGui::Selectable(f.c_str(), e.ref == f)) { meSnapshot(); e.ref = f; meChanged(); }
                 ImGui::EndCombo();
             }
+            nameRow(e, "A trigger finds it by this name (to set it going)");
             // (0.10.34) how they come: all at the start, in waves, kept coming, or at random
             gmap::SpawnPlan& P = e.plan;
+            {   // (0.10.35) or only once a trigger sets it going
+                bool w = P.wait;
+                prop("Waits for a trigger", "On: nothing comes until you walk into a trigger that sets this going (an ambush, the next room).\nTheir times count from then.");
+                if (ImGui::Checkbox("##spwait", &w)) { meSnapshot(); P.wait = w; if (w && e.label.empty()) e.label = level::freeName(M, "Spawner"); meChanged(); }
+                if (P.wait) {
+                    auto by = triggersNaming(M, e, true);
+                    ImGui::PushTextWrapPos(0);
+                    if (by.empty()) ImGui::TextColored({1.0f, 0.55f, 0.3f, 1}, "Nothing sets it going yet: place a trigger (the flag tool) and pick \"%s\" in it.", e.label.c_str());
+                    else ImGui::TextDisabled("Set going by %s.", joinNames(by).c_str());
+                    ImGui::PopTextWrapPos();
+                }
+            }
             prop("How they come", "All at the start: they stand here when the level begins.\nIn waves: a group, then a bigger one, and so on.\nKeep some coming: as many as you set stay up; a fallen one is replaced.\nAt random: groups now and then.");
             if (ImGui::BeginCombo("##spmode", spawn::modeName(P.mode))) {
                 for (int m = 0; m < 4; m++) if (ImGui::Selectable(spawn::modeName(m), P.mode == m)) { meSnapshot(); P.mode = m; meChanged(); }
@@ -349,8 +392,8 @@ static void editTab() {
                 num("At most", "##spmaxn", P.maxN, P.minN, 64, "The most in a group");
                 num("The most it sends", "##sptotal3", P.total, 0, 100000, "0: no end");
             }
-            if (P.mode != 0) {
-                secs("First after", "##spstart", P.start, 0, 3600, "Seconds after the level starts");
+            if (P.mode != 0 || P.wait) {
+                secs("First after", "##spstart", P.start, 0, 3600, P.wait ? "Seconds after the trigger sets it going" : "Seconds after the level starts");
                 double r = P.radius; prop("Spread", "Each comes somewhere within this distance of the spawner (0: side by side here)");
                 if (ImGui::InputDouble("##sprad", &r, 0.5, 2, "%.1f m")) { meSnapshot(); P.radius = std::clamp(r, 0.0, 100.0); meChanged(); }
                 bool h = P.hunt; prop("They come for you", "On: they know where you are when they arrive.\nOff: they stand and wait to see or hear you, like placed NPCs.");
@@ -421,7 +464,14 @@ static void editTab() {
             double w = e.width;
             if (lenDrag("##edwidth", w, 0.05)) { e.width = std::clamp(w, 0.4, 4.0); ME.version++; }
             if (ImGui::IsItemDeactivatedAfterEdit()) meChanged();
-            ImGui::TextDisabled("On foot, F opens and shuts it. NPCs and bullets aren't stopped by doors yet.");
+            nameRow(e, "A trigger finds it by this name (to open or shut it)");
+            {
+                auto by = triggersNaming(M, e, false);
+                if (!by.empty()) ImGui::TextDisabled("Opened or shut by %s.", joinNames(by).c_str());
+            }
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextDisabled("On foot, F opens and shuts it. NPCs open it when they walk into it; wood and steel stop bullets and sight, glass doesn't.");
+            ImGui::PopTextWrapPos();
         } else if (gmap::isDisplay(e.type) || gmap::isDecor(e.type)) {
             static const char* names[][2] = {{"display_case", "Gun display case"}, {"display_rack", "Gun wall rack"}, {"display_tallrack", "Tall rifle rack (6)"}, {"display_shortrack", "Short rifle rack (4)"}, {"display_cabinet", "Glass gun cabinet (3)"}, {"display_pedestal", "Showpiece stand"}, {"display_stand", "Accessory stand"},
                                              {"decor_plant", "Plant"}, {"decor_poster", "Poster"}, {"decor_rug", "Rug"}, {"decor_sign", "Shop sign"}, {"decor_seat", "Bench seat"}};
@@ -553,6 +603,84 @@ static void editTab() {
                 ImGui::EndCombo();
             }
             if (!gunItemDesign(e.ref)) ImGui::TextColored({1.0f, 0.55f, 0.3f, 1}, "That gun's blueprint is missing.");
+        } else if (e.type == "trigger") {   // (0.10.35)
+            heading(e.trig.win ? "The way out" : "Trigger");
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextDisabled("An area: walking into it does what's set below.");
+            ImGui::PopTextWrapPos();
+            nameRow(e, "Its name, shown in the editor");
+            gmap::TriggerDef& T = e.trig;
+            static bool ed = false;
+            auto tr = [&](bool changed) {
+                if (changed) { if (!ed) { meSnapshot(); ed = true; } ME.version++; }
+                if (ImGui::IsItemDeactivatedAfterEdit()) { ed = false; meChanged(); }
+            };
+            prop("Long"); tr(lenDrag("##trx", T.size.x, 0.05)); T.size.x = std::clamp(T.size.x, 0.1, 500.0);
+            prop("Wide"); tr(lenDrag("##trz", T.size.z, 0.05)); T.size.z = std::clamp(T.size.z, 0.1, 500.0);
+            prop("High"); tr(lenDrag("##try", T.size.y, 0.05)); T.size.y = std::clamp(T.size.y, 0.1, 100.0);
+            bool win = T.win;
+            prop("The way out", "Walking in finishes the level, once its other goals (Map > Goal) are done.\nUntil then it says what's left.");
+            if (ImGui::Checkbox("##trwin", &win)) { meSnapshot(); T.win = win; if (win) T.shown = true; meChanged(); }
+            bool every = !T.once;
+            prop("Every time you go in", "Off: only the first time. On: each time you walk back in (a message, a door that shuts behind you).");
+            if (ImGui::Checkbox("##trevery", &every)) { meSnapshot(); T.once = !every; meChanged(); }
+            bool sh = T.shown;
+            prop("Seen while playing", "A glowing area players can see (the way out shows green). Off: hidden, only you see it here.");
+            if (ImGui::Checkbox("##trshown", &sh)) { meSnapshot(); T.shown = sh; meChanged(); }
+            prop("Message", "Shown big on the screen as you walk in (empty: none)");
+            { std::string m = T.message; if (inputText("##trmsg", m)) { T.message = m; ME.dirty = true; } if (ImGui::IsItemDeactivatedAfterEdit()) meChanged(); }
+            // the things it sets off, picked from the map's spawners and doors (an unnamed one gets a name when picked)
+            auto list = [&](const char* label, const char* tip, const char* id, std::vector<std::string>& names, const char* type, const char* stem) {
+                prop(label, tip);
+                for (int k = 0; k < (int)names.size(); k++) {
+                    ImGui::PushID(id); ImGui::PushID(k);
+                    bool found = level::named(M, type, names[k]) >= 0;
+                    if (found) ImGui::TextUnformatted(names[k].c_str()); else ImGui::TextColored({1.0f, 0.55f, 0.3f, 1}, "%s (gone)", names[k].c_str());
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton(ICON_FA_XMARK)) { meSnapshot(); names.erase(names.begin() + k); meChanged(); ImGui::PopID(); ImGui::PopID(); break; }
+                    ImGui::PopID(); ImGui::PopID();
+                    prop("");
+                }
+                int count = 0;
+                for (auto& x : M.ents) if (x.type == type) count++;
+                if (count == 0) { ImGui::TextDisabled(std::string(type) == "door" ? "No doors on the map yet." : "No NPC spawns on the map yet."); return; }
+                if (ImGui::BeginCombo(id, "Add...")) {
+                    for (int k = 0; k < (int)M.ents.size(); k++) {
+                        auto& x = M.ents[k];
+                        if (x.type != type || (!x.label.empty() && std::find(names.begin(), names.end(), x.label) != names.end())) continue;
+                        std::string shown = x.label.empty() ? TextFormat("Unnamed (%.1f, %.1f m)", x.pos.x, x.pos.z) : x.label;
+                        if (x.type == "npc_spawn" && !x.ref.empty()) shown += "  (" + x.ref + ")";
+                        ImGui::PushID(k);
+                        if (ImGui::Selectable(shown.c_str())) {
+                            meSnapshot();
+                            if (x.label.empty()) x.label = level::freeName(M, stem);
+                            if (x.type == "npc_spawn") x.plan.wait = true;   // (set going by this: it waits for it)
+                            names.push_back(x.label);
+                            meChanged();
+                        }
+                        ImGui::PopID();
+                    }
+                    ImGui::EndCombo();
+                }
+            };
+            list("Sets going", "NPC spawns that wait for this: they come when you walk in", "##trstart", T.start, "npc_spawn", "Spawner");
+            list("Opens", "Doors it swings open", "##tropen", T.open, "door", "Door");
+            list("Shuts", "Doors it swings shut", "##trshut", T.shut, "door", "Door");
+            if (T.win && !level::goalsOn(M)) ImGui::TextDisabled("Getting here finishes the level.");
+        } else if (e.type == "health_pack") {   // (0.10.35)
+            heading("Health pack");
+            double cnt = e.count;
+            prop("Packs here", "How many first-aid kits lie here. Walk over them when you're hurt: each heals what's set below (100 is full health).");
+            if (ImGui::InputDouble("##hpcount", &cnt, 1, 1, "%.0f")) { meSnapshot(); e.count = std::clamp((int)std::lround(cnt), 1, 9); meChanged(); }
+            prop("Each heals");
+            if (ImGui::InputDouble("##hpheal", &e.heal, 5, 25, "%.0f")) { e.heal = std::clamp(e.heal, 1.0, 100.0); meChanged(); }
+            bool back = e.respawn > 0;
+            prop("Comes back", "Taken packs come back after a while.");
+            if (ImGui::Checkbox("##hpback", &back)) { meSnapshot(); e.respawn = back ? 45 : 0; meChanged(); }
+            if (back) {
+                prop("After");
+                if (ImGui::InputDouble("##hpsec", &e.respawn, 5, 30, "%.0f s")) { e.respawn = std::clamp(e.respawn, 1.0, 3600.0); meChanged(); }
+            }
         } else if (e.type == "armor_plate") {
             heading("Armour plates");
             double cnt = e.count;
@@ -765,6 +893,12 @@ static void toolOptions() {
         }
         ImGui::TextDisabled("A copy of each NPC you place is saved in the map file.");
     }
+    if (ME.tool == MTool::Trigger) {
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextDisabled("Click the floor: an area 2 m across stands there. Pick it (by its flag) to size it and say what it does.");
+        ImGui::PopTextWrapPos();
+    }
+    if (ME.tool == MTool::Health) ImGui::TextDisabled("Click the floor or a shelf: a first-aid kit.");
     if (ME.tool == MTool::Tripod) {
         tripodCombo(ME.tripodPick, "##tripodtool");
         ImGui::TextDisabled("Click the floor: it points the way you're looking.");
@@ -857,6 +991,41 @@ static void mapTab() {
     prop("Name");
     std::string name = ME.map.name;
     if (inputText("##name", name)) { ME.map.name = name; ME.dirty = true; }
+    if (ME.careerFile.empty() && section("Goal", true)) {   // (0.10.35) what the level asks of players
+        gmap::Goal& G = ME.map.goal;
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextDisabled("What players must do to finish the level. Nothing set (and no way out): free play.");
+        ImGui::PopTextWrapPos();
+        bool cl = G.clear;
+        prop("Clear every enemy", "Every NPC down: those standing here at the start, and all every spawner sends.");
+        if (ImGui::Checkbox("##gclear", &cl)) { meSnapshot(); G.clear = cl; meChanged(); }
+        bool sv = G.survive > 0;
+        prop("Stay alive", "Players must last this long.");
+        if (ImGui::Checkbox("##gsurv", &sv)) { meSnapshot(); G.survive = sv ? 120 : 0; meChanged(); }
+        if (sv) { ImGui::SameLine(); ImGui::SetNextItemWidth(110 * S()); if (ImGui::InputDouble("##gsurvs", &G.survive, 10, 60, "%.0f s")) { G.survive = std::clamp(G.survive, 1.0, 36000.0); meChanged(); } }
+        bool lim = G.limit > 0;
+        prop("Time limit", "Run out of time and the level is lost. Time left counts toward the score.");
+        if (ImGui::Checkbox("##glim", &lim)) { meSnapshot(); G.limit = lim ? 300 : 0; meChanged(); }
+        if (lim) { ImGui::SameLine(); ImGui::SetNextItemWidth(110 * S()); if (ImGui::InputDouble("##glims", &G.limit, 10, 60, "%.0f s")) { G.limit = std::clamp(G.limit, 1.0, 36000.0); meChanged(); } }
+        prop("Briefing", "Shown as the level starts (empty: the goals in plain words)");
+        { std::string b = G.brief; if (inputText("##gbrief", b)) { G.brief = b; ME.dirty = true; } if (ImGui::IsItemDeactivatedAfterEdit()) meChanged(); }
+        int exits = 0; for (auto& e : ME.map.ents) if (e.type == "trigger" && e.trig.win) exits++;
+        ImGui::PushTextWrapPos(0);
+        if (exits) ImGui::TextDisabled("Then get to the way out (%d on the map).", exits);
+        else ImGui::TextDisabled("For a way out, place a trigger (the flag tool) and tick The way out.");
+        if (G.clear) for (auto& e : ME.map.ents) if (spawn::isSpawner(e) && spawn::endless(e)) {
+            ImGui::TextColored({1.0f, 0.55f, 0.3f, 1}, "%s never stops sending: while it's going the area can't be cleared. Give it a number of waves or a most it sends.",
+                               e.label.empty() ? "A spawner" : e.label.c_str());
+            break;
+        }
+        for (auto& e : ME.map.ents) if (e.type == "npc_spawn" && e.plan.wait && triggersNaming(ME.map, e, true).empty()) {
+            ImGui::TextColored({1.0f, 0.55f, 0.3f, 1}, "%s waits for a trigger that never comes: %s.", e.label.empty() ? "A spawner" : e.label.c_str(),
+                               G.clear ? "the level can't be cleared" : "nothing comes from it");
+            break;
+        }
+        if (G.limit > 0 && !level::goalsOn(ME.map)) ImGui::TextDisabled("A time limit needs a goal to do in it.");
+        ImGui::PopTextWrapPos();
+    }
     if (section("Light", true)) {
         float day = (float)L.daylight;
         prop("Daylight", "1: broad daylight. 0: night, or indoors with no windows: only the map's own lights (the Light tool) and a gun's light show anything.");

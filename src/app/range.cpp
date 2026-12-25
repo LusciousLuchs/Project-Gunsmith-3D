@@ -1475,6 +1475,7 @@ void enterRange(const Design& gun, const gmap::Map& map) {
             gmap::Entity hp; hp.type = "health_pack"; hp.pos = ahead(1.6, -0.9); hp.yaw = yd + 90; hp.count = 2; R.map.ents.push_back(hp);
             R.map.goal.clear = true; R.map.goal.limit = 180; R.map.goal.brief = "Stop the ambush, then get out";
         }
+        if (const char* f = std::getenv("GUNSMITH_LEVELSAVE")) { std::ofstream o(f); o << gmap::mapToJson(R.map); }   // (screenshots) the level as a map file
     }
     mapBuildMeshes(R.map);
     gmap::playerSpawn(R.pl, R.map);

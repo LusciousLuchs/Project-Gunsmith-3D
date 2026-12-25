@@ -3,6 +3,7 @@
 #include "app/ao.hpp"
 #include "app/paths.hpp"
 #include "app/mapedit.hpp"
+#include "level.hpp"
 #include "app/gizmo.hpp"
 #include "app/doors.hpp"
 #include "app/furnish.hpp"
@@ -777,6 +778,27 @@ static double floorBelow(V3 p, V3 n) {
     gmap::Hit h = gmap::rayMap(ME.map, p + V3{n.x, 0, n.z} * 0.3 + V3{0, 0.05, 0}, {0, -1, 0}, 200);
     return h.brush >= 0 ? p.y + 0.05 - h.t : 0;
 }
+// (0.10.35) health packs lying side by side; a trigger's area, its name, and lines to what it sets off
+static void drawHealthPacks(const gmap::Entity& e, Color tint = Color{0, 0, 0, 0}) {
+    double y = e.yaw * DEG2RAD;
+    int n = std::max(1, e.count);
+    for (int k = 0; k < n; k++) drawHealthPack(rv(e.pos + V3{-std::sin(y), 0, std::cos(y)} * (0.26 * (k - (n - 1) / 2.0))), (float)e.yaw, tint);
+}
+static void drawTriggerMarker(const gmap::Entity& e, bool sel) {
+    Color c = e.trig.win ? Color{80, 230, 120, 255} : Color{240, 200, 80, 255};
+    drawTriggerArea(rv(e.pos), rv(e.trig.size), (float)e.yaw, sel ? Color{255, 230, 120, 255} : c, sel ? 0.9f : 0.4f);
+    drawCyl(rv(e.pos), rv(e.pos + V3{0, 1.6, 0}), 0.03f, c);                       // a post with a flag: pick it by this
+    drawBox(rv(e.pos + V3{0.14, 1.48, 0}), {0.26f, 0.16f, 0.02f}, c, MatrixRotateY((float)(-e.yaw * DEG2RAD)));
+    auto link = [&](const std::vector<std::string>& names, const char* type, Color lc) {
+        for (auto& nm : names) {
+            int k = level::named(ME.map, type, nm);
+            if (k >= 0) DrawLine3D(rv(e.pos + V3{0, 1.6, 0}), rv(ME.map.ents[k].pos + V3{0, 1.2, 0}), lc);
+        }
+    };
+    link(e.trig.start, "npc_spawn", Color{255, 120, 90, 255});
+    link(e.trig.open, "door", Color{120, 200, 255, 255});
+    link(e.trig.shut, "door", Color{120, 140, 255, 255});
+}
 static int entityUnderMouse(double* tOut) {
     V3 o, d; mouseRay(o, d);
     int best = -1; double bt = 1e30;
@@ -1131,13 +1153,26 @@ static void toolInput() {
             meChanged();
             break;
         }
-        case MTool::Npc: case MTool::Spawner: case MTool::Armor: case MTool::Crate: case MTool::Ammo: case MTool::Weapons: {   // an NPC standing here, a stand to take guns from, armour plates
+        case MTool::Trigger: {   // (0.10.35) a trigger's area standing on the floor clicked, facing you
+            V3 p, n; int b, f;
+            if (!surfaceUnderMouse(p, n, b, f)) break;
+            meSnapshot();
+            gmap::Entity e; e.type = "trigger";
+            e.pos = {snapG(p.x), floorBelow(p, n), snapG(p.z)};
+            e.yaw = ME.top ? 0 : std::fmod(std::round(ME.yaw * RAD2DEG / 45) * 45 + 720, 360);
+            e.label = level::freeName(ME.map, "Area");
+            ME.map.ents.push_back(e);
+            ME.ent = (int)ME.map.ents.size() - 1; ME.sel.clear();
+            meChanged();
+            break;
+        }
+        case MTool::Npc: case MTool::Spawner: case MTool::Armor: case MTool::Crate: case MTool::Ammo: case MTool::Weapons: case MTool::Health: {   // an NPC standing here, a stand to take guns from, armour plates
             V3 p, n; int b, f;
             if (!surfaceUnderMouse(p, n, b, f)) break;
             if (ME.tool == MTool::Npc && ME.npcPick.empty()) { toast("Pick which NPC in the panel first (make one in the NPC editor)."); break; }
             meSnapshot();
             gmap::Entity e;
-            e.type = ME.tool == MTool::Npc ? "npc_spawn" : ME.tool == MTool::Armor ? "armor_plate" : ME.tool == MTool::Crate ? "attachment_crate"
+            e.type = ME.tool == MTool::Npc ? "npc_spawn" : ME.tool == MTool::Armor ? "armor_plate" : ME.tool == MTool::Health ? "health_pack" : ME.tool == MTool::Crate ? "attachment_crate"
                    : ME.tool == MTool::Ammo ? "ammo_box" : ME.tool == MTool::Weapons ? "weapon_crate" : "gun_spawner";
             e.ref = ME.tool == MTool::Npc ? ME.npcPick : "";
             e.pos = {snapG(p.x), floorBelow(p, n), snapG(p.z)};
@@ -1676,6 +1711,8 @@ static void drawEditor3D() {
         else if (e.type == "tripod") drawMapTripod(e);
         else if (e.type == "armor_plate") for (int k = 0; k < std::max(1, e.count); k++)
             drawArmorPlate(rv(e.pos + V3{0, 0.03 * k, 0}), (float)(e.yaw + 9 * k), (int)i == ME.ent ? Color{255, 205, 60, 255} : Color{0, 0, 0, 0});
+        else if (e.type == "health_pack") drawHealthPacks(e, (int)i == ME.ent ? Color{255, 205, 60, 255} : Color{0, 0, 0, 0});
+        else if (e.type == "trigger") drawTriggerMarker(e, (int)i == ME.ent);
     }
     drawMapThings(ME.map, ME.ent);
     (void)b;
@@ -1869,6 +1906,8 @@ void mapEditorRender() {
         else if (e.type == "ammo_box") drawAmmoBox(rv(e.pos), (float)e.yaw);
         else if (e.type == "weapon_crate") drawWeaponCrate(rv(e.pos), (float)e.yaw);
         else if (e.type == "armor_plate") for (int k = 0; k < std::max(1, e.count); k++) drawArmorPlate(rv(e.pos + V3{0, 0.03 * k, 0}), (float)(e.yaw + 9 * k));
+        else if (e.type == "health_pack") drawHealthPacks(e);
+        else if (e.type == "trigger" && e.trig.shown) drawTriggerArea(rv(e.pos), rv(e.trig.size), (float)e.yaw, e.trig.win ? Color{80, 230, 120, 255} : Color{240, 200, 80, 255});
     }
     if (ME.walking) drawMapThings(ME.map, -1);
     doors::draw(ME.map, ME.walking ? -1 : ME.ent);

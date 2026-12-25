@@ -45,6 +45,8 @@ bool hasExit(const gmap::Map& m);
 bool inTrigger(const gmap::Entity& e, gmap::V3 feet);
 // the thing on the map of this type carrying this name (`label`), or -1
 int named(const gmap::Map& m, const std::string& type, const std::string& name);
+// every thing of this type carrying this name (several spawners or doors can share one: a trigger sets them all off)
+std::vector<int> allNamed(const gmap::Map& m, const std::string& type, const std::string& name);
 // a name not used by any other thing ("Spawner 2", "Door 3"...)
 std::string freeName(const gmap::Map& m, const std::string& stem);
 

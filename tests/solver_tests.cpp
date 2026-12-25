@@ -4720,6 +4720,12 @@ static void levelTest() {   // (0.10.35) level logic: triggers, spawners that wa
     {
         CHECK(level::goalsOn(m) && level::hasExit(m) && level::named(m, "door", "Back door") == 1 && level::named(m, "door", "Back room") == -1,
               "the level asks something of you, things found by name and kind");
+        {
+            gmap::Map q = m; gmap::Entity sp2 = q.ents[0]; q.ents.push_back(sp2);
+            level::State s2; level::World w2; w2.t = 1;
+            auto a2 = level::step(q, s2, {5, 0, 0}, w2);
+            CHECK(a2.wake.size() == 2 && a2.wake[1] == (int)q.ents.size() - 1, "two spawners sharing a name: the trigger sets both going");
+        }
         CHECK(level::freeName(m, "Door") == "Door 1" && level::freeName([&] { gmap::Map q = m; q.ents[1].label = "Door 1"; return q; }(), "Door") == "Door 2", "a free name");
         level::State s; level::World w; w.moreToCome = true;
         auto a = level::step(m, s, {0, 0, 0}, w);

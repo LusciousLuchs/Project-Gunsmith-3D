@@ -27,6 +27,12 @@ int named(const gmap::Map& m, const std::string& type, const std::string& name) 
     for (int i = 0; i < (int)m.ents.size(); i++) if (m.ents[i].type == type && m.ents[i].label == name) return i;
     return -1;
 }
+std::vector<int> allNamed(const gmap::Map& m, const std::string& type, const std::string& name) {
+    std::vector<int> out;
+    if (name.empty()) return out;
+    for (int i = 0; i < (int)m.ents.size(); i++) if (m.ents[i].type == type && m.ents[i].label == name) out.push_back(i);
+    return out;
+}
 std::string freeName(const gmap::Map& m, const std::string& stem) {
     for (int n = 1;; n++) {
         std::string s = stem + " " + std::to_string(n);
@@ -59,9 +65,9 @@ Action step(const gmap::Map& m, State& s, V3 feet, const World& w) {
                                                                                                                  : "Not yet: stay alive a little longer");
         if (e.trig.once && s.fired[i]) continue;
         s.fired[i] = 1;
-        for (auto& n : e.trig.start) { int k = named(m, "npc_spawn", n); if (k >= 0) act.wake.push_back(k); }
-        for (auto& n : e.trig.open) { int k = named(m, "door", n); if (k >= 0) act.open.push_back(k); }
-        for (auto& n : e.trig.shut) { int k = named(m, "door", n); if (k >= 0) act.shut.push_back(k); }
+        for (auto& n : e.trig.start) for (int k : allNamed(m, "npc_spawn", n)) act.wake.push_back(k);
+        for (auto& n : e.trig.open) for (int k : allNamed(m, "door", n)) act.open.push_back(k);
+        for (auto& n : e.trig.shut) for (int k : allNamed(m, "door", n)) act.shut.push_back(k);
         if (!e.trig.message.empty()) act.messages.push_back(e.trig.message);
     }
     s.reached = inExit;
