@@ -15,6 +15,7 @@ int facing(const gmap::Map& m, gmap::V3 eye, gmap::V3 look);
 bool isOpen(const gmap::Map& m, int ent);
 double openness(const gmap::Map& m, int ent);              // 0 shut .. 1 a quarter turn
 void toggle(const gmap::Map& m, int ent, gmap::V3 from);   // open (away from `from`) or shut
+void setOpen(const gmap::Map& m, int ent, bool open, gmap::V3 from);   // (0.10.35, a trigger) open it (away from `from`) or shut it
 void swing(const gmap::Map& m, double dt);                  // each frame: the doors move toward open or shut
 // keep a body (a circle of radius r on the floor, `h` tall from its feet) out of every door; true if one pushed it
 bool pushOut(const gmap::Map& m, gmap::V3& feet, double r, double h, int* which = nullptr);

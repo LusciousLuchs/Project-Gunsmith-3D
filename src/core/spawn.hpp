@@ -32,6 +32,8 @@ Order tick(const gmap::Entity& e, State& s, double t, int standing, int room, ui
 void wake(State& s, double t);
 // it never stops sending (endless waves, or keep/random with no total): a level can't be cleared while it's going
 bool endless(const gmap::Entity& e);
+// it has sent every NPC it ever will (they may still be up); endless ones never have
+bool sentAll(const gmap::Entity& e, const State& s);
 // it sends its NPCs during the level (any mode but all-at-the-start, or one that waits for a trigger)
 bool isSpawner(const gmap::Entity& e);
 

@@ -84,6 +84,15 @@ bool endless(const gmap::Entity& e) {
     const gmap::SpawnPlan& p = e.plan;
     return (p.mode == 1 && p.waves == 0) || ((p.mode == 2 || p.mode == 3) && p.total == 0);
 }
+bool sentAll(const gmap::Entity& e, const State& s) {
+    const gmap::SpawnPlan& p = e.plan;
+    if (s.done) return true;
+    switch (p.mode) {
+    case 0: return s.started || !p.wait;
+    case 1: return p.waves > 0 && s.wave >= p.waves;
+    default: return p.total > 0 && s.sent >= p.total;
+    }
+}
 bool isSpawner(const gmap::Entity& e) { return e.type == "npc_spawn" && !e.ref.empty() && (e.plan.mode != 0 || e.plan.wait); }
 
 int mostAtOnce(const gmap::Entity& e) {

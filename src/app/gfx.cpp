@@ -675,6 +675,38 @@ void drawAmmoBox(Vector3 base, float yawDeg, Color tint) {
         drawBox(Vector3Add(c, Vector3Transform({0, 0.1f, 0.081f}, R)), {0.12f, 0.035f, 0.004f}, mark, R);   // a painted band
     }
 }
+void drawHealthPack(Vector3 base, float yawDeg, Color tint) {
+    // a white first-aid case with a red cross on its lid and front, a dark handle
+    Matrix R = MatrixRotateY(-yawDeg * DEG2RAD);
+    Color body = tint.a ? tint : Color{226, 228, 224, 255}, red{196, 34, 32, 255}, dark{60, 62, 66, 255};
+    auto at = [&](float x, float y, float z) { return Vector3Add(base, Vector3Transform({x, y, z}, R)); };
+    drawBox(at(0, 0.06f, 0), {0.32f, 0.12f, 0.22f}, body, R);
+    drawBox(at(0, 0.122f, 0), {0.33f, 0.008f, 0.23f}, Color{200, 202, 198, 255}, R);   // the lid's rim
+    drawBox(at(0, 0.128f, 0), {0.15f, 0.004f, 0.045f}, red, R);                         // the cross on top
+    drawBox(at(0, 0.128f, 0), {0.045f, 0.004f, 0.15f}, red, R);
+    drawBox(at(0.161f, 0.06f, 0), {0.004f, 0.045f, 0.13f}, red, R);                     // and on the front
+    drawBox(at(0.161f, 0.06f, 0), {0.004f, 0.09f, 0.045f}, red, R);
+    drawBox(at(-0.17f, 0.07f, 0), {0.02f, 0.025f, 0.1f}, dark, R);                      // the handle
+}
+void drawTriggerArea(Vector3 base, Vector3 size, float yawDeg, Color c, float glow) {
+    Matrix R = MatrixRotateY(-yawDeg * DEG2RAD);
+    float hx = size.x / 2, hz = size.z / 2, h = size.y;
+    auto at = [&](float x, float y, float z) { return Vector3Add(base, Vector3Transform({x, y, z}, R)); };
+    Color e{c.r, c.g, c.b, (unsigned char)std::clamp(120.f + 135.f * glow, 0.f, 255.f)};
+    Vector3 lo[4] = {at(-hx, 0.02f, -hz), at(hx, 0.02f, -hz), at(hx, 0.02f, hz), at(-hx, 0.02f, hz)};
+    Vector3 hi[4] = {at(-hx, h, -hz), at(hx, h, -hz), at(hx, h, hz), at(-hx, h, hz)};
+    for (int k = 0; k < 4; k++) {
+        DrawLine3D(lo[k], lo[(k + 1) % 4], e);
+        DrawLine3D(hi[k], hi[(k + 1) % 4], Color{e.r, e.g, e.b, (unsigned char)(e.a / 2)});
+        DrawLine3D(lo[k], hi[k], Color{e.r, e.g, e.b, (unsigned char)(e.a * 2 / 3)});
+    }
+    rlDrawRenderBatchActive();
+    rlDisableDepthMask();
+    drawBox(at(0, h / 2, 0), size, c, R, 0.06f + 0.1f * glow);
+    drawBox(at(0, 0.015f, 0), {size.x, 0.01f, size.z}, c, R, 0.18f + 0.22f * glow);   // a glowing patch on the floor
+    rlDrawRenderBatchActive();
+    rlEnableDepthMask();
+}
 void drawWeaponCrate(Vector3 base, float yawDeg, Color tint) {
     // a long wooden rifle crate with rope handles at the ends and stencilled boards
     Matrix R = MatrixRotateY(-yawDeg * DEG2RAD);

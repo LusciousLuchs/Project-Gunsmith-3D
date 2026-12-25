@@ -47,7 +47,11 @@ void drawMeshUnlit(const Mesh& m, Matrix M, Color c);   // unlit, in its own col
 void drawMeshTex(const Mesh& m, Matrix M, Color c, Texture2D tex, float alpha = 1);  // with a picture on it (tinted by c)
 void drawBox(Vector3 center, Vector3 size, Color c, Matrix rot = MatrixIdentity(), float alpha = 1.f);
 void drawAttachmentCrate(Vector3 base, float yawDeg, Color tint = Color{0, 0, 0, 0});   // a crate of attachments (metres)
-void drawAmmoBox(Vector3 base, float yawDeg, Color tint = Color{0, 0, 0, 0});           // ammo cans: take ammunition (metres)
+void drawAmmoBox(Vector3 base, float yawDeg, Color tint = Color{0, 0, 0, 0});
+void drawHealthPack(Vector3 base, float yawDeg, Color tint = Color{0, 0, 0, 0});        // (0.10.35) a first-aid kit lying on the floor (metres)
+// (0.10.35) a trigger's area: a see-through box (its floor middle at `base`, size along/up/across, turned by yaw) with
+// lit edges; `glow` 0..1 brightens it (an exit pulsing)
+void drawTriggerArea(Vector3 base, Vector3 size, float yawDeg, Color c, float glow = 0.5f);           // ammo cans: take ammunition (metres)
 void drawWeaponCrate(Vector3 base, float yawDeg, Color tint = Color{0, 0, 0, 0});       // a crate of guns (metres)
 void drawStation(const std::string& type, Vector3 base, float yawDeg, Color tint = Color{0, 0, 0, 0});   // career: a workstation or the counter
 void drawArmorPlate(Vector3 base, float yawDeg, Color tint = Color{0, 0, 0, 0});   // an armour plate lying flat (metres)

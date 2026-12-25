@@ -4692,7 +4692,8 @@ static void levelTest() {   // (0.10.35) level logic: triggers, spawners that wa
         spawn::State sa;
         bool ok2 = spawn::isSpawner(a) && spawn::tick(a, sa, 5, 0, 64, rng).who.empty();
         spawn::wake(sa, 5);
-        ok2 = ok2 && spawn::tick(a, sa, 5, 0, 64, rng).who.size() == 4 && spawn::tick(a, sa, 6, 4, 64, rng).who.empty() && !sa.done;
+        bool notYet = !spawn::sentAll(a, sa);
+        ok2 = ok2 && spawn::tick(a, sa, 5, 0, 64, rng).who.size() == 4 && spawn::tick(a, sa, 6, 4, 64, rng).who.empty() && !sa.done && notYet && spawn::sentAll(a, sa);
         spawn::tick(a, sa, 9, 0, 64, rng);
         CHECK(ok2 && sa.done, "all at once, waiting: the 4 come when woken (an ambush), done once they're down");
         gmap::Entity b; b.type = "npc_spawn"; b.ref = "Grunt";
@@ -4740,8 +4741,8 @@ static void levelTest() {   // (0.10.35) level logic: triggers, spawners that wa
         CHECK(s.result == 1 && s.endT == 30 && s.why == "You got out", "all down while standing in the way out: done");
         level::Stats st; st.shots = 20; st.hits = 15; st.kills = 3;
         auto sc = level::score(m, s, st, 80);
-        CHECK(sc.kills == 300 && sc.accuracy == 375 && sc.health == 240 && sc.time == 900 && sc.total == 1815,
-              TextFmt("the score: kills 300, accuracy 375, health 240, time 900 = %d", sc.total));
+        CHECK(sc.kills == 300 && sc.accuracy == 375 && sc.health == 240 && sc.time == 450 && sc.total == 1365,
+              TextFmt("the score: kills 300, accuracy 375, health 240, time 450 = %d", sc.total));
         level::State late; w.t = 121; w.standing = 1; level::judge(m, late, w);
         CHECK(late.result == -1 && late.why == "Out of time" && level::score(m, late, st, 80).total == 0, "past the time limit: failed, no score");
         level::State dead; w.alive = false; w.t = 10; level::judge(m, dead, w);

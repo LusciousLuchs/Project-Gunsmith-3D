@@ -13,7 +13,6 @@ struct Stats {               // how you did, for the score
     int shots = 0;           // rounds you fired (each pull that went bang)
     int hits = 0;            // of them, the ones that hit an enemy
     int kills = 0;           // enemies down
-    double hurt = 0;         // health lost
 };
 
 struct State {
@@ -49,6 +48,8 @@ int named(const gmap::Map& m, const std::string& type, const std::string& name);
 // a name not used by any other thing ("Spawner 2", "Door 3"...)
 std::string freeName(const gmap::Map& m, const std::string& stem);
 
+// every goal but the way out is met (the way out is open)
+bool othersDone(const gmap::Map& m, const World& w);
 // one step: the triggers you walked into (each once unless it goes off every time), and what they do
 Action step(const gmap::Map& m, State& s, gmap::V3 feet, const World& w);
 // the goals checked: done when every one asked is met, failed when the time runs out first
@@ -62,7 +63,7 @@ struct Score {
     int kills = 0, accuracy = 0, health = 0, time = 0;   // the parts it's made of
     double acc = 0;                                      // hits / shots
 };
-// kills x 100, accuracy (hits / shots) up to 500, health left x 3, and with a time limit 10 for each second to spare;
+// kills x 100, accuracy (hits / shots) up to 500, health left x 3, and with a time limit 5 for each second to spare;
 // only a finished level scores (0 otherwise)
 Score score(const gmap::Map& m, const State& s, const Stats& st, double health);
 

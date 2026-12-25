@@ -36,14 +36,11 @@ std::string freeName(const gmap::Map& m, const std::string& stem) {
     }
 }
 
-namespace {
-// every goal but the way out is met
 bool othersDone(const gmap::Map& m, const World& w) {
     if (m.goal.clear && (w.standing > 0 || w.moreToCome)) return false;
     if (m.goal.survive > 0 && w.t < m.goal.survive) return false;
     return true;
 }
-}  // namespace
 
 Action step(const gmap::Map& m, State& s, V3 feet, const World& w) {
     Action act;
@@ -98,6 +95,7 @@ std::vector<std::string> goalLines(const gmap::Map& m, const State& s, const Wor
     if (m.goal.clear) {
         if (w.standing == 0 && !w.moreToCome) out.push_back("Done: area clear");
         else if (w.endless) { std::snprintf(b, sizeof b, "Clear the area: %d up, and they keep coming", w.standing); out.push_back(b); }
+        else if (w.moreToCome && w.standing == 0) out.push_back("Clear the area: more to come");
         else if (w.moreToCome) { std::snprintf(b, sizeof b, "Clear the area: %d up, more to come", w.standing); out.push_back(b); }
         else { std::snprintf(b, sizeof b, "Clear the area: %d left", w.standing); out.push_back(b); }
     }
@@ -105,7 +103,7 @@ std::vector<std::string> goalLines(const gmap::Map& m, const State& s, const Wor
         if (t >= m.goal.survive) out.push_back("Done: you stayed alive");
         else out.push_back("Stay alive: " + clockText(m.goal.survive - t) + " to go");
     }
-    if (hasExit(m)) out.push_back(othersDone(m, w) ? "Get to the way out" : "Then get to the way out");
+    if (hasExit(m)) out.push_back(s.result == 1 ? "Done: you got out" : othersDone(m, w) ? "Get to the way out" : "Then get to the way out");
     if (m.goal.limit > 0) out.push_back("Time left " + clockText(m.goal.limit - t));
     return out;
 }
@@ -117,7 +115,7 @@ Score score(const gmap::Map& m, const State& s, const Stats& st, double health) 
     r.acc = st.shots > 0 ? std::min(1.0, (double)st.hits / st.shots) : 0;
     r.accuracy = (int)std::lround(500 * r.acc);
     r.health = (int)std::lround(std::clamp(health, 0.0, 100.0) * 3);
-    r.time = m.goal.limit > 0 ? (int)std::lround(std::max(0.0, m.goal.limit - s.endT) * 10) : 0;
+    r.time = m.goal.limit > 0 ? (int)std::lround(std::max(0.0, m.goal.limit - s.endT) * 5) : 0;
     r.total = r.kills + r.accuracy + r.health + r.time;
     return r;
 }

@@ -58,6 +58,10 @@ void toggle(const gmap::Map& m, int i, V3 from) {
     if (s.open < 0.02) s.sign = side >= 0 ? -1 : 1;   // (away from whoever opens it)
     s.target = 1;
 }
+void setOpen(const gmap::Map& m, int i, bool open, V3 from) {
+    if (!isDoor(m, i) || isOpen(m, i) == open) return;
+    toggle(m, i, from);
+}
 void swing(const gmap::Map& m, double dt) {
     for (int i = 0; i < (int)m.ents.size(); i++) {
         if (!isDoor(m, i)) continue;

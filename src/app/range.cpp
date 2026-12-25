@@ -35,6 +35,8 @@
 #include "player.hpp"
 #include "npcai.hpp"
 #include "spawn.hpp"
+#include "level.hpp"
+#include "json.hpp"
 #include "armor.hpp"
 #include "raymath.h"
 #include "rlgl.h"
@@ -55,7 +57,8 @@ struct Bullet { V3 p, v; double k = 0, travelled = 0, life = 0; double mass = 0.
     // (0.10.17) bigger projectiles: a rocket's motor, an explosive fill and its fuze, a tracer, what it looks like in the air
     double thrust = 0, burn = 0, delay = 0, mdot = 0;   // N, s left burning, s before it lights, kg/s
     Blast blast; double fuzeT = 0, arm = 0;             // goes off on a hit past `arm` m, or at fuzeT s in the air (0: never)
-    bool tracer = false; double len = 0; Color body{}; float puffT = 0; };   // dia: the bullet's, m (how far it gets through wood)   // dmg: an NPC gun's set damage to you (0: by energy)   // npc: fired by that NPC (-1: by you)
+    bool tracer = false; double len = 0; Color body{}; float puffT = 0;
+    int shot = 0; };   // shot: (0.10.35) which of your shots it is (for the level's accuracy; 0: not yours)   // dia: the bullet's, m (how far it gets through wood)   // dmg: an NPC gun's set damage to you (0: by energy)   // npc: fired by that NPC (-1: by you)
 struct Impact { V3 p, n; bool steel = false; double r = 0.005; int tgt = -1; };   // tgt: a hole in a moving target (p is then from its middle)
 struct Target { V3 c, n; double size = 0.6; V3 base; double travel = 0, speed = 0, phase = 0; };   // travel > 0: it slides side to side
 
@@ -75,6 +78,14 @@ struct Range {
     double levelT = 0;
     int kills = 0;
     std::vector<char> downSeen;          // (by actor slot) its fall counted
+    // (0.10.35) the level: its goals and triggers (core/level.hpp), how you're doing, a trigger's message on screen
+    level::State lvl; level::Stats lst;
+    std::vector<int> hitShots;           // your shots that hit an enemy (each counted once, however many pellets)
+    std::string banner; float bannerT = 0;
+    std::vector<int> packs;              // per map entity: health packs still lying there...
+    std::vector<double> packBack;        // ...and how long until taken ones come back
+    float healT = 0;                     // a green flash when you heal
+    level::Score score; int best = -1; bool newBest = false; float overT = 0;
     uint64_t spawnRng = 0x5DEECE66Dull;
     nav::Cache nav;                      // their path-finding grids, one per NPC size
     unsigned rng = 12345;
@@ -534,6 +545,7 @@ void fireBullets(int chamber) {
     for (int i = 0; i < n; i++) {
         V3 d = gmap::norm(dir + side * rnd(spread) + upv * rnd(spread));
         Bullet b{m, d * (v0 * velK), k, 0, 0, mass, -1, 0, dia};
+        b.shot = R.lst.shots + 1;
         if (cart.rocket() && cart.motorGrams > 0) {
             b.burn = cart.motorBurn; b.delay = cart.motorDelay;
             b.thrust = cart.motorImpulse() / std::max(0.01, cart.motorBurn);
@@ -558,6 +570,7 @@ void fireBullets(int chamber) {
     R.kickYaw += rnd((float)(v * feel * 0.006 * R.recoilK));
     R.kickBack = std::clamp(R.kickBack + v * 0.006 * R.recoilK, -0.03, 0.08);
     R.shots++;
+    R.lst.shots++;
     if (gDemo.on) gDemo.shots++;
 }
 
@@ -868,6 +881,7 @@ void stepBullets(double dt) {
                         double dmg = npcai::bulletDamage(b.mass, gmap::len(b.v), bone.vital, bone.armor);
                         bool wasDead = act.dead;
                         bool killed = npcai::hurt(act, dmg, step);
+                        if (b.shot > 0 && !wasDead && std::find(R.hitShots.begin(), R.hitShots.end(), b.shot) == R.hitShots.end()) { R.hitShots.push_back(b.shot); R.lst.hits++; }
                         R.lastHit = (wasDead ? "Hit the fallen " : "Hit the ") + act.def.name + ": " + bone.name + (bone.vital ? " (weak spot!)" : "") + TextFormat("  -%.0f", dmg);
                         R.lastHitT = 2;
                         if (killed) { R.feed = "Killed the " + act.def.name; R.feedT = 3; }
@@ -1221,16 +1235,25 @@ static void placePlates() {
     R.plates.assign(R.map.ents.size(), 0);
     R.plateBack.assign(R.map.ents.size(), 0);
     for (size_t i = 0; i < R.map.ents.size(); i++) if (R.map.ents[i].type == "armor_plate") R.plates[i] = std::max(1, R.map.ents[i].count);
+    R.packs.assign(R.map.ents.size(), 0);   // (0.10.35) and the health packs
+    R.packBack.assign(R.map.ents.size(), 0);
+    for (size_t i = 0; i < R.map.ents.size(); i++) if (R.map.ents[i].type == "health_pack") R.packs[i] = std::max(1, R.map.ents[i].count);
 }
 static void placeNpcs() {
     placePlates();
     R.actors.clear();
     R.spawns.assign(R.map.ents.size(), spawn::State{});
     R.levelT = 0; R.kills = 0; R.downSeen.clear();
+    R.lvl = level::State(); R.lst = level::Stats(); R.hitShots.clear(); R.score = level::Score(); R.newBest = false; R.overT = 0;
+    if (level::goalsOn(R.map)) {   // (0.10.35) what the level asks, on the screen as it starts
+        std::string b = R.map.goal.brief;
+        if (b.empty()) { auto lines = level::goalLines(R.map, R.lvl, level::World{}); for (auto& l : lines) if (l.rfind("Time left", 0) != 0) b += (b.empty() ? "" : ", then ") + l; }
+        R.banner = b; R.bannerT = 5;
+    } else R.bannerT = 0;
     R.spawnRng = 0x5DEECE66Dull ^ (uint64_t)(GetTime() * 1000);
     for (auto& e : R.map.ents) {
         if (e.type != "npc_spawn" || e.ref.empty()) continue;
-        if (e.plan.mode != 0) {   // a spawner: they come later (stepSpawners); their paths worked out now, not mid-fight
+        if (spawn::isSpawner(e)) {   // a spawner (or one waiting for a trigger): they come later (stepSpawners); their paths worked out now, not mid-fight
             std::vector<std::string> names = e.plan.pool; names.push_back(e.ref);
             for (auto& nm : names) { NpcDef n; if (npcByName(R.map, nm, n)) R.nav.get(R.map, npcai::agentOf(npcai::spawn(n, e.pos, e.yaw, nullptr))); }
             continue;
@@ -1258,7 +1281,7 @@ static void stepSpawners(double dt) {
     for (auto& a : R.actors) if (!a.dead) alive++;
     for (int i = 0; i < (int)R.map.ents.size(); i++) {
         const auto& e = R.map.ents[i];
-        if (e.type != "npc_spawn" || e.plan.mode == 0 || e.ref.empty()) continue;
+        if (!spawn::isSpawner(e)) continue;
         int standing = 0;
         for (auto& a : R.actors) if (!a.dead && a.spawner == i) standing++;
         spawn::Order o = spawn::tick(e, R.spawns[i], R.levelT, standing, npcai::NPC_LIMIT - alive, R.spawnRng);
@@ -1302,7 +1325,7 @@ static std::string spawnerLine() {
     bool any = false;
     for (int i = 0; i < (int)R.map.ents.size() && i < (int)R.spawns.size(); i++) {
         const auto& e = R.map.ents[i];
-        if (e.type != "npc_spawn" || e.plan.mode == 0) continue;
+        if (!spawn::isSpawner(e)) continue;
         any = true;
         int standing = 0;
         for (auto& a : R.actors) if (!a.dead && a.spawner == i) standing++;
@@ -1311,6 +1334,58 @@ static std::string spawnerLine() {
     }
     if (!any) return "";
     return line + (line.empty() ? "" : "   |   ") + "Down: " + std::to_string(R.kills);
+}
+// (0.10.35) the level as it stands, for its goals: the clock, enemies up, spawners still to send
+static level::World levelWorld() {
+    level::World w;
+    w.t = R.levelT;
+    w.alive = !R.dead;
+    for (auto& a : R.actors) if (!a.dead) w.standing++;
+    for (int i = 0; i < (int)R.map.ents.size() && i < (int)R.spawns.size(); i++) {
+        const auto& e = R.map.ents[i];
+        if (!spawn::isSpawner(e) || spawn::sentAll(e, R.spawns[i])) continue;
+        w.moreToCome = true;
+        if (spawn::endless(e) && (!e.plan.wait || R.spawns[i].woken)) w.endless = true;
+    }
+    return w;
+}
+// best scores, kept per map in the app folder (scores.json: {"map name": score})
+static std::string scoresFile() { return appFolder() + "/scores.json"; }
+static nlohmann::json readScores() {
+    std::ifstream f(scoresFile()); std::stringstream ss; ss << f.rdbuf();
+    nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
+    return j.is_object() ? j : nlohmann::json::object();
+}
+static int bestScore(const std::string& map) {
+    nlohmann::json j = readScores();
+    return j.contains(map) && j[map].is_number() ? j[map].get<int>() : -1;
+}
+static void saveBestScore(const std::string& map, int score) {
+    nlohmann::json j = readScores();
+    j[map] = score;
+    std::ofstream(scoresFile()) << j.dump(1);
+}
+// each frame: the triggers you walk into, then the goals
+static void stepLevel() {
+    if (R.lvl.result != 0) return;
+    auto act = level::step(R.map, R.lvl, R.pl.feet, levelWorld());
+    for (int k : act.wake) if (k >= 0 && k < (int)R.spawns.size()) spawn::wake(R.spawns[k], R.levelT);
+    for (int k : act.open) doors::setOpen(R.map, k, true, R.pl.feet);
+    for (int k : act.shut) doors::setOpen(R.map, k, false, R.pl.feet);
+    for (auto& m : act.messages) { R.banner = m; R.bannerT = 4; }
+    level::judge(R.map, R.lvl, levelWorld());
+    if (R.lvl.result == 0) return;
+    R.overT = 0;
+    if (A.S) { A.S->trigger = false; sim::setKey(*A.S, "fire", false); }
+    if (R.lvl.result == 1) {
+        R.lst.kills = R.kills;
+        R.score = level::score(R.map, R.lvl, R.lst, R.health);
+        R.best = bestScore(R.map.name);
+        R.newBest = R.score.total > R.best;
+        if (R.newBest) saveBestScore(R.map.name, R.score.total);
+        playAction(0.4, 1);
+    }
+    R.bannerT = 0;
 }
 // you died: everything back to how the map starts
 static void restartLevel() {
@@ -1381,6 +1456,26 @@ void enterRange(const Design& gun, const gmap::Map& map) {
         sp.plan.mode = md; sp.plan.first = 2; sp.plan.grow = 1; sp.plan.waves = 3; sp.plan.gap = 4; sp.plan.keep = 3; sp.plan.radius = 2; sp.plan.minGap = 3; sp.plan.maxGap = 6;
         R.map.ents.push_back(sp);
     }
+    if (const char* e = std::getenv("GUNSMITH_LEVELDEMO")) {   // (screenshots) 1: a level on the range (clear it, then the way out);
+        // 2: only a way out, where you stand (its end card); 3: as 1 with you hurt beside a health pack
+        int md = std::atoi(e);
+        gmap::Player p0; gmap::playerSpawn(p0, R.map);
+        double c = std::cos(p0.yaw), sn = std::sin(p0.yaw), yd = p0.yaw * 180 / PI;
+        auto ahead = [&](double f, double sd) { return p0.feet + gmap::V3{c * f - sn * sd, 0, sn * f + c * sd}; };
+        R.map.name = "Level demo";
+        if (md == 2) {
+            gmap::Entity x; x.type = "trigger"; x.label = "Way out"; x.pos = p0.feet; x.yaw = yd; x.trig.win = true; x.trig.shown = true; R.map.ents.push_back(x);
+        } else {
+            R.map.npcs.push_back({"Demo grunt", npcToJson(npcPreset("human"))});
+            gmap::Entity sp; sp.type = "npc_spawn"; sp.ref = "Demo grunt"; sp.label = "Ambush"; sp.pos = ahead(16, 0); sp.yaw = yd + 180;
+            sp.plan.wait = true; sp.count = 3; sp.plan.radius = 2; R.map.ents.push_back(sp);
+            gmap::Entity t; t.type = "trigger"; t.label = "Line"; t.pos = ahead(2.5, 0); t.yaw = yd; t.trig.size = {1.5, 2.5, 6}; t.trig.start = {"Ambush"}; t.trig.message = "Contact! Three coming in";
+            t.trig.shown = md == 3; R.map.ents.push_back(t);
+            gmap::Entity x; x.type = "trigger"; x.label = "Way out"; x.pos = ahead(-2.2, 1.5); x.yaw = yd; x.trig.win = true; x.trig.shown = true; x.trig.size = {1.6, 2.5, 1.6}; R.map.ents.push_back(x);
+            gmap::Entity hp; hp.type = "health_pack"; hp.pos = ahead(1.6, -0.9); hp.yaw = yd + 90; hp.count = 2; R.map.ents.push_back(hp);
+            R.map.goal.clear = true; R.map.goal.limit = 180; R.map.goal.brief = "Stop the ambush, then get out";
+        }
+    }
     mapBuildMeshes(R.map);
     gmap::playerSpawn(R.pl, R.map);
     findTargets();
@@ -1409,6 +1504,7 @@ void rangeShotExtras(const std::string& loadout, bool aim) {   // (screenshots) 
     if (const char* e = std::getenv("GUNSMITH_RANGEAT")) { double x = 0, z = 0; if (std::sscanf(e, "%lf,%lf", &x, &z) == 2) { R.pl.feet.x = x; R.pl.feet.z = z; } }   // (stood here, m)
     if (const char* e = std::getenv("GUNSMITH_RANGEHOLSTER")) { R.holstered = true; R.holsterU = (float)std::atof(e); }   // (put away; how far along)
     if (std::getenv("GUNSMITH_RANGESTAB")) { R.stabT = 0; R.stabHit = false; }
+    if (const char* e = std::getenv("GUNSMITH_RANGEHEALTH")) R.health = std::atof(e);   // (screenshots) hurt from the start
     if (const char* e = std::getenv("GUNSMITH_TRIPODDEMO"); e && R.cur >= 0) {   // (screenshots) a heavy gun and the ready-made tripod:
         // 1 the tripod in your hands, 2 set down ahead of you, 3 the gun on it
         Design& g = A.design;
@@ -1606,6 +1702,21 @@ void rangeUpdate(float dt, bool modal) {
             R.armorT = 0.5f;
             R.feed = TextFormat("Armour plate%s: armour %.0f", n > 1 ? "s" : "", R.armor); R.feedT = 2.5f;
             playAction(0.6, 2);   // (a heavy plate slotting in)
+        }
+        for (size_t i = 0; i < R.map.ents.size() && i < R.packs.size(); i++) {   // (0.10.35) health packs: walk over one when you're hurt
+            const auto& e = R.map.ents[i];
+            if (e.type != "health_pack") continue;
+            if (R.packBack[i] > 0 && (R.packBack[i] -= dt) <= 0) { R.packBack[i] = 0; R.packs[i] = std::max(1, e.count); }
+            if (R.packs[i] <= 0 || R.dead) continue;
+            V3 d = e.pos - me;
+            if (std::hypot(d.x, d.z) > 0.9 || std::fabs(d.y) > 1.2) continue;
+            if (R.health >= 100) { R.prompt = "You're not hurt"; continue; }
+            R.health = std::min(100.0, R.health + e.heal);
+            R.packs[i]--;
+            if (R.packs[i] == 0 && e.respawn > 0) R.packBack[i] = e.respawn;
+            R.healT = 0.6f;
+            R.feed = TextFormat("First aid: health %.0f", R.health); R.feedT = 2.5f;
+            playAction(0.3, 1);
         }
         int spawner = -1, ground = -1, crate = -1;
         double best = 1e9;
@@ -1814,7 +1925,8 @@ void rangeUpdate(float dt, bool modal) {
     if (A.S && R.dead) { A.S->trigger = false; sim::setKey(*A.S, "fire", false); { perf::Scope t(perf::Physics); perf::substeps(sim::run(*A.S, dt, 1200, sim::PHYSICS_BUDGET_MS)); } A.S->events.clear(); }
     if (A.S && !R.dead) {
         auto& S = *A.S;
-        bool atReady = R.readyU > 0.15f || R.holsterU > 0.05f || R.wallU > 0.3f || (R.needTripod && R.deployU < 1) || (R.deployed && R.deployU < 1);   // (the muzzle off the target: the finger stays off the trigger until it's back)
+        bool atReady = R.readyU > 0.15f || R.holsterU > 0.05f || R.wallU > 0.3f || (R.needTripod && R.deployU < 1) || (R.deployed && R.deployU < 1)
+                       || R.lvl.result != 0;   // (0.10.35: the level's over)   // (the muzzle off the target: the finger stays off the trigger until it's back)
         static bool waitRelease = false;
         if (atReady && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) waitRelease = true;
         if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) waitRelease = false;
@@ -1964,8 +2076,16 @@ void rangeUpdate(float dt, bool modal) {
         std::vector<npcai::Event> ev;
         double roll;
         V3 eye = gmap::playerEye(R.pl, R.map, &roll);
-        if (!R.dead) stepSpawners(dt);
-        { perf::Scope t(perf::Npcs); npcai::think(R.actors, R.map, eye, R.pl.feet, !R.dead, dt, ev, R.rng, &R.nav); }
+        if (const char* e = std::getenv("GUNSMITH_LEVELKILL")) {   // (tests) "f[,g]": at frame f every enemy up falls; at g you're put in the way out
+            static int fr = 0; fr++;
+            int kf = 0, gf = 0; std::sscanf(e, "%d,%d", &kf, &gf);
+            if (fr == kf) for (auto& a : R.actors) if (!a.dead) npcai::hurt(a, 1e6, V3{1, 0, 0});
+            if (fr == gf) for (auto& x : R.map.ents) if (x.type == "trigger" && x.trig.win) { R.pl.feet = x.pos + V3{0, 0.05, 0}; break; }
+            if (fr % 20 == 0) { auto w = levelWorld(); std::printf("frame %d t %.1f standing %d more %d result %d kills %d\n", fr, R.levelT, w.standing, (int)w.moreToCome, R.lvl.result, R.kills); }
+        }
+        if (!R.dead && R.lvl.result == 0) { stepSpawners(dt); stepLevel(); }
+        bool inFight = !R.dead && R.lvl.result == 0;   // (0.10.35: a finished level: they stop coming for you)
+        { perf::Scope t(perf::Npcs); npcai::think(R.actors, R.map, eye, R.pl.feet, inFight, dt, ev, R.rng, &R.nav); }
         for (auto& e : ev) {
             if (e.kind == npcai::Event::Shot) {
                 const auto& a = R.actors[e.actor];
@@ -1974,7 +2094,7 @@ void rangeUpdate(float dt, bool modal) {
                 double k = 0.5 * 1.2 * 0.3 * 3.14159 * dia * dia / 4 / std::max(1e-4, mass);
                 R.bullets.push_back({e.from, e.dir * std::max(50.0, c.velocity), k, 0, 0, mass, e.actor, a.gun.damage, dia});
                 { float d = (float)gmap::len(e.from - eye); playShotMix(shotMix(c, -1), std::clamp(6.f / (d + 4), 0.08f, 0.8f)); }   // farther: quieter
-            } else if (e.kind == npcai::Event::Melee && !R.dead) {
+            } else if (e.kind == npcai::Event::Melee && inFight) {
                 R.health -= armor::absorb(R.armor, e.damage); R.hurtT = 0.4;
                 R.kickYaw += 0.04; R.kickPitch += 0.02;   // (knocked about)
             } else if (e.kind == npcai::Event::Explode) {
@@ -1993,7 +2113,12 @@ void rangeUpdate(float dt, bool modal) {
         if (R.dead) {
             R.deadT += dt;
             if (R.deadT > 1.2 && (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER))) restartLevel();
+        } else if (R.lvl.result != 0) {   // (0.10.35) the level is over, done or out of time: Enter (or a click) plays it again
+            R.overT += dt;
+            if (R.overT > 1.5 && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || (R.lvl.result < 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))) restartLevel();
         }
+        R.bannerT = std::max(0.f, R.bannerT - dt);
+        R.healT = std::max(0.f, R.healT - dt);
         R.hurtT = std::max(0.f, R.hurtT - dt);
         R.armorT = std::max(0.f, R.armorT - dt);
         R.feedT = std::max(0.f, R.feedT - dt);
@@ -2212,6 +2337,20 @@ static void drawRangeThings() {
         const auto& e = R.map.ents[i];
         if (e.type != "armor_plate") continue;
         for (int k = 0; k < R.plates[i]; k++) drawArmorPlate(rv(e.pos + V3{0, 0.03 * k, 0}), (float)(e.yaw + 9 * k));
+    }
+    for (size_t i = 0; i < R.map.ents.size() && i < R.packs.size(); i++) {   // (0.10.35) health packs, side by side
+        const auto& e = R.map.ents[i];
+        if (e.type != "health_pack") continue;
+        double y = e.yaw * DEG2RAD;
+        for (int k = 0; k < R.packs[i]; k++) drawHealthPack(rv(e.pos + V3{-std::sin(y), 0, std::cos(y)} * (0.26 * (k - (R.packs[i] - 1) / 2.0))), (float)e.yaw);
+    }
+    for (size_t i = 0; i < R.map.ents.size(); i++) {   // (0.10.35) triggers shown while playing: a glowing area (the way out green)
+        const auto& e = R.map.ents[i];
+        if (e.type != "trigger" || !e.trig.shown) continue;
+        bool open = !e.trig.win || R.lvl.result == 1 || level::othersDone(R.map, levelWorld());
+        float glow = 0.35f + 0.25f * std::sin((float)R.t * 3) + (open && e.trig.win ? 0.3f : 0);
+        Color c = e.trig.win ? (open ? Color{80, 230, 120, 255} : Color{150, 170, 150, 255}) : Color{240, 200, 80, 255};
+        drawTriggerArea(rv(e.pos), rv(e.trig.size), (float)e.yaw, c, glow);
     }
     for (auto& e : R.map.ents) if (e.type == "attachment_crate") drawAttachmentCrate(rv(e.pos), (float)e.yaw);
     for (auto& e : R.map.ents) if (e.type == "ammo_box") drawAmmoBox(rv(e.pos), (float)e.yaw);
@@ -2640,6 +2779,70 @@ void rangeHud() {
         if (R.feedT > 0) {
             float tw = viewTextWidth(R.feed.c_str(), 16);
             viewText(R.feed.c_str(), W - tw - 24, 76, 16, Color{255, 150, 120, (unsigned char)(255 * std::min(1.f, R.feedT))});
+        }
+        if (R.healT > 0) {   // (0.10.35) a green edge as you heal
+            unsigned char al = (unsigned char)std::min(120.f, R.healT * 260);
+            DrawRectangleGradientH(0, 0, (int)(W * 0.14f), (int)H, Color{40, 170, 80, al}, Color{40, 170, 80, 0});
+            DrawRectangleGradientH((int)(W * 0.86f), 0, (int)(W * 0.14f), (int)H, Color{40, 170, 80, 0}, Color{40, 170, 80, al});
+        }
+        if (level::goalsOn(R.map)) {   // (0.10.35) the level's goals, top left, each with how it's going
+            auto lines = level::goalLines(R.map, R.lvl, levelWorld());
+            float lw = 0;
+            for (auto& l : lines) lw = std::max(lw, viewTextWidth(l.c_str(), 15));
+            float bx = 20, by = 20, bh = 30 + 22.f * lines.size();
+            DrawRectangleRounded({bx, by, lw + 40, bh}, 0.12f, 6, Color{20, 23, 28, 175});
+            DrawRectangle((int)bx, (int)by + 8, 3, (int)bh - 16, Color{238, 122, 32, 230});
+            viewText("GOALS", bx + 14, by + 8, 12, Color{238, 160, 90, 230});
+            for (size_t k = 0; k < lines.size(); k++) {
+                bool done = lines[k].rfind("Done", 0) == 0;
+                bool time = lines[k].rfind("Time left", 0) == 0 && R.map.goal.limit > 0 && R.map.goal.limit - R.levelT < 15 && R.lvl.result == 0;
+                Color c = done ? Color{130, 225, 140, 240} : time ? Color{255, 120, 90, 250} : Color{235, 238, 242, 235};
+                viewText(lines[k].c_str(), bx + 14, by + 26 + 22.f * k, 15, c);
+            }
+        }
+        if (R.bannerT > 0 && !R.banner.empty() && !R.dead) {   // (0.10.35) a trigger's message, or what the level asks as it starts
+            float a = std::min(1.f, R.bannerT / 0.6f);
+            float tw = viewTextWidth(R.banner.c_str(), 24);
+            DrawRectangleRounded({cx - tw / 2 - 20, H * 0.22f - 10, tw + 40, 46}, 0.3f, 8, Color{20, 23, 28, (unsigned char)(185 * a)});
+            viewText(R.banner.c_str(), cx - tw / 2, H * 0.22f, 24, Color{255, 236, 200, (unsigned char)(255 * a)});
+        }
+        if (R.lvl.result != 0 && !R.dead) {   // (0.10.35) the level's over: how you did
+            float u = std::min(1.f, R.overT / 0.5f);
+            bool won = R.lvl.result > 0;
+            DrawRectangle(0, 0, (int)W, (int)H, won ? Color{0, 20, 8, (unsigned char)(110 * u)} : Color{40, 8, 0, (unsigned char)(140 * u)});
+            float cw = 420, ch = won ? 300 : 150, x0 = cx - cw / 2, y0 = cy - ch / 2 - 30;
+            DrawRectangleRounded({x0, y0, cw, ch}, 0.06f, 8, Color{22, 25, 30, (unsigned char)(235 * u)});
+            DrawRectangle((int)x0, (int)y0 + 12, 4, (int)ch - 24, won ? Color{80, 220, 120, 255} : Color{238, 122, 32, 255});
+            unsigned char ta = (unsigned char)(255 * u);
+            const char* head = won ? "Level complete" : "Out of time";
+            viewText(head, x0 + 26, y0 + 18, 32, Color{240, 242, 245, ta});
+            viewText(R.lvl.why.c_str(), x0 + 28, y0 + 58, 15, Color{190, 196, 204, ta});
+            float y = y0 + 90;
+            auto row = [&](const char* a, const std::string& b, Color c) {
+                viewText(a, x0 + 28, y, 15, Color{200, 204, 212, ta});
+                viewText(b.c_str(), x0 + cw - 28 - viewTextWidth(b.c_str(), 15), y, 15, Color{c.r, c.g, c.b, ta});
+                y += 22;
+            };
+            Color wht{240, 242, 245, 255};
+            row("Time", level::clockText(R.lvl.endT), wht);
+            row("Enemies down", std::to_string(R.kills), wht);
+            if (won) {
+                row("Accuracy", R.lst.shots == 0 ? std::string("no shots fired") : TextFormat("%d of %d shots hit (%.0f%%)", R.lst.hits, R.lst.shots, R.score.acc * 100), wht);
+                row("Health left", TextFormat("%.0f", R.health), wht);
+                y += 6;
+                std::string pts = TextFormat("%d kills + %d accuracy + %d health", R.score.kills, R.score.accuracy, R.score.health);
+                if (R.score.time > 0) pts += TextFormat(" + %d time", R.score.time);
+                viewText(pts.c_str(), x0 + 28, y, 12, Color{170, 176, 186, ta}); y += 22;
+                viewText("Score", x0 + 28, y + 4, 20, Color{238, 160, 90, ta});
+                std::string sc = std::to_string(R.score.total);
+                viewText(sc.c_str(), x0 + cw - 28 - viewTextWidth(sc.c_str(), 28), y, 28, Color{255, 205, 60, ta}); y += 36;
+                std::string b = R.newBest ? (R.best < 0 ? "Your first score on this map" : TextFormat("A new best (it was %d)", R.best)) : TextFormat("Your best: %d", R.best);
+                viewText(b.c_str(), x0 + 28, y, 14, R.newBest ? Color{130, 225, 140, ta} : Color{190, 196, 204, ta});
+            }
+            if (R.overT > 1.5) {
+                const char* t2 = won ? "Enter: play it again" : "Click or Enter: try again";
+                viewText(t2, cx - viewTextWidth(t2, 15) / 2, y0 + ch + 16, 15, Color{240, 242, 245, 220});
+            }
         }
         if (R.dead) {
             DrawRectangle(0, 0, (int)W, (int)H, Color{60, 0, 0, (unsigned char)std::min(170.f, R.deadT * 200)});
