@@ -8,6 +8,32 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.34-alpha
+
+### Muzzle loaders
+
+- Muzzle loaders get their locks: **flintlock**, **wheellock** and **matchlock**, as well as percussion caps. Pick one with **Lock** in the barrel's settings.
+- A lock primes a pan instead of a cap. There's a short wait between the pan and the shot, the odd flash in the pan, and now and then a long hang fire. Flints dull with use and need changing. A wheellock is wound with its spanner, and a matchlock needs no cocking.
+- **Cap-and-ball revolvers**: a cylinder can be loaded from the front with powder, a ball and a cap in each chamber. Too small a ball, with no grease over it, can set off the chamber next to it.
+- You can see the pan and lock on the gun, and the pan flashes and smokes when it goes off.
+
+### Enemy spawners
+
+- An NPC spawner on your maps can now send enemies **in waves**, keep **a set number** up at once, or send them **at random**. Set how many, how often and which NPCs.
+- On the range a line under the help text shows the wave and how many are left.
+
+### Web browser
+
+- Press **F9** (or pick **Web browser** from the menu) for a web browser over the game. Play music or videos from any site, internet radio, or music files from your own computer while you build or shoot. Hidden, it keeps playing.
+- Some sites, like Spotify, may refuse to play inside it. Its volume is set on the page itself.
+
+### Removed
+
+- Energy weapons are gone: plasma, lasers, beams and railguns. Your old energy weapon files stay in their folder, untouched, but the game no longer lists them. Ammo counter displays on guns stay.
+- The Neon City career is gone. Old Neon saves stay on your computer but aren't offered.
+- The in-game radios are gone. The web browser plays music instead.
+- The range no longer shows the round count in the bottom right corner.
+
 ## 0.10.33-alpha
 
 ### Weight

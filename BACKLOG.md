@@ -7,7 +7,7 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
 - **Alpha 10 (0.10.x): finalize the gun editor.** Only refining: make it less clunky, no new systems.
 - **Alpha 11: the NPC editor, the character editor and the level editor.**
 - **Alpha 12: polishing career mode.**
-- ~~Alpha 13: polishing Neon.~~ The Neon career was removed (the owner's, December 2026): energy weapons are for the sandbox only.
+- ~~Alpha 13: polishing Neon.~~ The Neon career and energy weapons were removed (the owner's, December 2026).
 - **Alpha 14: new modes**, such as wave defense, and custom maps, so people can actually fight things.
 - **Alpha 15: multiplayer.**
 
@@ -37,7 +37,7 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
 - [x] **Recoilless launchers.** (0.10.17)
 - [x] **Rocket-propelled weapons.** (0.10.17)
 - [x] **Cannons.** (0.10.17: cannon shells and field gun rounds)
-- [x] **Muzzle loaders** (0.10.2: powder, ball, patch, ramming, percussion caps, paper cartridges; flintlocks and matchlocks still to do) (see also *Muzzle loaders with lead balls* below): powder, wad and ball loaded from the muzzle, rammed down with a ramrod (a drawn part or a hand animation); ignition by flintlock, percussion cap or matchlock (pan, frizzen, nipple); loose powder charge as a setting with real effect; slow reloading on the range.
+- [x] **Muzzle loaders** (0.10.2: powder, ball, patch, ramming, percussion caps, paper cartridges; 0.10.34: flint, wheel and match locks, cap-and-ball revolvers) (see also *Muzzle loaders with lead balls* below): powder, wad and ball loaded from the muzzle, rammed down with a ramrod (a drawn part or a hand animation); ignition by flintlock, percussion cap or matchlock (pan, frizzen, nipple); loose powder charge as a setting with real effect; slow reloading on the range.
 - [x] **Tutorials for working weapon systems** (0.10.6: six lessons under *Working actions*, each step with Do it for me): blowback, short recoil, long recoil, bolt action, gas operated, gas operated with a rotating bolt.
 - [x] **A more advanced 3D cartridge designer** (0.10.17) (not replacing the 2D one) for making new round types. Also in the ammunition list below.
 - [x] **Pins that hold any number of parts** (0.9.37).
@@ -50,12 +50,12 @@ Bugs and ideas from playtesters, kept here so nothing gets lost. Newest at the t
 
 ## The Neon career: removed
 
-The owner's decision (December 2026): the Neon city career is gone, and energy weapons are for the sandbox only (the designer, the test bench, the range). The gun shop career works on real guns only. Old Neon saves are left on disk and not offered. The glowing "neon" map material stays: any map can use it.
+The owner's decision (December 2026): the Neon city career is gone, and then energy weapons too (0.10.34: "I simply have no desire to keep it in"). Old Neon saves and energy weapon files are left on disk and not offered. The glowing "neon" map material and ammo counter parts stay.
 
 ## New ammunition and failures (the owner's list, 0.9.24)
 
 - **Muzzle loaders with lead balls**: powder and ball loaded down the barrel (a ramrod as a real part, or a setting), a patched round ball as the projectile.
-- **Cap and ball guns**: a percussion cap on a nipple at each chamber (revolvers too: loose powder and a ball per chamber, a cap each), the hammer strikes the cap.
+- [x] **Cap and ball guns** (0.10.34): a percussion cap on a nipple at each chamber (revolvers too: loose powder and a ball per chamber, a cap each), the hammer strikes the cap.
 - [x] **Propellant types** (0.10.31) (the owner's): black powder (lots of smoke, fouling that builds up shot by shot and makes actions stick, slower and weaker, sparks), smokeless powders of different burn rates (fast pistol powders to slow rifle powders: a different pressure curve along the bore, so a different push on gas ports and actions, muzzle flash and velocity from the same barrel), cordite (stick propellant, hot, wears the bore), and more. Chosen per cartridge in the cartridge designer, with real effects in the physics.
 - **Paper cartridges**: powder and ball wrapped in paper, torn or cut open on loading (needle guns, capping breechloaders); leaves no case to extract.
 - **A 3D ammunition designer** (NOT a replacement for the existing 2D cartridge designer, which stays): a fuller editor working like the 3D gun editor but for special rounds (case, bullet, sabots, multi-part projectiles, cuts, materials).
@@ -117,7 +117,7 @@ is up to them, and the game's own examples stay original.
   behaviour (stand, wander, chase, guard), team (0.3.9). Not used yet.
 - [x] **NPCs on maps:** the NPC tool in the level editor (which NPC, how many); a map file carries copies of the NPCs it
   uses, installed into user/npcs when it's opened or played; on the range they stand where placed and bullets report
-  which bone they hit (0.4.0). Still to do: when they appear (at the start, in waves, by triggers).
+  which bone they hit (0.4.0). Spawners (0.10.34): all at once, waves that grow, a constant number kept up, or at random times. Still to do: by triggers.
 - [x] **NPC guns:** Firing > Made for NPCs (rate of fire, shots per pull, spread; no reloading, never runs out, not
   simulated); kept out of the player's gun lists; chosen in the NPC editor (0.4.0); NPCs fire them (0.4.1).
 - [x] **Inventory and gun spawners:** carry 4 guns (wheel, G drops, F uses), guns dropped on the ground keep their state;
@@ -168,9 +168,8 @@ is up to them, and the game's own examples stay original.
 
 ## Radio and browser (the owner's request, 0.8.36)
 
-- [x] **Radios on maps** with spatial sound playing internet radio (MP3 streams; search; paste a link) (0.8.36).
-- [ ] **AAC and Ogg stations** (a decoder for each).
-- [ ] **In-game browser** for Spotify / YouTube Music logins: Microsoft Edge's engine (WebView2, already on Windows 10/11) as a window over the game. Its sound comes out normally, not from a spot in the world; routing it through a radio needs capturing that window's sound (Windows' per-app loopback) and is untested.
+- [x] ~~Radios on maps~~ (0.8.36): removed in 0.10.34 (the owner's: "the in game radio as it is needs deleted"). Old maps' radios load and are ignored.
+- [x] **In-game browser** (0.10.34, F9): Microsoft Edge's engine (WebView2) on Windows, WebKitGTK on Linux, as a window over the game, playing any site's sound. Still to do: sound from a spot in the world (needs the window's sound captured), its own volume slider (the page's own controls only), the window in exclusive fullscreen. Spotify's copy protection may refuse it.
 
 ## From the owner (0.8.47)
 
