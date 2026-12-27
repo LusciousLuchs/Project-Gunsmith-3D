@@ -41,6 +41,7 @@
 #include "raymath.h"
 #include "rlgl.h"
 #include <algorithm>
+#include <deque>
 #include <cmath>
 #include <fstream>
 #include <cstdio>
@@ -105,8 +106,18 @@ struct Range {
     double shotAt = -10;                 // GetTime() of the last shot (the trigger finger stays on a moment after)
     float point = 0;                     // point shooting (middle mouse held): the gun brought up under the eye without the
                                          // sights, quicker than aiming and steadier than the hip; 0 .. 1
-    struct Case { V3 p, v, axis, spinAx; double spin = 0, life = 0, len = 0.02, dia = 0.01; Color col; bool rest = false; int bounces = 0; int clipN = 0; V3 dn{0, -1, 0}; };   // clipN > 0: (0.10.20) an empty stripper clip (axis along its rounds, dn along it)
-    std::vector<Case> cases;             // spent cases out in the world: flying, bouncing, then lying on the floor
+    struct Case { V3 p, v, axis, spinAx; double spin = 0, life = 0, len = 0.02, dia = 0.01; Color col; bool rest = false; int bounces = 0; int clipN = 0; V3 dn{0, -1, 0};   // clipN > 0: (0.10.20) an empty stripper clip (axis along its rounds, dn along it)
+        // (0.10.38) what it is: 0 an empty case, 1 a live round (thrown out working the action), 2 a dropped magazine;
+        // cart: its cartridge in `caseCarts` (-1: a plain tube). A magazine: `mag` its shape (in `looseMags`), its
+        // solid's axes in the map (each one drawing unit long), the rounds left in it, its corners (for the floor)
+        int kind = 0, cart = -1, mag = -1, rounds = 0;
+        V3 ex{0.01, 0, 0}, ey{0, 0.01, 0}, ez{0, 0, 0.01};
+        std::vector<V3> corners;
+    };
+    std::vector<Case> cases;             // spent cases, live rounds and magazines out in the world: flying, bouncing, then lying on the floor
+    std::vector<Cartridge> caseCarts;    // (their cartridges, each once)
+    std::deque<Design> looseMags;        // (dropped magazines' shapes: the part alone with the gun's breech, each once)
+    std::vector<std::string> looseMagKeys;
     // things to pick up (the map's props, and those on its furniture): upright boxes that fall, bounce, slide and
     // stack; carried in front of you (F), put down or thrown (click); shots and your feet knock them about
     struct Prop { gmap::Entity e; V3 v, lo, hi; double spin = 0, mass = 1, check = 0; bool rest = true; };
@@ -1079,6 +1090,7 @@ void reload() {
 
 void rangeTakeTripod(const std::string& file) { R.pendingTripod = file; }
 static void handOffCases(sim::Sim& S);   // (below)
+static int caseCart(const Cartridge& c);
 static void stepCases(float dt);
 
 bool inRange() { return A.screen == Screen::Range; }
@@ -1931,6 +1943,24 @@ void rangeUpdate(float dt, bool modal) {
         if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) waitRelease = false;
         bool trig = IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !holdFire && !atReady && !waitRelease;
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !holdFire && !atReady) S.pressed = true;   // (as on the bench: a fresh pull of the trigger)
+        if (const char* rd = std::getenv("GUNSMITH_RANGEDO")) {   // (tests, screenshots) "frame:work,frame:reload,frame:drop"
+            static int fr = 0;
+            fr++;
+            for (const char* q = rd; *q;) {
+                int at = std::atoi(q);
+                const char* c = std::strchr(q, ':');
+                if (!c) break;
+                std::string what(c + 1, std::strcspn(c + 1, ","));
+                if (at == fr) {
+                    if (what == "work") workAction();
+                    else if (what == "reload") reload();
+                    else if (what == "drop") sim::dropMagazine(S);
+                    std::printf("frame %d: %s\n", fr, what.c_str());
+                }
+                q = c + 1 + what.size();
+                if (*q == ',') q++;
+            }
+        }
         if (const char* rc = std::getenv("GUNSMITH_RANGECLIP")) {   // (screenshots) at that frame: stripper clips, the gun emptied, R
             static int fr = 0;
             if (++fr == std::atoi(rc)) {
@@ -1981,6 +2011,13 @@ void rangeUpdate(float dt, bool modal) {
         }
         turnSelector(S, actDown(Act::Selector), actPressed(Act::Selector));
         sim::setKey(S, "k1", held[1]); sim::setKey(S, "k2", held[2]); sim::setKey(S, "k3", held[3]); sim::setKey(S, "k4", held[4]);
+        if (R.placed) {   // (0.10.38) gravity as the gun feels it: the world's down turned into the gun's frame (it used to be
+            // the gun's own down whatever way you held it, so a case or a dropped magazine fell along the grip, not to the floor)
+            Matrix inv = MatrixInvert(R.G);
+            Vector3 o = Vector3Transform({0, 0, 0}, inv), dn = Vector3Subtract(Vector3Transform({0, -1, 0}, inv), o);
+            double L = std::sqrt(dn.x * dn.x + dn.y * dn.y + dn.z * dn.z);
+            if (L > 1e-9 && std::isfinite(L)) S.frameAccel = {9.81 * dn.x / L, -9.81 * dn.y / L};   // (across the gun it can't move: dropped)
+        }
         { perf::Scope t(perf::Physics); perf::substeps(sim::run(S, dt, 1200, sim::PHYSICS_BUDGET_MS)); }
         for (auto& n : S.notices) toast(n);
         S.notices.clear();
@@ -2029,6 +2066,7 @@ void rangeUpdate(float dt, bool modal) {
                 k.spin = 30 + rnd(15.f);
                 k.len = c.caseLen / 1000; k.dia = c.headDia() / 1000;
                 k.col = c.kind == "shotshell" ? GetColor(c.hullColor) : Color{214, 170, 76, 255};
+                k.cart = caseCart(c);
                 if (!c.burnsAway()) R.cases.push_back(k);
             }
             if (e.kind == sim::Ev::ClipOut && R.placed) {   // (0.10.20) the empty stripper clip flicked out: it lands on the floor
@@ -2146,45 +2184,187 @@ void rangeUpdate(float dt, bool modal) {
     stepEffects(dt);
 }
 
-// Spent cases in the world. Once a fired case is out of the gun (clear of every part), it leaves the gun's physics and
-// carries on in the map: its speed and spin as it left, plus yours; gravity, bounces off floors and walls (losing most of
-// its speed), then lies where it stops. At most 150 at once; each stays two minutes.
+// Out of the gun, into the world (0.8.23; 0.10.38 the owner's: "ejected bullets stuck to the gun ... they need to be
+// physics objects that aren't tied to the gun"). The gun's moving parts run in a little physics of their own that travels
+// with you; anything that leaves it (an empty case, a live round thrown out by working the action, a dropped magazine)
+// is taken out of it once clear of the gun and carries on in the map: its speed and spin as it left, plus yours; gravity,
+// bounces off floors and walls (losing most of its speed), then it lies where it stops. Before, only empty cases came
+// out: live rounds rode along beside you for good and a dropped magazine fell with the gun's frame, then vanished.
+static int caseCart(const Cartridge& c) {   // its cartridge in R.caseCarts, each kept once
+    for (int i = 0; i < (int)R.caseCarts.size(); i++) {
+        const Cartridge& o = R.caseCarts[i];
+        if (o.name == c.name && o.kind == c.kind && o.caseLen == c.caseLen && o.oal == c.oal && o.rimDia == c.rimDia && o.baseDia == c.baseDia &&
+            o.bulletDia == c.bulletDia && o.noseLen == c.noseLen && o.nose == c.nose && o.hullColor == c.hullColor && o.bodyColor == c.bodyColor &&
+            o.caseMat == c.caseMat && o.custom.size() == c.custom.size()) return i;
+    }
+    if (R.caseCarts.size() >= 64) return -1;
+    R.caseCarts.push_back(c);
+    return (int)R.caseCarts.size() - 1;
+}
+static int looseMagShape(const BodyDef& d) {   // a dropped magazine's shape: the part alone with the gun's breech (its rounds)
+    unsigned long long h = 1469598103934665603ULL;
+    auto mix = [&](double v) { long long q = (long long)std::llround(v * 100); h = (h ^ (unsigned long long)q) * 1099511628211ULL; };
+    for (auto& q : d.pts) { mix(q.x); mix(q.y); }
+    mix(d.thick); mix(d.z); mix(d.magCap); mix(d.roundPath.size()); mix(d.carves.size()); mix(d.wear);
+    std::string key = A.design.name + "|" + d.id + "|" + d.color + "|" + d.texture + "|" + std::to_string(h) + "|" + A.design.breech.cart.name;
+    for (int i = 0; i < (int)R.looseMagKeys.size(); i++) if (R.looseMagKeys[i] == key) return i;
+    if (R.looseMags.size() >= 16) return -1;
+    Design m;
+    m.name = "loosemag" + std::to_string(R.looseMags.size());
+    m.breech = A.design.breech;
+    m.bodies.push_back(d);
+    R.looseMags.push_back(std::move(m));
+    R.looseMagKeys.push_back(key);
+    return (int)R.looseMags.size() - 1;
+}
 static void handOffCases(sim::Sim& S) {
     if (!R.placed) return;
     const Design& D = A.design;
     double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (auto& b : D.bodies) if (!b.magazine) for (auto& q : b.pts) { x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); y0 = std::min(y0, q.y); y1 = std::max(y1, q.y); }
-    const Cartridge& c = D.breech.cart;
-    if (std::getenv("GUNSMITH_CASEDBG")) { static int fr = 0; if (++fr % 60 == 0) for (auto& b : S.bodies) if (b.isCase && !b.gone) std::printf("simcase rs %d idle %.1f at %.0f %.0f %.0f box %.0f..%.0f %.0f..%.0f\n", (int)b.rs, b.idle, b.x * 1000, b.y * 1000, b.z * 1000, x0, x1, y0, y1); }
-    for (auto& b : S.bodies) {
-        if (b.gone || !b.isCase || b.idle >= 99) continue;   // (99+: already handed over, waiting to be tidied)
-        double mx = b.x * 1000, my = b.y * 1000, mz = b.z * 1000;
-        // (any case out of the gun goes into the world: one flying free, or come to rest on something in the gun's own
-        // physics, used to stay in the gun's frame and ride along with it, floating beside you)
-        double out = std::max({x0 - mx, mx - x1, y0 - my, my - y1, std::fabs(mz) - 32, 0.0});
-        bool loose = b.rs == sim::RS::Loose || b.rs == sim::RS::Free || b.rs == sim::RS::None;
-        if (!(loose ? out > 8 : out > 60)) continue;
-        float zd = (float)(mz * U);
-        V3 p = gunToMap({mx, my}, zd);
+    if (std::getenv("GUNSMITH_CASEDBG")) { static int fr = 0; if (++fr % 60 == 0) for (auto& b : S.bodies) if ((b.isRound || (b.isMag && b.loose)) && !b.gone) std::printf("sim %s rs %d idle %.1f at %.0f %.0f %.0f box %.0f..%.0f %.0f..%.0f\n", b.isMag ? "mag" : b.isCase ? "case" : "round", (int)b.rs, b.idle, b.x * 1000, b.y * 1000, b.z * 1000, x0, x1, y0, y1); }
+    sim::Joint* J = sim::magwell(S);
+    auto held = [&](const sim::Body& b) {
+        if (S.hand.on && S.hand.b == &b) return true;
+        for (auto& h : S.animHand) if (h.on && h.b == &b) return true;
+        return false;
+    };
+    // its speed as it left (map, m/s): the gun's own physics' speed through the gun's frame, plus yours
+    auto speedOf = [&](const sim::Body& b, double mx, double my, double mz, double cap) {
         double h = 0.01;
+        V3 p = gunToMap({mx, my}, (float)(mz * U));
         V3 q = gunToMap({mx + b.vx * 1000 * h, my + b.vy * 1000 * h}, (float)((mz + b.vz * 1000 * h) * U));
-        V3 ax = gunToMap({mx + std::cos(b.a) * 10, my + std::sin(b.a) * 10}, zd) - p;
-        Range::Case k;
-        k.p = p;
         V3 thrown = (q - p) * (1 / h);
         double ts = gmap::len(thrown);
-        if (ts > 4.5) thrown = thrown * (4.5 / ts);   // (a real gun throws its cases a couple of metres, not across the range)
-        k.v = thrown + R.pl.vel;
-        k.v = k.v * (1 + rnd(0.18f)) + V3{rnd(0.35f), rnd(0.25f), rnd(0.35f)};   // (no two leave quite alike)
-        k.axis = gmap::norm(ax);
-        k.spinAx = gmap::norm(gmap::cross(k.axis, {0, 1, 0}));
-        k.spin = b.w * 0.6 + 25 + rnd(15.f);
-        k.len = c.caseLen / 1000; k.dia = c.headDia() / 1000;
-        k.col = c.kind == "shotshell" ? GetColor(c.hullColor) : Color{214, 170, 76, 255};
-        R.cases.push_back(k);
-        b.idle = 100;   // (the gun's copy goes: tidy retires it)
+        if (ts > cap) thrown = thrown * (cap / ts);   // (a real gun throws its cases a couple of metres, not across the range)
+        return thrown + R.pl.vel;
+    };
+    std::vector<RB> list;   // (where each part is drawn: only worked out when a magazine goes)
+    for (auto& b : S.bodies) {
+        if (b.gone || b.idle >= 99 || held(b)) continue;   // (99+: an empty case already handed over, waiting to be tidied)
+        double mx = b.x * 1000, my = b.y * 1000, mz = b.z * 1000;
+        if (b.isRound) {   // an empty case or a live round
+            if (b.mag) continue;   // (a magazine's top round goes with its magazine)
+            // (any round out of the gun goes into the world: one flying free, or come to rest on something in the gun's own
+            // physics, used to stay in the gun's frame and ride along with it, floating beside you)
+            double out = std::max({x0 - mx, mx - x1, y0 - my, my - y1, std::fabs(mz) - 32, 0.0});
+            bool loose = b.rs == sim::RS::Loose || b.rs == sim::RS::Free || b.rs == sim::RS::None;
+            if (!(loose ? out > 8 : out > 60)) continue;
+            const Cartridge& c = b.slot > 0 && b.slot < (int)S.chambers.size() ? S.chambers[b.slot].cart : D.breech.cart;
+            float zd = (float)(mz * U);
+            V3 p = gunToMap({mx, my}, zd);
+            V3 ax = gunToMap({mx + std::cos(b.a) * 10, my + std::sin(b.a) * 10}, zd) - p;
+            Range::Case k;
+            k.kind = b.isCase ? 0 : 1;
+            k.cart = caseCart(c);
+            k.axis = gmap::norm(ax);
+            double len = (b.isCase ? c.caseLen : std::max(c.oal, c.caseLen)) / 1000;
+            k.p = p;   // (the body's middle: where it's weighed, near enough its length's middle)
+            k.v = speedOf(b, mx, my, mz, 4.5);
+            k.v = k.v * (1 + rnd(0.18f)) + V3{rnd(0.35f), rnd(0.25f), rnd(0.35f)};   // (no two leave quite alike)
+            k.spinAx = gmap::norm(gmap::cross(k.axis, {0, 1, 0}));
+            k.spin = b.w * 0.6 + 25 + rnd(15.f);
+            k.len = len; k.dia = c.headDia() / 1000;
+            k.col = c.kind == "shotshell" ? GetColor(c.hullColor) : Color{214, 170, 76, 255};
+            R.cases.push_back(k);
+            if (b.isCase) b.idle = 100;   // (the gun's copy goes: tidy retires it)
+            else sim::retireBody(S, b);
+            continue;
+        }
+        if (!(b.isMag && b.loose) || (J && J->A == &b) || !b.d) continue;
+        // a dropped magazine: out once every corner of it is clear of the gun (or it's well away to the side)
+        double clear = 1e9;
+        for (auto& l : b.lp) {
+            V2 w = sim::wpt(b, l);
+            double qx = w.x * 1000, qy = w.y * 1000;
+            clear = std::min(clear, std::max({x0 - qx, qx - x1, y0 - qy, qy - y1}));
+        }
+        double side = std::fabs(mz - b.d->z);
+        if (!(clear > 3 || side > 60)) continue;
+        if (list.empty()) list = renderList();
+        const RB* r = nullptr;
+        for (auto& e : list) if (e.sb == &b) r = &e;
+        int shape = looseMagShape(*b.d);
+        if (r && shape >= 0) {
+            Matrix Mw = MatrixMultiply(r->M, R.G);   // its solid into the map
+            Vector3 o = Vector3Transform({0, 0, 0}, Mw);
+            Vector3 ex = Vector3Subtract(Vector3Transform({1, 0, 0}, Mw), o), ey = Vector3Subtract(Vector3Transform({0, 1, 0}, Mw), o), ez = Vector3Subtract(Vector3Transform({0, 0, 1}, Mw), o);
+            Range::Case k;
+            k.kind = 2; k.mag = shape;
+            k.rounds = b.rounds + (b.top ? 1 : 0);
+            k.p = vr(o);
+            k.ex = vr(ex); k.ey = vr(ey); k.ez = vr(ez);
+            k.v = speedOf(b, mx, my, mz, 3.0);
+            if (std::getenv("GUNSMITH_CASEDBG")) { V3 g = gunToMap({mx, my}, (float)(mz * U)); std::printf("mag out: sim v %.2f %.2f %.2f w %.1f -> map %.2f %.2f %.2f  acc %.2f %.2f  at %.2f %.2f %.2f (body %.2f %.2f %.2f) ex %.3f %.3f %.3f\n", b.vx, b.vy, b.vz, b.w, k.v.x, k.v.y, k.v.z, S.frameAccel.x, S.frameAccel.y, k.p.x, k.p.y, k.p.z, g.x, g.y, g.z, k.ex.x, k.ex.y, k.ex.z); }
+            k.spinAx = gmap::norm(k.ez * (b.w >= 0 ? 1.0 : -1.0) + V3{rnd(0.25f), rnd(0.25f), rnd(0.25f)});
+            k.spin = std::min(12.0, std::fabs(b.w)) + 1.5 + rnd(1.f);
+            V2 c = centroidOf(*b.d);
+            const auto& pts = b.d->pts;
+            int step = std::max(1, (int)pts.size() / 12);
+            float hz = (float)(bodyDepth(*b.d) / 2);
+            for (size_t i = 0; i < pts.size(); i += step)
+                for (float zz : {-hz, hz}) k.corners.push_back(V3{(pts[i].x - c.x) * U, -(pts[i].y - c.y) * U, zz});
+            k.len = 0; k.dia = bodyDepth(*b.d) / U / 1000;
+            R.cases.push_back(k);
+        }
+        if (b.top) sim::retireBody(S, *b.top);
+        sim::retireBody(S, b);
     }
     while (R.cases.size() > 400) R.cases.erase(R.cases.begin());
+    int mags = 0;
+    for (int i = (int)R.cases.size() - 1; i >= 0; i--) if (R.cases[i].kind == 2 && ++mags > 30) R.cases.erase(R.cases.begin() + i);   // (at most 30 magazines lying about)
+}
+// (0.10.38) a dropped magazine falling, tumbling, bouncing off what it meets, then lying on its side on the floor
+static V3 lowestCorner(const Range::Case& k) {   // (from its middle)
+    V3 lo{0, 0, 0};
+    bool any = false;
+    for (auto& q : k.corners) { V3 w = k.ex * q.x + k.ey * q.y + k.ez * q.z; if (!any || w.y < lo.y) { lo = w; any = true; } }
+    return lo;
+}
+static void stepLooseMagazine(Range::Case& k, float dt, V3 step, double L) {
+    // its tumble first (about its middle), then the floor under its lowest corner and anything in its way
+    if (k.spin != 0) {
+        Matrix M = MatrixRotate(rv(k.spinAx), (float)(k.spin * dt));
+        auto turn = [&](V3 v) { Vector3 r = Vector3Transform(rv(v), M); return V3{r.x, r.y, r.z}; };
+        k.ex = turn(k.ex); k.ey = turn(k.ey); k.ez = turn(k.ez);
+    }
+    V3 lo = lowestCorner(k);
+    if (std::getenv("GUNSMITH_MAGDBG")) std::printf("mag p %.3f %.3f %.3f v %.2f %.2f %.2f lo %.3f\n", k.p.x, k.p.y, k.p.z, k.v.x, k.v.y, k.v.z, lo.y);
+    double reach = -lo.y + std::max(0.0, -step.y) + 0.002;
+    gmap::Hit dn = gmap::rayMap(R.map, k.p, {0, -1, 0}, reach);
+    bool landed = dn.brush >= 0 && dn.n.y > 0.7 && dn.t < -lo.y - step.y;
+    if (!landed && L > 1e-6) {   // a wall or anything else in its way
+        double half = std::max(0.004, k.dia / 2);
+        gmap::Hit h = gmap::rayMap(R.map, k.p, step * (1 / L), L + half);
+        if (h.brush >= 0 && h.n.y <= 0.7) {
+            k.p = k.p + step * (std::max(0.0, h.t - half) / L);
+            double vn = gmap::dot(k.v, h.n);
+            k.v = (k.v - h.n * vn) * 0.5 - h.n * (vn * 0.25);
+            k.spin *= 0.6; k.bounces++;
+            return;
+        }
+        k.p = k.p + step;
+    }
+    if (!landed) { if (k.p.y < -200) k.life = 1e9; return; }
+    double floorY = k.p.y - dn.t;
+    k.p.y = floorY - lo.y + 0.0005;   // its lowest corner on the floor
+    double vn = k.v.y;
+    k.v = V3{k.v.x * 0.5, -vn * 0.25, k.v.z * 0.5};
+    k.spin *= 0.5; k.bounces++;
+    if (k.bounces < 3 && gmap::len(k.v) > 0.6) return;
+    // lying on its side: whichever side was more up stays up, its length as it was across the floor
+    double lx = gmap::len(k.ex), ly = gmap::len(k.ey), lz = gmap::len(k.ez);
+    V3 up{0, k.ez.y >= 0 ? 1.0 : -1.0, 0};
+    V3 hx{k.ex.x, 0, k.ex.z};
+    if (gmap::len(hx) < 0.2 * lx) hx = gmap::cross(gmap::norm(k.ey), up);
+    if (gmap::len(hx) < 1e-9) hx = {1, 0, 0};
+    hx = gmap::norm(hx);
+    V3 hy = gmap::norm(gmap::cross(up, hx));
+    double was = gmap::dot(gmap::cross(k.ex, k.ey), k.ez);
+    if (gmap::dot(gmap::cross(hx, hy), up) * was < 0) hy = hy * -1.0;   // (the same handedness: not turned inside out)
+    k.ex = hx * lx; k.ey = hy * ly; k.ez = up * lz;
+    k.p.y = floorY - lowestCorner(k).y + 0.0005;
+    k.rest = true;
 }
 static void stepCases(float dt) {
     if (std::getenv("GUNSMITH_CASEDBG")) { static int fr = 0; if (++fr % 60 == 0) { std::printf("cases %zu:", R.cases.size()); for (auto& k : R.cases) std::printf(" (%.2f %.2f %.2f %s b%d%s)", k.p.x, k.p.y, k.p.z, k.rest ? "rest" : "fly", k.bounces, k.clipN ? " CLIP" : ""); std::printf("  me %.2f %.2f %.2f\n", R.pl.feet.x, R.pl.feet.y, R.pl.feet.z); } }
@@ -2194,6 +2374,7 @@ static void stepCases(float dt) {
         k.v.y -= 9.81 * dt;
         V3 step = k.v * dt;
         double L = gmap::len(step);
+        if (k.kind == 2) { stepLooseMagazine(k, dt, step, L); continue; }
         if (L > 1e-6) {
             gmap::Hit h = gmap::rayMap(R.map, k.p, step * (1 / L), L + k.dia / 2);
             if (h.brush >= 0) {   // a bounce: most of the speed into the surface is lost, some along it
@@ -2240,6 +2421,20 @@ static void drawCases() {
             Vector3 dn = rv(k.dn), fw = rv(k.axis);
             drawStripperClip(Vector3Scale(dn, (float)(-k.len * 1000 / 2 * U)), fw, dn, k.clipN, 0, A.design.breech.cart, -1, 0);
             rlPopMatrix();
+            continue;
+        }
+        if (k.kind == 2) {   // (0.10.38) a dropped magazine, with what's left in it
+            if (k.mag < 0 || k.mag >= (int)R.looseMags.size()) continue;
+            Matrix W = MatrixIdentity();
+            W.m0 = (float)k.ex.x; W.m1 = (float)k.ex.y; W.m2 = (float)k.ex.z;
+            W.m4 = (float)k.ey.x; W.m5 = (float)k.ey.y; W.m6 = (float)k.ey.z;
+            W.m8 = (float)k.ez.x; W.m9 = (float)k.ez.y; W.m10 = (float)k.ez.z;
+            W.m12 = (float)k.p.x; W.m13 = (float)k.p.y; W.m14 = (float)k.p.z;
+            drawLooseMagazine(R.looseMagKeys[k.mag], R.looseMags[k.mag], W, k.rounds);
+            continue;
+        }
+        if (k.cart >= 0 && k.cart < (int)R.caseCarts.size()) {   // the round or case itself
+            drawCartridgeWorld(R.caseCarts[k.cart], rv(k.p), rv(k.axis), k.kind == 0);
             continue;
         }
         V3 a = k.p - k.axis * (k.len / 2), b = k.p + k.axis * (k.len / 2);
@@ -2625,6 +2820,19 @@ void rangeRender() {
     // the gun, in the hands (placed first: its light shines on everything)
     placeGun(eye, f, gmap::norm(gmap::cross(f, up)), up);
     bool shown = R.cur >= 0 && R.holsterU < 0.98f;   // (put away: out of sight)
+    auto drawArms = [&] {   // your arms and hands on it (in the gun's frame)
+        if (!(shown && CFG.fpArms && A.design.pose.firing.on)) return;
+        Matrix inv = MatrixInvert(R.G);
+        Vector3 e = Vector3Transform(rv(eye), inv), ef = Vector3Transform(rv(eye + f), inv), eu = Vector3Transform(rv(eye + up), inv);
+        // (0.10.29) the trigger finger on the trigger only while aiming, point shooting or firing; else straight along the frame
+        gTriggerOn = (R.aim > 0.4f || R.point > 0.4f || (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !R.freeMouse) || GetTime() - R.shotAt < 0.8)
+                     && R.readyU < 0.15f && R.holsterU < 0.05f && R.wallU < 0.3f;
+        // (0.10.30) crouched you're on one knee, the support elbow on it; prone both elbows are on the ground, and with
+        // the gun rested (a bipod down) the support hand goes back under the stock by the butt
+        gFPStance = R.pl.stance == gmap::Stance::Prone ? STANCE_PRONE : R.pl.stance == gmap::Stance::Crouch ? STANCE_KNEEL : STANCE_STAND;
+        gFPRested = R.rested && R.pl.stance == gmap::Stance::Prone;
+        drawFirstPersonArms(e, Vector3Subtract(ef, e), Vector3Subtract(eu, e));
+    };
     aoPass(cam, false, 0, 0, (int)W, (int)H, 0.3f, [&] {   // shading in corners: 30 cm reach
         mapDrawWorld();
         drawRangeThings();
@@ -2632,6 +2840,7 @@ void rangeRender() {
         rlPushMatrix();
         rlMultMatrixf(MatrixToFloat(R.G));
         if (shown) drawGunOnly();
+        drawArms();   // (0.10.38: with them left out, the creases behind your hands were shaded onto them: they looked see-through)
         rlDrawRenderBatchActive();
         rlPopMatrix();
     });
@@ -2652,18 +2861,7 @@ void rangeRender() {
     setOpticSeeThrough(R.optic ? 1.f - 0.85f * std::clamp((R.aim - 0.3f) / 0.7f, 0.f, 1.f) : 1.f);
     if (shown) drawGunOnly();
     setOpticSeeThrough(1);
-    if (shown && CFG.fpArms && A.design.pose.firing.on) {   // your arms and hands on it
-        Matrix inv = MatrixInvert(R.G);
-        Vector3 e = Vector3Transform(rv(eye), inv), ef = Vector3Transform(rv(eye + f), inv), eu = Vector3Transform(rv(eye + up), inv);
-        // (0.10.29) the trigger finger on the trigger only while aiming, point shooting or firing; else straight along the frame
-        gTriggerOn = (R.aim > 0.4f || R.point > 0.4f || (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !R.freeMouse) || GetTime() - R.shotAt < 0.8)
-                     && R.readyU < 0.15f && R.holsterU < 0.05f && R.wallU < 0.3f;
-        // (0.10.30) crouched you're on one knee, the support elbow on it; prone both elbows are on the ground, and with
-        // the gun rested (a bipod down) the support hand goes back under the stock by the butt
-        gFPStance = R.pl.stance == gmap::Stance::Prone ? STANCE_PRONE : R.pl.stance == gmap::Stance::Crouch ? STANCE_KNEEL : STANCE_STAND;
-        gFPRested = R.rested && R.pl.stance == gmap::Stance::Prone;
-        drawFirstPersonArms(e, Vector3Subtract(ef, e), Vector3Subtract(eu, e));
-    }
+    drawArms();
     rlDrawRenderBatchActive();
     rlPopMatrix();
     EndMode3D();

@@ -769,6 +769,41 @@ void drawStation(const std::string& type, Vector3 base, float yawDeg, Color tint
         for (float z : {-0.58f, 0.08f}) for (float x : {-0.38f, 0.28f}) box(x, 0.35f, z, 0.06f, 0.7f, 0.06f, dark);
         box(0, 0.4f, 0.65f, 0.6f, 0.8f, 0.6f, Color{60, 66, 72, 255});          // the quench tank
         box(0, 0.79f, 0.65f, 0.52f, 0.02f, 0.52f, Color{30, 28, 20, 255});      // its oil
+    } else if (type == "station_clean") {   // (0.10.38) a cleaning bench: a top with a green rubber mat, bottles of solvent,
+                                            // oil and bluing on a back shelf, a parts tray, rags, a lamp
+        box(0, 0.88f, 0, 0.75f, 0.06f, 1.8f, top);
+        for (float z : {-0.82f, 0.82f}) for (float x : {-0.3f, 0.3f}) box(x, 0.43f, z, 0.07f, 0.86f, 0.07f, wood);
+        box(0, 0.2f, 0, 0.7f, 0.03f, 1.7f, wood);
+        box(0.02f, 0.912f, 0, 0.6f, 0.005f, 1.56f, Color{48, 96, 70, 255});                 // the mat
+        box(-0.33f, 1.08f, 0, 0.12f, 0.03f, 1.7f, wood);                                     // the shelf
+        for (float x : {-0.36f}) for (float z : {-0.82f, 0.82f}) box(x, 1.0f, z, 0.04f, 0.2f, 0.04f, wood);
+        const Color bottles[] = {{60, 110, 170, 255}, {200, 170, 60, 255}, {40, 40, 48, 255}, {180, 60, 50, 255}, {80, 140, 90, 255}};
+        for (int k = 0; k < 5; k++) drawCyl(at(-0.33f, 1.095f, -0.7f + 0.13f * k), at(-0.33f, 1.2f + 0.02f * (k % 2), -0.7f + 0.13f * k), 0.028f, tint.a ? tint : bottles[k]);
+        box(-0.22f, 0.93f, 0.6f, 0.18f, 0.03f, 0.28f, Color{150, 156, 164, 255});           // a parts tray
+        box(-0.2f, 0.925f, -0.62f, 0.16f, 0.025f, 0.2f, Color{226, 222, 210, 255});         // rags
+        drawCyl(at(-0.33f, 1.11f, 0.45f), at(-0.1f, 1.55f, 0.3f), 0.012f, tint.a ? tint : dark);   // the lamp's arm
+        box(-0.05f, 1.52f, 0.25f, 0.14f, 0.06f, 0.2f, dark);
+    } else if (type == "station_blast") {   // (0.10.38) a blast cabinet: a steel box on legs over a hopper, a window and two
+                                            // glove ports in front, a grate inside, a dust collector beside it
+        const Color cab{70, 108, 150, 255}, grate{60, 62, 66, 255};
+        for (float z : {-0.6f, 0.6f}) for (float x : {-0.32f, 0.32f}) box(x, 0.3f, z, 0.06f, 0.6f, 0.06f, dark);
+        box(0, 0.68f, 0, 0.66f, 0.3f, 1.16f, cab);                                           // the hopper
+        box(0, 0.905f, 0, 0.7f, 0.02f, 1.22f, grate);                                        // the grate
+        for (int k = -5; k <= 5; k++) box(0, 0.918f, k * 0.105f, 0.68f, 0.008f, 0.012f, Color{90, 92, 96, 255});
+        box(-0.36f, 1.2f, 0, 0.03f, 0.6f, 1.26f, cab);                                       // back
+        for (float z : {-0.63f, 0.63f}) box(0, 1.2f, z, 0.75f, 0.6f, 0.03f, cab);            // ends
+        box(0, 1.51f, 0, 0.75f, 0.03f, 1.26f, cab);                                          // top
+        box(0.36f, 1.02f, 0, 0.03f, 0.24f, 1.26f, cab);                                      // the front below the window
+        for (float z : {-0.26f, 0.26f}) {                                                    // glove ports and the gloves
+            drawCyl(at(0.37f, 1.02f, z), at(0.39f, 1.02f, z), 0.075f, tint.a ? tint : Color{24, 24, 26, 255});
+            drawCyl(at(0.35f, 1.02f, z), at(0.31f, 0.9f, z), 0.045f, tint.a ? tint : Color{30, 30, 32, 255});   // (hanging inside the front)
+        }
+        box(0.36f, 1.5f, 0, 0.04f, 0.03f, 1.26f, dark);                                      // the window's frame
+        box(0.36f, 1.15f, 0, 0.04f, 0.03f, 1.26f, dark);
+        drawBox(at(0.36f, 1.33f, 0), {0.01f, 0.34f, 1.2f}, Color{170, 200, 215, 255}, R, 0.3f);   // (window)
+        box(-0.05f, 1.48f, 0, 0.1f, 0.02f, 0.9f, Color{240, 240, 228, 255});                 // the light inside
+        box(-0.05f, 0.75f, 0.95f, 0.4f, 1.5f, 0.4f, Color{110, 114, 120, 255});              // the dust collector
+        drawCyl(at(-0.05f, 1.4f, 0.75f), at(-0.05f, 1.4f, 0.64f), 0.05f, tint.a ? tint : dark);
     } else if (type == "station_cnc") {     // a CNC mill: a big enclosure with a window, the control panel
         box(-0.1f, 0.95f, 0, 1.1f, 1.9f, 1.6f, Color{210, 212, 214, 255});
         drawBox(at(0.46f, 1.1f, 0), {0.02f, 0.7f, 0.9f}, Color{150, 190, 210, 255}, R, 0.6f);   // (window)

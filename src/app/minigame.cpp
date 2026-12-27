@@ -1,5 +1,6 @@
 // Gunsmith3D - manufacturing minigames at the shop's machines (see minigame.hpp).
 #include "app/minigame.hpp"
+#include "app/cleaning.hpp"
 #include "app/app.hpp"
 #include "app/careermode.hpp"
 #include "app/mapedit.hpp"
@@ -374,7 +375,7 @@ void botPlay(Vector2& want, bool& held, bool& accept, bool& q) {
 
 } // namespace
 
-bool miniActive() { return M.on; }
+bool miniActive() { return M.on || cleanActive(); }
 
 static const char* kindsAt(const std::string& type) {
     if (type == "station_mill") return "mill print";
@@ -408,6 +409,7 @@ static const char* verb(const std::string& k) {
 }
 
 bool miniWants(const gmap::Entity& e, std::string* prompt) {
+    if (cleanStation(e.type)) return cleanWants(e, prompt);   // (0.10.38: cleaning a customer's gun)
     int b = -1;
     std::string k = pendingAt(e.type, &b);
     if (k.empty()) return false;
@@ -421,6 +423,7 @@ bool miniWants(const gmap::Entity& e, std::string* prompt) {
 
 bool miniStart(int ei) {
     if (ei < 0 || ei >= (int)ME.map.ents.size()) return false;
+    if (cleanStation(ME.map.ents[ei].type)) return cleanStart(ei);
     const gmap::Entity& e = ME.map.ents[ei];
     int b = -1;
     std::string k = pendingAt(e.type, &b);
@@ -449,6 +452,7 @@ bool miniStart(int ei) {
 }
 
 bool miniCamera(Camera3D& cam) {
+    if (cleanActive()) return cleanCamera(cam);
     if (!M.on) return false;
     Vector3 from{}, to{};
     if (M.kind == "mill" || M.kind == "print") { from = L(0.78f, 1.62f, 0); to = L(0.24f, 1.03f, 0); }
@@ -463,6 +467,7 @@ bool miniCamera(Camera3D& cam) {
 }
 
 bool miniUpdate(float dtIn) {
+    if (cleanActive()) return cleanUpdate(dtIn);
     if (!M.on) return false;
     if (IsKeyPressed(KEY_ESCAPE)) { finish(false); return true; }
     bool accept = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
@@ -506,6 +511,7 @@ bool miniUpdate(float dtIn) {
 
 // ---------------------------------------------------------------- drawing
 void miniDraw3D() {
+    if (cleanActive()) { cleanDraw3D(); return; }
     if (!M.on) return;
     const Color steel{168, 172, 178, 255}, dark{40, 42, 46, 255}, marker{40, 90, 200, 255};
     if (M.kind == "mill" || M.kind == "print") {
@@ -600,6 +606,7 @@ void miniDraw3D() {
 }
 
 void miniHud() {
+    if (cleanActive()) { cleanHud(); return; }
     if (!M.on) return;
     float s = CFG.uiScale, W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
     auto box = [&](float x, float y, float w, float h) { DrawRectangleRounded({x, y, w, h}, 0.25f, 6, Color{20, 23, 28, 200}); };
@@ -689,6 +696,7 @@ void miniHud() {
 
 // screenshots and measuring: GUNSMITH_MINIGAME=kind[,bot seconds (negative: play it to the end)[,error 0..1]]
 void miniDebugStart() {
+    cleanDebugStart();
     static bool done = false;
     const char* env = std::getenv("GUNSMITH_MINIGAME");
     if (done || !env || perf::frameNo() < 4) return;

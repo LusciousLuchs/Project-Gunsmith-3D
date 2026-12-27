@@ -10,6 +10,11 @@ void drawAttachments(const std::vector<RB>& list);
 bool cutAwayPart(const Design& D, int i);
 // a whole design (a gun on a shop display), its meshes kept under `key`; M takes the design frame (mm x U) to the world
 void drawDesignModel(const std::string& key, const Design& d, Matrix M);
+// (0.10.38) on the range, out of the gun: a round or an empty case (middle, axis toward the nose; map metres), and a
+// magazine (d holds it alone, part 0, with the gun's breech; W: its solid, centred on its outline's middle in the gun's
+// drawing units, into the map) with the rounds left in it
+void drawCartridgeWorld(const Cartridge& c, Vector3 mid, Vector3 axis, bool caseOnly);
+void drawLooseMagazine(const std::string& key, const Design& d, Matrix W, int rounds);
 void setOpticSeeThrough(float alpha);   // the range: an optic fades while you aim through it   // fitted attachments on the gun, riding on their parts  // one part to draw: template index, pose, live body (Test)
 // A rotating bolt's handle as drawn: it turns with the bolt about the bore axis.
 struct BoltHandle {

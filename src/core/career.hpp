@@ -135,7 +135,14 @@ struct Walkin {
     int step = 0;
 };
 // A job taken in at the counter (a gun to clean): done at your bench before the day's builds, paid when it's done
-struct Job { int id = 0; std::string who, what; double hours = 0, done = 0, pay = 0; };
+struct Job {
+    int id = 0; std::string who, what; double hours = 0, done = 0, pay = 0;
+    // (0.10.38) the cleaning it needs (clean::steps(): sand, blast, refinish, wipe; empty: an older job, done by the
+    // day's hours alone), what was done by hand at the bench and how well (0..1), and the state it came in
+    std::vector<std::string> needs, did;
+    std::vector<double> scores;
+    double grime = 0, rust = 0, worn = 0;
+};
 // Plain words for what's wrong with their paperwork (empty: nothing to see): mistakes on the form, an ID that doesn't
 // match it or has run out, the scanner's answer, answers that mean they can't buy. For players who'd rather not read
 // every line (Settings > Interface > Paperwork help).
@@ -230,6 +237,15 @@ bool buyAmmo(Career& c, int boxes, std::string* why = nullptr);
 bool sellSupplies(Career& c, int walkinId, int boxes, std::string* why = nullptr);
 // a customer's gun to clean: taken in as a job (paid when it's done, at the end of a day)
 bool takeJob(Career& c, int walkinId, std::string* why = nullptr);
+// (0.10.38) cleaning by hand (core cleaning.hpp): what a gun needs, from its kind and the job (no random draws, so a
+// career's sequence is as it was); the first job with a step waiting at a station ("station_clean" / "station_blast"),
+// -1 if none; whether a step can be done now (refinishing after the blasting and sanding, the wipe-down last); doing it:
+// the job's hours share is done, and once every step is done by hand the customer collects and pays at once (a good job
+// earns a tip and reputation, a bad one costs both). Returns what happened, in words.
+void cleanSetup(Job& jb, const std::string& request);
+bool cleanPending(const Job& jb, const std::string& step);
+int jobNeeding(const Career& c, const std::string& station, std::string* step = nullptr);
+std::string doCleanStep(Career& c, int jobIndex, const std::string& step, double score);
 // The paperwork done for you: the form handed back if it has mistakes, the ID scanned, the check filled in from the
 // ID and submitted. Returns the check's answer.
 std::string doPaperwork(Career& c, int walkinId);

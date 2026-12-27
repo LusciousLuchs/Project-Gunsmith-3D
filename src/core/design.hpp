@@ -663,7 +663,10 @@ double animLength(const Animation& a);
 // a stripper clip in the support hand at time t: rounds still on it (-1: none in the hand), as the simulation would
 // have it with the magazine empty (for drawing it while the animation is edited)
 int clipAt(const struct Design& d, const Animation& a, double t);
-int clipSizeOf(const struct Design& d);   // rounds a stripper clip holds for this gun (its magazine's setting, else 5)
+int clipSizeOf(const struct Design& d);
+// (0.10.38) a fresh magazine carried in the support hand at time t (from the pouch until "freshmag"); `seat`: that hand's
+// hold as it pushes it home (the magazine sits against the hand as it does seated)
+bool freshMagAt(const Animation& a, double t, struct HandHold* seat = nullptr);   // rounds a stripper clip holds for this gun (its magazine's setting, else 5)
 AnimHands animAt(const struct Design& d, const Animation& a, double t);
 // A gun made for NPCs to carry (like the simple guns enemies carry in some games): never reloaded, never runs out, not
 // animated or simulated part by part; it just fires this fast, this wide, with its cartridge's bullet. Players can't

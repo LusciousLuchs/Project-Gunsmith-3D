@@ -51,6 +51,21 @@ int clipAt(const Design& d, const Animation& a, double t) {
     }
     return t > animLength(a) ? -1 : left;
 }
+// (0.10.38) a fresh magazine in the support hand: from the key where the hand reaches the pouch (after "dropmag") until
+// "freshmag" pushes it home; `seat`: the hold it's pushed home with (where the magazine sits against that hand)
+bool freshMagAt(const Animation& a, double t, HandHold* seat) {
+    int drop = -1, fresh = -1;
+    for (size_t i = 0; i < a.keys.size(); i++) {
+        if (a.keys[i].event == "dropmag" && drop < 0) drop = (int)i;
+        if (a.keys[i].event == "freshmag") { fresh = (int)i; break; }
+    }
+    if (fresh < 0) return false;
+    double t0 = -1;
+    for (int i = std::max(0, drop); i < fresh; i++) if (!a.keys[i].support.on) { t0 = a.keys[i].t; break; }
+    if (t0 < 0 || t < t0 || t >= a.keys[fresh].t) return false;
+    if (seat) *seat = a.keys[fresh].support;
+    return true;
+}
 double animLength(const Animation& a) { return a.keys.empty() ? 0 : a.keys.back().t + (gunMoved(a.keys.back().gun) ? 0.7 : BACK); }
 
 namespace {

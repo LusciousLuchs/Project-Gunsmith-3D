@@ -8,6 +8,24 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.38-alpha
+
+### Cleaning customers' guns yourself
+
+- Two new workstations: a **cleaning bench** and a **blast cabinet** (Workstation tool). Walk up with a customer's gun waiting and press F to do the work yourself:
+  - **Wiping it down** with a cloth: rub off the grime, fold the cloth to a clean side (right button or Q) before it starts smearing.
+  - **Sanding the wood**: go with the grain. Across it scratches, and keep going once the old finish is off and you sand a dip.
+  - **Blasting the rust off** in the cabinet: strip the rust and old bluing, then move on, because blasting bare steel pits it.
+  - **Bluing and oiling**: one even coat. Thin spots look patchy, too much goes blotchy.
+- How much a gun needs depends on what the customer said about it: a rusty one needs blasting and bluing, a worn stock needs sanding and oiling, and every gun gets a wipe at the end.
+- A fine job pays more and earns a tip. A botched one cuts the pay and costs reputation. Jobs you leave alone still get done when you end the day, as before.
+
+### On the range
+
+- **Live rounds you rack out and magazines you drop now fall into the world.** Before, only empty cases left the gun: the gun's own physics travels with you, so anything still in it rode along. Now rounds and magazines tumble to the ground and stay there.
+- **Reloading**: the hand now closes round the fresh magazine, takes it out of the pouch and carries it up to the gun.
+- Your arms no longer look see-through during reloads.
+
 ## 0.10.37-alpha
 
 ### Pistol stances

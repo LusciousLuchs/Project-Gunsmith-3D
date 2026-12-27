@@ -2,6 +2,7 @@
 // store with its reviews, and customers' contracts. (Rules: core/career; the save and the bench test: app/career.)
 #include "app/careermode.hpp"
 #include "places.hpp"
+#include "../core/cleaning.hpp"
 #include "app/shop3d.hpp"
 #include "app/mapedit.hpp"
 #include "app/app.hpp"
@@ -124,7 +125,7 @@ static void todayTab() {
         if ((k.state == 1 || k.state == 4) && k.dueDay - C.day <= 2) { todo(true, ICON_FA_TRIANGLE_EXCLAMATION, k.title + " for " + k.client + " is due " + (k.dueDay <= C.day ? "today." : "tomorrow.")); n++; }
     if (waiting > 0) { todo(false, ICON_FA_USER, std::to_string(waiting) + " at the counter" + (errands ? " (" + std::to_string(errands) + " just after ammunition, accessories or a cleaning)." : ".")); n++; }
     if (C.ammo == 0) { todo(true, ICON_FA_BOX, "No ammunition in stock: order some under Supplies."); n++; }
-    if (!C.jobs.empty()) { todo(false, ICON_FA_SPRAY_CAN_SPARKLES, std::to_string(C.jobs.size()) + " gun" + (C.jobs.size() == 1 ? "" : "s") + " at your bench to clean: done when you end the day."); n++; }
+    if (!C.jobs.empty()) { todo(false, ICON_FA_SPRAY_CAN_SPARKLES, std::to_string(C.jobs.size()) + " gun" + (C.jobs.size() == 1 ? "" : "s") + " to clean: done when you end the day, or clean them yourself at a cleaning bench and blast cabinet (paid more for a fine job)."); n++; }
     if (careerGuns().empty()) { todo(false, ICON_FA_PEN_RULER, "Design your first gun (Designer, top right), save it, then rate it at your workbench."); n++; }
     else if (stock == 0 && building == 0) { todo(false, ICON_FA_WRENCH, "Nothing being built: start some copies at your workbench."); n++; }
     if (stock > 0 && listed == 0) { todo(false, ICON_FA_STORE, "Guns in stock but none listed online: list them under Your guns."); n++; }
@@ -960,7 +961,13 @@ static void suppliesTab() {
     }
     heading("Cleaning jobs");
     if (C.jobs.empty()) wrappedDim("None at your bench. Customers bring in their guns to clean at the counter: take them in, and they're done (and paid) at the end of the day.");
-    for (auto& j : C.jobs) ImGui::Text(ICON_FA_SPRAY_CAN_SPARKLES "  %s's %s: %.2g of %.2g hours done, %s when finished.", j.who.c_str(), j.what.c_str(), j.done, j.hours, usd(j.pay).c_str());
+    for (auto& j : C.jobs) {
+        ImGui::Text(ICON_FA_SPRAY_CAN_SPARKLES "  %s's %s: %.2g of %.2g hours done, %s when finished.", j.who.c_str(), j.what.c_str(), j.done, j.hours, usd(j.pay).c_str());
+        std::string left;   // (0.10.38: what's left to do by hand)
+        for (auto& st : j.needs) if (career::cleanPending(j, st)) left += (left.empty() ? "" : ", ") + std::string(clean::stepVerb(st));
+        if (!left.empty()) { ImGui::SameLine(); ImGui::TextDisabled("  By hand: %s", left.c_str()); }
+    }
+    if (!C.jobs.empty()) wrappedDim("Do the work yourself at a cleaning bench (wiping, sanding, bluing) and a blast cabinet (rust): walk up and press F. A fine job pays more and earns a tip; a botched one costs you.");
 }
 
 // Career on foot: the window a thing in your shop opens (F). False once it's closed.

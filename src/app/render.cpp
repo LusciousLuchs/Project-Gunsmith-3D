@@ -1195,10 +1195,13 @@ static V2 setRoundDir(const BreechDef& br, const BodyDef& d) {
     double a = d.roundAngle * DEG2RAD;
     return {g.x * std::cos(a) + up.x * std::sin(a), g.y * std::cos(a) + up.y * std::sin(a)};
 }
-static void drawMagRounds(const RB& r, int rounds, int skip = 0) {  // skip: top slots shown elsewhere  // rounds stacked inside a magazine, top round at the lips
-    auto& br = A.design.breech;
+static void drawMagRounds(const RB& r, int rounds, int skip = 0, const Design* dd = nullptr) {  // skip: top slots shown elsewhere  // rounds stacked inside a magazine, top round at the lips
+    // (dd: another design than the gun in hand: a magazine lying on the range, kept as itself and the gun's breech)
+    const Design& DD = dd ? *dd : A.design;
+    auto& br = DD.breech;
     if (!br.on || rounds <= 0) return;
-    const BodyDef& d = A.design.bodies[r.tmpl];
+    const BodyDef& d = DD.bodies[r.tmpl];
+    auto drawCartridgeAt = [&](Vector3 o, Vector3 dir) { ::drawCartridgeAt(o, dir, false, 1.f, &br.cart); };
     V2 c = centroidOf(d);
     if (!d.feedPawl.empty() && d.roundPath.size() >= 2 && d.roundStyle != "line") {
         // a belt: the next round waits in the tray at the first path point, the rest hang out of the left side, linked
@@ -1577,6 +1580,35 @@ void drawDesignModel(const std::string& key, const Design& d, Matrix M) {
         if (pass == 1) rlEnableDepthMask();
     }
     setSpecular(0.3f);
+}
+// (0.10.38) things out of the gun on the range, in the map's metres. A round or an empty case: its middle and its axis
+// (toward the nose). A magazine: `d` holds it alone (part 0) with the gun's breech (for its rounds); W takes its solid
+// (centred on its outline's middle, in the gun's drawing units) into the map.
+void drawCartridgeWorld(const Cartridge& c, Vector3 mid, Vector3 axis, bool caseOnly) {
+    float s = 0.001f / U;
+    double len = caseOnly ? c.caseLen : std::max(c.oal, c.caseLen);
+    rlPushMatrix();
+    rlTranslatef(mid.x, mid.y, mid.z);
+    rlScalef(s, s, s);
+    drawCartridgeAt(Vector3Scale(axis, -(float)(len / 2 * U)), axis, caseOnly, 1.f, &c);
+    rlPopMatrix();
+}
+void drawLooseMagazine(const std::string& key, const Design& d, Matrix W, int rounds) {
+    if (d.bodies.empty()) return;
+    static std::map<std::string, const Design*> seen;
+    auto it = gAttMeshes.find(key);
+    if (it == gAttMeshes.end() || seen[key] != &d || it->second.m.size() != d.bodies.size()) { attMeshes(key, d); seen[key] = &d; }
+    const auto& ms = gAttMeshes[key].m;
+    if (ms.empty()) return;
+    const BodyDef& b = d.bodies[0];
+    rlPushMatrix();
+    rlMultMatrixf(MatrixToFloat(W));
+    setSurfaceFor(b.material, (float)b.wear);
+    drawPartMesh(ms[0], MatrixIdentity(), hexColor(b.color), b, (float)std::max(0.35, b.opacity));
+    drawMarksOn(b, MatrixIdentity());
+    setSpecular(0.3f);
+    if (b.magazine && rounds > 0) drawMagRounds(RB{0, MatrixIdentity(), 0, nullptr}, rounds, 0, &d);
+    rlPopMatrix();
 }
 static float gOpticAlpha = 1;   // the optic you're aiming through fades (you look through it, not at it)
 void setOpticSeeThrough(float alpha) { gOpticAlpha = alpha; }

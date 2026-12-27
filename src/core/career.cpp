@@ -1,5 +1,6 @@
 // Gunsmith3D - Career mode, stage 1 (see career.hpp).
 #include "career.hpp"
+#include "cleaning.hpp"
 #include "heat.hpp"
 #include "places.hpp"
 #include <cctype>
@@ -699,6 +700,77 @@ Walkin errand(Career& c) {
 }
 }  // namespace
 
+// (0.10.38) a cleaning job some of which was done by hand: the customer looks it over and pays
+static std::string jobPaid(Career& c, Job& jb) {
+    double q = 0;
+    for (double v : jb.scores) q += v;
+    q /= std::max<size_t>(1, jb.scores.size());
+    double pay = jb.pay, rep = 0.2;
+    const char* said = "";
+    if (q >= 0.85) { pay *= 1.25; rep = 0.6; said = " They were delighted and tipped you."; }
+    else if (q >= 0.6) { rep = 0.3; said = " They were pleased."; }
+    else if (q < 0.35) { pay *= 0.7; rep = -1.0; said = " They weren't happy with it and haggled the price down."; }
+    pay = std::round(pay);
+    c.money += pay; c.taxable += pay; c.reputation = std::clamp(c.reputation + rep, 0.0, 100.0);
+    jb.done = jb.hours;
+    char b[300];
+    std::snprintf(b, sizeof b, "Cleaned %s's %s (%d%%): paid %s.%s", jb.who.c_str(), jb.what.c_str(), (int)std::lround(q * 100), money(pay).c_str(), said);
+    return b;
+}
+void cleanSetup(Job& jb, const std::string& request) {
+    unsigned h = 2166136261u;
+    for (char ch : jb.what) h = (h ^ (unsigned char)ch) * 16777619u;
+    h = (h ^ (unsigned)jb.id) * 16777619u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+    auto u = [&](int k) { unsigned v = h * (2654435761u + 40503u * (unsigned)k); v ^= v >> 16; return (v % 1000) / 1000.0; };
+    jb.grime = 0.5 + 0.4 * u(1);
+    jb.worn = u(2);
+    jb.rust = u(3);
+    if (request.find("years") != std::string::npos || request.find("closet") != std::string::npos) jb.rust = std::min(1.0, jb.rust + 0.35);
+    if (request.find("filthy") != std::string::npos) jb.grime = std::min(1.0, jb.grime + 0.2);
+    jb.needs.clear();
+    if (jb.worn > 0.45) jb.needs.push_back("sand");
+    if (jb.rust > 0.5) jb.needs.push_back("blast");
+    if (!jb.needs.empty()) jb.needs.push_back("refinish");
+    jb.needs.push_back("wipe");
+}
+static bool hasStep(const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
+bool cleanPending(const Job& jb, const std::string& step) {
+    if (!hasStep(jb.needs, step) || hasStep(jb.did, step) || jb.done >= jb.hours - 1e-9) return false;
+    auto ready = [&](const char* s) { return !hasStep(jb.needs, s) || hasStep(jb.did, s); };
+    if (step == "refinish") return ready("sand") && ready("blast");
+    if (step == "wipe") return ready("sand") && ready("blast") && ready("refinish");
+    return true;
+}
+int jobNeeding(const Career& c, const std::string& station, std::string* step) {
+    for (int i = 0; i < (int)c.jobs.size(); i++)
+        for (auto& s : clean::steps())
+            if (station == clean::stepStation(s) && cleanPending(c.jobs[i], s)) { if (step) *step = s; return i; }
+    return -1;
+}
+std::string doCleanStep(Career& c, int ji, const std::string& step, double score) {
+    if (ji < 0 || ji >= (int)c.jobs.size() || !cleanPending(c.jobs[ji], step)) return "";
+    Job& jb = c.jobs[ji];
+    jb.did.push_back(step);
+    jb.scores.push_back(std::clamp(score, 0.0, 1.0));
+    // its share of the hours, done
+    auto share = [](const std::string& s) { return s == "wipe" ? 0.25 : s == "sand" ? 0.3 : s == "blast" ? 0.25 : 0.2; };
+    double all = 0;
+    for (auto& s : jb.needs) all += share(s);
+    jb.done = std::min(jb.hours, jb.done + jb.hours * share(step) / std::max(1e-9, all));
+    bool finished = true;
+    for (auto& s : jb.needs) finished = finished && hasStep(jb.did, s);
+    char b[300];
+    if (!finished) {
+        std::snprintf(b, sizeof b, "%s on %s's %s: %d%%.", clean::stepName(step), jb.who.c_str(), jb.what.c_str(), (int)std::lround(score * 100));
+        c.news.push_back(b);
+        return b;
+    }
+    std::string said = jobPaid(c, jb);
+    c.news.push_back(said);
+    c.jobs.erase(c.jobs.begin() + ji);
+    return said;
+}
+
 void endDay(Career& c) {
     c.news.clear();
     char b[256];
@@ -711,6 +783,7 @@ void endDay(Career& c) {
         if (use <= 0) continue;
         jb.done += use; hours -= use;
         if (jb.done >= jb.hours - 1e-9) {
+            if (!jb.scores.empty()) { c.news.push_back(jobPaid(c, jb)); continue; }   // (0.10.38: some of it done by hand)
             c.money += jb.pay; c.taxable += jb.pay; c.reputation = std::min(100.0, c.reputation + 0.2);
             std::snprintf(b, sizeof b, "Cleaned %s's %s: paid %s.", jb.who.c_str(), jb.what.c_str(), money(jb.pay).c_str()); c.news.push_back(b);
         }
@@ -1006,7 +1079,12 @@ std::string careerToJson(const Career& c) {
     }
     o["walkins"] = W;
     json Jb = json::array();
-    for (auto& jb : c.jobs) Jb.push_back({{"id", jb.id}, {"who", jb.who}, {"what", jb.what}, {"hours", jb.hours}, {"done", jb.done}, {"pay", jb.pay}});
+    for (auto& jb : c.jobs) {
+        json j = {{"id", jb.id}, {"who", jb.who}, {"what", jb.what}, {"hours", jb.hours}, {"done", jb.done}, {"pay", jb.pay}};
+        if (!jb.needs.empty()) { j["needs"] = jb.needs; j["grime"] = jb.grime; j["rust"] = jb.rust; j["worn"] = jb.worn; }
+        if (!jb.did.empty()) { j["did"] = jb.did; j["scores"] = jb.scores; }
+        Jb.push_back(j);
+    }
     o["jobs"] = Jb; o["ammo"] = c.ammo; o["ammoPrice"] = c.ammoPrice;
     json P = json::array();
     for (auto& p : c.props) {
@@ -1108,6 +1186,8 @@ bool careerFromJson(const std::string& text, Career& out) {
     for (auto& j : o.value("jobs", json::array())) {
         Job jb; jb.id = j.value("id", 0); jb.who = j.value("who", ""); jb.what = j.value("what", "");
         jb.hours = j.value("hours", 1.0); jb.done = j.value("done", 0.0); jb.pay = j.value("pay", 0.0);
+        if (j.contains("needs")) { jb.needs = j["needs"].get<std::vector<std::string>>(); jb.grime = j.value("grime", 0.0); jb.rust = j.value("rust", 0.0); jb.worn = j.value("worn", 0.0); }
+        if (j.contains("did")) { jb.did = j["did"].get<std::vector<std::string>>(); jb.scores = j.value("scores", std::vector<double>{}); }
         c.jobs.push_back(jb);
     }
     if (c.stations.empty()) {   // a career from before the workshop (0.5): it starts with what a new one has (once the
@@ -1251,6 +1331,7 @@ bool takeJob(Career& c, int id, std::string* why) {
     Walkin* w = findWalkin(c, id);
     if (!w || w->state != 0 || w->want != "cleaning") { if (why) *why = "they've gone"; return false; }
     Job jb; jb.id = c.nextId++; jb.who = w->name; jb.what = w->theirGun; jb.hours = std::max(0.25, w->jobHours); jb.pay = w->jobPay;
+    cleanSetup(jb, w->request);
     c.jobs.push_back(jb);
     w->state = 1;
     char b[200];

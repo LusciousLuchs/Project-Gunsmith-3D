@@ -512,6 +512,7 @@ static void editTab() {
         } else if (e.type.rfind("station_", 0) == 0 || e.type.rfind("shop_", 0) == 0) {
             static const char* names[][2] = {{"station_bench", "Workbench"}, {"station_lathe", "Lathe"}, {"station_mill", "Milling machine"}, {"station_qc", "Test bench"},
                                              {"station_weld", "Welding table"}, {"station_press", "Brake press"}, {"station_furnace", "Heat-treating furnace"},
+                                             {"station_clean", "Cleaning bench"}, {"station_blast", "Blast cabinet"},
                                              {"station_cnc", "CNC mill"}, {"station_autolathe", "Automatic lathe"}, {"station_printer", "3D printer"}, {"station_robotweld", "Welding robot"},
                                              {"shop_counter", "Shop counter"}, {"shop_computer", "Office computer"}, {"shop_door", "Front door"}};
             const char* nm = "Workstation"; for (auto& p : names) if (e.type == p[0]) nm = p[1];
@@ -525,6 +526,8 @@ static void editTab() {
                                 : e.type == "station_weld" ? "Career mode: walk up and press F to weld the welded pieces of the gun you're building."
                                 : e.type == "station_press" ? "Career mode: walk up and press F to fold the thin metal parts."
                                 : e.type == "station_furnace" ? "Career mode: walk up and press F to harden the springs and the bolt."
+                                : e.type == "station_clean" ? "Career mode: walk up and press F to clean a customer's gun yourself: wipe it down, sand the wood, blue the metal."
+                                : e.type == "station_blast" ? "Career mode: walk up and press F to blast the rust off a customer's gun."
                                 : e.type == "station_cnc" || e.type == "station_autolathe" || e.type == "station_printer" || e.type == "station_robotweld"
                                     ? "Career mode: a machine you bought on the store. Placed in a workshop, it does its step overnight for every copy it can."
                                 : e.type == "station_lathe" ? "Career mode: where a machinist works fastest; walk up and press F to turn the round parts yourself."
@@ -916,6 +919,7 @@ static void toolOptions() {
     if (ME.tool == MTool::Station) {
         static const char* kinds[][2] = {{"bench", "Workbench"}, {"lathe", "Lathe"}, {"mill", "Milling machine"}, {"qc", "Test bench"},
                                          {"weld", "Welding table"}, {"press", "Brake press"}, {"furnace", "Heat-treating furnace"},
+                                         {"clean", "Cleaning bench"}, {"blast", "Blast cabinet"},
                                          {"cnc", "CNC mill (bought)"}, {"autolathe", "Automatic lathe (bought)"}, {"printer", "3D printer (bought)"}, {"robotweld", "Welding robot (bought)"},
                                          {"counter", "Shop counter"}, {"computer", "Office computer"}, {"door", "Front door"},
                                          {"display_case", "Gun display case"}, {"display_rack", "Gun wall rack"}, {"display_tallrack", "Tall rifle rack (6)"}, {"display_shortrack", "Short rifle rack (4)"}, {"display_cabinet", "Glass gun cabinet (3)"}, {"display_pedestal", "Showpiece stand"}, {"display_stand", "Accessory stand"},

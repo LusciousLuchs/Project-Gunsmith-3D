@@ -106,13 +106,27 @@ void closeFingers(const std::vector<Slab>& S, const Design& d, HandHold& h, int 
         DigitPose base = h.digits[dg];
         const double* F = dg == DIGIT_THUMB ? THUMB : FULL;
         double best = 0;
+        int straight = -1;
         for (double t = 0; t <= 1.0001; t += 0.1) {
             DigitPose p = base;
             for (int s = 0; s < 3; s++) p.bend[s] = F[s] * t;
             clampDigit(dg, p);
             h.digits[dg] = p;
-            if (touching(S, d, h, side, dg) > 0) break;
+            int n = touching(S, d, h, side, dg);
+            if (straight < 0) straight = n;
+            if (n > 0) break;
             best = t;
+        }
+        if (straight > 0) {   // (0.10.38) already against it held straight: the curl that's least inside it (it stayed flat)
+            int fewest = straight;
+            for (double t = 0.1; t <= 1.0001; t += 0.1) {
+                DigitPose p = base;
+                for (int s = 0; s < 3; s++) p.bend[s] = F[s] * t;
+                clampDigit(dg, p);
+                h.digits[dg] = p;
+                int n = touching(S, d, h, side, dg);
+                if (n < fewest) { fewest = n; best = t; }
+            }
         }
         DigitPose p = base;
         for (int s = 0; s < 3; s++) p.bend[s] = F[s] * best;
@@ -662,7 +676,10 @@ Animation make(const Design& d, const Gun& g, const std::string& slot) {
         const Spot* base = P.spot("base");
         const Spot* pouch = P.spot("pouch");
         const Spot* line = P.spot("lineup");
-        double ang = std::atan2(g.magOut.y, g.magOut.x) / DEG - 90;   // (the grip line across the magazine)
+        // (0.10.38) held as a pistol grip is, round the magazine's lower end: the grip line along the magazine, the palm on
+        // its near side, the fingers round its front. (Across it, the palm lay flat on its side with the fingers standing up
+        // straight: the owner's "rough edges".)
+        double ang = std::atan2(g.magOut.y, g.magOut.x) / DEG;
         tipGun(M, MAG);
         M.leaveHold(loader);
         HandHold on = M.onGun(loader, g.mag, {base->at.x, base->at.y}, ang, base->at.z);
@@ -670,9 +687,12 @@ Animation make(const Design& d, const Gun& g, const std::string& slot) {
         M.moveTo(loader, in);
         M.fitted(loader, on);
         M.hand(loader) = on; M.key(0.12, "dropmag");                    // the magazine let go: it drops out
-        HandHold out = on; out.at = add(out.at, mul(g.magOut, 60));
+        HandHold out = on; out.at = add(out.at, mul(g.magOut, 60)); M.opened(loader, out, 0.5);
         M.hand(loader) = out; M.key(0.1);                                // the hand follows it down a little
-        M.moveTo(loader, M.offGun(loader, pouch->at));                   // to the pouch: a fresh one
+        HandHold fetch = M.offGun(loader, pouch->at);                    // to the pouch: a fresh one, held as it'll go in
+        for (int dg = 0; dg < DIGIT_COUNT; dg++) fetch.digits[dg] = on.digits[dg];
+        fetch.digitsSet = true;
+        M.moveTo(loader, fetch);
         M.key(0.1);
         HandHold lined = on; lined.at = {line->at.x, line->at.y}; lined.dz = line->at.z;
         M.moveTo(loader, lined, 0.05);                                   // lined up under the well

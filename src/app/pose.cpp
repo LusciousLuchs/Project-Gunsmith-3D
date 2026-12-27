@@ -692,6 +692,35 @@ static void drawHeldClip(const HandGeo& g, int left, double slide = -1) {
     if (under > 0) top = Vector3Add(top, Vector3Scale(down, under + 1 * U));
     drawStripperClip(top, fwd, down, n, left, c, slide, 18);
 }
+// (0.10.38) the fresh magazine in the support hand, from the pouch until it's pushed home: held where the hand holds it
+// as it goes in (the "freshmag" key's hold), so it rides with the hand on the way. Before, the hand came back empty and
+// the magazine appeared in the gun.
+static void drawHeldMag(const HandGeo& g) {
+    if (!g.on) return;
+    const Animation* an = nullptr;
+    double t = -1;
+    const Design* D = &A.design;
+    if (A.S && sim::animPlaying(*A.S)) { an = &A.S->anim; t = A.S->animT; D = &A.S->design; }
+    else if (A.posing && A.moveShow) { an = &moveShownAnim(); t = A.moveT; }
+    HandHold seat;
+    if (!an || !freshMagAt(*an, t, &seat) || !seat.on) return;
+    const BodyDef* mb = nullptr;
+    for (auto& b : D->bodies) if (b.id == seat.part && b.magazine) { mb = &b; break; }
+    if (!mb) return;
+    // the magazine alone with the gun's breech (its rounds), kept while it's the same part
+    static Design mini;
+    static std::string miniKey;
+    unsigned long long h = 1469598103934665603ULL;
+    auto mix = [&](double v) { h = (h ^ (unsigned long long)std::llround(v * 100)) * 1099511628211ULL; };
+    for (auto& q : mb->pts) { mix(q.x); mix(q.y); }
+    mix(mb->thick); mix(mb->z); mix(mb->magCap); mix(mb->roundPath.size()); mix(mb->carves.size()); mix(mb->wear);
+    std::string key = "heldmag|" + D->name + "|" + mb->id + "|" + mb->color + "|" + mb->texture + "|" + std::to_string(h) + "|" + D->breech.cart.name;
+    if (key != miniKey) { mini = Design(); mini.name = key; mini.breech = D->breech; mini.bodies.push_back(*mb); miniKey = key; }
+    auto toM = [](const WF& f) { return Matrix{f.x.x, f.y.x, f.z.x, f.o.x, f.x.y, f.y.y, f.z.y, f.o.y, f.x.z, f.y.z, f.z.z, f.o.z, 0, 0, 0, 1}; };
+    WF seatF = worldFrame(handFrame(seat, 1));
+    Matrix W = MatrixMultiply(MatrixMultiply(poseGunMatrix(), MatrixInvert(toM(seatF))), toM(g.f));
+    drawLooseMagazine(key, mini, W, std::max(0, mb->magCap));
+}
 // (0.10.30) the ground under your character as posed (world y), for the floor: under its feet standing, its knee and
 // foot kneeling, its seat sitting, its hips and chest lying prone; false with the mannequin (it has no legs)
 static bool gPoseFloorOn = false;
@@ -871,7 +900,7 @@ void drawPoseBody() {
         } else if (g.on) {
             drawHandSkin(g, SKIN, A.poseHand == side ? A.poseDigit : -1, side, a.e);
         } else drawSphereLit(a.w, 45 * U, SKIN);
-        if (side == 1) drawHeldClip(g, clipShown(), A.S && sim::animPlaying(*A.S) ? sim::clipSlide(*A.S) : -1);
+        if (side == 1) { drawHeldClip(g, clipShown(), A.S && sim::animPlaying(*A.S) ? sim::clipSlide(*A.S) : -1); drawHeldMag(g); }
     }
     if (CF.ok && CF.n->look.on) { Color red = STRAIN; drawCharacterBody(*CF.n, bodyM, bodyStrain ? &red : nullptr, false); }   // the body, arms reaching (its hands above)
 }
@@ -917,7 +946,7 @@ void drawFirstPersonArms(Vector3 eye, Vector3 fwd, Vector3 up) {
         if (sleeve) limb(SH.sleeve, a.s, a.e, shirt);
         limb(SH.fore, a.e, a.w, fore);
         if (!g.on) { drawSphereLit(a.w, 45 * U, hand); continue; }
-        if (side == 1) drawHeldClip(g, clipShown(), A.S && sim::animPlaying(*A.S) ? sim::clipSlide(*A.S) : -1);
+        if (side == 1) { drawHeldClip(g, clipShown(), A.S && sim::animPlaying(*A.S) ? sim::clipSlide(*A.S) : -1); drawHeldMag(g); }
         drawHandSkin(g, hand, -1, side, a.e);
     }
     gFP = false;

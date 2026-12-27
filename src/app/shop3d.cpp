@@ -1,6 +1,7 @@
 // Gunsmith3D - career mode on foot (see shop3d.hpp).
 #include "app/shop3d.hpp"
 #include "app/minigame.hpp"
+#include "app/cleaning.hpp"
 #include "app/mapgfx.hpp"
 #include "app/app.hpp"
 #include "app/perf.hpp"
@@ -75,7 +76,9 @@ const char* promptFor(const gmap::Entity& e) {
     for (auto& w : CAREER.walkins) if (w.state == 0 && (CAREER.props.empty() || w.prop == CAREER.here)) waiting++;
     switch (thingOf(e.type)) {
         case 0: return "F  Use the computer: online store, contracts, staff";
-        case 1: return e.type == "station_bench" ? "F  Your guns: rate them, build copies" : "F  Your guns (at the workstation)";
+        case 1: return e.type == "station_bench" ? "F  Your guns: rate them, build copies"
+                     : e.type == "station_clean" ? "Cleaning bench: no customer's gun waiting (take them in at the counter)"
+                     : e.type == "station_blast" ? "Blast cabinet: no rusty gun waiting" : "F  Your guns (at the workstation)";
         case 2: std::snprintf(buf, sizeof buf, waiting ? "F  Serve at the counter (%d waiting)" : "F  The counter (nobody waiting)", waiting); return buf;
         case 3: return "F  Close up for the day";
     }
@@ -411,6 +414,7 @@ bool shopWalkUpdate(float dt) {
     if (actPressed(Act::Use)) {
         int i = facing();
         if (i >= 0 && miniWants(ME.map.ents[i], nullptr) && miniStart(i)) return true;   // (a machine with work waiting)
+        if (i >= 0 && cleanStation(ME.map.ents[i].type)) { cleanStart(i); return true; }   // (nothing to clean: it says so)
         if (i >= 0) { openThing(thingOf(ME.map.ents[i].type)); return true; }
         int d = doors::facing(ME.map, gmap::playerEye(ME.pl, ME.map), gmap::playerForward(ME.pl));
         if (d >= 0) { doors::toggle(ME.map, d, ME.pl.feet); return true; }

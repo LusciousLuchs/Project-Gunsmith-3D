@@ -6,6 +6,7 @@
 #include "shotsound.hpp"
 #include "npc.hpp"
 #include "career.hpp"
+#include "cleaning.hpp"
 #include "places.hpp"
 #include "npcai.hpp"
 #include "spawn.hpp"
@@ -2685,6 +2686,104 @@ static void gunDisplays() {
     CHECK(displaySlots("display_shortrack") == 4 && displaySlots("display_cabinet") == 3 && isDisplay("display_cabinet") && displaySlots("display_stand") == 0,
           "every kind of display holds its number of guns");
 }
+// (0.10.38, the owner's: "a minigame for cleaning guns: sanding wood, de-rusting with a sand blaster, bluing or refinishing,
+// and just wiping with a cloth")
+static double cleanRun(clean::Work& w, double err, double rounds = 1) {
+    for (int r = 0; r < (int)std::ceil(rounds); r++) {
+        double T = clean::botTime(w) * (rounds - r < 1 ? rounds - r : 1), t = 0;
+        while (t < T) { V2 at; bool held, f; clean::botAt(w, t, err, at, held, f); if (f) clean::fold(w); clean::tick(w, 1 / 60.0, at, held); t += 1 / 60.0; }
+    }
+    return clean::score(w);
+}
+static void careerCleaning() {
+    std::printf("careerCleaning\n");
+    for (const char* kind : {"lever-action rifle", "service revolver", "grandad's shotgun", "old pistol"}) {
+        clean::Condition c; c.grime = 0.8; c.rust = 0.8; c.worn = 0.8; c.seed = 11;
+        for (const char* st : {"sand", "blast", "refinish", "wipe"}) {
+            clean::Condition cc = c;
+            if (std::string(st) == "refinish" || std::string(st) == "wipe") cc.blasted = cc.sanded = true;
+            if (std::string(st) == "wipe") cc.refinished = true;
+            clean::Work idle = clean::start(st, kind, cc), good = idle, rough = idle;
+            double s0 = clean::score(idle), sGood = cleanRun(good, 0), sRough = cleanRun(rough, 0.5);
+            std::printf("  %-18s %-9s as it came %.2f, careful %.2f, sloppy %.2f (%.0f s, limit %.0f)\n", kind, st, s0, sGood, sRough, clean::botTime(good), good.limit);
+            char msg[200];
+            std::snprintf(msg, sizeof msg, "%s, %s: untouched it's poor, done carefully it's good, sloppily worse, in the time", kind, st);
+            CHECK(s0 < 0.4 && sGood >= 0.85 && sRough < sGood && clean::botTime(good) < good.limit, msg);
+        }
+    }
+    {   // overdoing it is punished
+        clean::Condition c; c.rust = 0.8; c.worn = 0.8; c.seed = 11;
+        clean::Work b = clean::start("blast", "deer rifle", c), s = clean::start("sand", "deer rifle", c);
+        double b1 = cleanRun(b, 0), b3 = cleanRun(b, 0, 2);
+        double s1 = cleanRun(s, 0), s4 = cleanRun(s, 0, 3);
+        std::printf("  blasting once %.2f, three times %.2f (pitted); sanding once %.2f, four times %.2f (dips)\n", b1, b3, s1, s4);
+        CHECK(b3 < b1 - 0.2 && s4 < s1 - 0.2, "blasting bare metal pits it, sanding on past the finish dips the wood");
+        clean::Condition cc; cc.blasted = cc.sanded = true; cc.seed = 11;
+        clean::Work r = clean::start("refinish", "deer rifle", cc);
+        double r1 = cleanRun(r, 0), r2 = cleanRun(r, 0, 1);
+        std::printf("  bluing once %.2f, twice over %.2f (blotchy)\n", r1, r2);
+        CHECK(r2 < r1 - 0.3, "too much bluing goes blotchy");
+        clean::Work w = clean::start("wipe", "deer rifle", cc);
+        double t = 0;   // a cloth never folded smears
+        while (t < clean::botTime(w)) { V2 at; bool held, f; clean::botAt(w, t, 0, at, held, f); clean::tick(w, 1 / 60.0, at, held); t += 1 / 60.0; }
+        clean::Work w2 = clean::start("wipe", "deer rifle", cc);
+        double folded = cleanRun(w2, 0);
+        std::printf("  wiping without folding the cloth %.2f, folding it %.2f\n", clean::score(w), folded);
+        CHECK(clean::score(w) < folded - 0.05, "a dirty cloth smears: folding it to a clean side matters");
+    }
+    // the career: what a job needs, the steps in order, paid when the last is done
+    career::Career c = career::newCareer(5);
+    career::Job jb; jb.id = 77; jb.who = "A customer"; jb.what = "deer rifle"; jb.hours = 2; jb.pay = 100;
+    career::Job same = jb;
+    career::cleanSetup(jb, "It's been sitting in the closet for years.");
+    career::cleanSetup(same, "It's been sitting in the closet for years.");
+    std::string needs; for (auto& n : jb.needs) needs += n + " ";
+    std::printf("  job 77's deer rifle needs: %s(grime %.2f rust %.2f worn %.2f)\n", needs.c_str(), jb.grime, jb.rust, jb.worn);
+    bool refin = std::find(jb.needs.begin(), jb.needs.end(), "refinish") != jb.needs.end();
+    bool strip = std::find(jb.needs.begin(), jb.needs.end(), "sand") != jb.needs.end() || std::find(jb.needs.begin(), jb.needs.end(), "blast") != jb.needs.end();
+    CHECK(same.needs == jb.needs && jb.needs.back() == "wipe" && refin == strip, "a job's needs are the same every time, the wipe-down last, refinishing after stripping");
+    int many = 0, blasts = 0;
+    for (int id = 1; id <= 200; id++) { career::Job j; j.id = id; j.what = "bolt rifle"; career::cleanSetup(j, ""); many += j.needs.size() > 1; blasts += std::find(j.needs.begin(), j.needs.end(), "blast") != j.needs.end(); }
+    std::printf("  200 jobs: %d need more than a wipe, %d need blasting\n", many, blasts);
+    CHECK(many > 60 && many < 190 && blasts > 30, "some guns only need a wipe, many need more");
+    // a job that needs everything, done by hand
+    jb.needs = {"sand", "blast", "refinish", "wipe"};
+    c.jobs.push_back(jb);
+    std::string st;
+    CHECK(career::jobNeeding(c, "station_clean", &st) == 0 && st == "sand", "the cleaning bench: sand first");
+    CHECK(!career::cleanPending(c.jobs[0], "refinish") && !career::cleanPending(c.jobs[0], "wipe"), "no refinishing before stripping, no wipe-down before the rest");
+    double m0 = c.money, r0 = c.reputation;
+    career::doCleanStep(c, 0, "sand", 0.95);
+    CHECK(career::jobNeeding(c, "station_clean", &st) == -1 && career::jobNeeding(c, "station_blast", &st) == 0 && st == "blast", "then the blast cabinet");
+    career::doCleanStep(c, 0, "blast", 0.92);
+    CHECK(career::jobNeeding(c, "station_clean", &st) == 0 && st == "refinish", "then bluing and oiling");
+    std::string j1 = career::careerToJson(c);
+    career::Career back; careerFromJson(j1, back);
+    CHECK(back.jobs.size() == 1 && back.jobs[0].needs == c.jobs[0].needs && back.jobs[0].did == c.jobs[0].did && back.jobs[0].scores.size() == 2, "saved and loaded with what's been done");
+    career::doCleanStep(c, 0, "refinish", 0.9);
+    std::string said = career::doCleanStep(c, 0, "wipe", 0.93);
+    std::printf("  %s (money %+.0f, reputation %+.2f)\n", said.c_str(), c.money - m0, c.reputation - r0);
+    CHECK(c.jobs.empty() && c.money - m0 > jb.pay && c.reputation > r0 + 0.5, "all done by hand, well: paid at once with a tip, reputation up");
+    // done badly
+    career::Job bad = jb; bad.id = 78; c.jobs.push_back(bad);
+    m0 = c.money; r0 = c.reputation;
+    for (const char* s2 : {"sand", "blast", "refinish", "wipe"}) career::doCleanStep(c, 0, s2, 0.2);
+    std::printf("  done badly: money %+.0f, reputation %+.2f\n", c.money - m0, c.reputation - r0);
+    CHECK(c.jobs.empty() && c.money - m0 < bad.pay && c.reputation < r0, "done badly: they haggle and you lose reputation");
+    // half by hand, the rest by the day's hours
+    career::Job half = jb; half.id = 79; c.jobs.push_back(half);
+    career::doCleanStep(c, 0, "sand", 0.9);
+    CHECK(c.jobs.size() == 1 && c.jobs[0].done > 0 && c.jobs[0].done < c.jobs[0].hours, "a step done by hand does its share of the hours");
+    // an older job (no needs): no minigame, paid at the end of the day as before
+    career::Career o = career::newCareer(5);
+    career::Job old; old.id = 5; old.who = "Someone"; old.what = "bird gun"; old.hours = 1; old.pay = 60;
+    o.jobs.push_back(old);
+    CHECK(career::jobNeeding(o, "station_clean") < 0 && career::jobNeeding(o, "station_blast") < 0, "an older job has nothing to do by hand");
+    std::string oj = career::careerToJson(o);
+    auto oo = nlohmann::json::parse(oj);
+    CHECK(oo["jobs"].size() == 1 && !oo["jobs"][0].contains("needs") && !oo["jobs"][0].contains("did"), "an older job saves as it did");
+}
+
 static void careerManufacturing() {
     std::printf("careerManufacturing\n");
     Design d = loadPreset("blowback");
@@ -6386,7 +6485,8 @@ int main() {
         else if (o == "bolts") boltDesigner();
         else if (o == "cove") { roundOverCut(); mirroredCuts(); }
         else if (o == "welding") welding();
-        else if (o == "career") { careerEarlyIncome(); careerManufacturing(); gunDisplays(); }
+        else if (o == "career") { careerEarlyIncome(); careerManufacturing(); careerCleaning(); gunDisplays(); }
+        else if (o == "cleaning") careerCleaning();
         else if (o == "tripod") tripodAndLooks();
         else if (o == "alpha10") alphaTenChecks();
         else if (o == "lessons") actionLessonTests();
@@ -6485,6 +6585,7 @@ int main() {
     careerRules();
     careerEarlyIncome();
     careerManufacturing();
+    careerCleaning();
     gunDisplays();
     energyGone();
     tripodAndLooks();
