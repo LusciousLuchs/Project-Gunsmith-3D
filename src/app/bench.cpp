@@ -109,7 +109,7 @@ void testInput(bool overUI) {
 }
 
 
-// Work the action: your recorded animation, or the plain way worked out from the parts (what the reliability test does)
+// Work the action: the hands' move for it (core moves.hpp), worked out from the parts as the reliability test works it
 void workAction() {
     if (!A.S || sim::animPlaying(*A.S)) return;
     if (A.S->handCocked) {   // (0.10.2) a muzzle loader: the action is the thumb drawing the hammer back
@@ -120,13 +120,9 @@ void workAction() {
         return;
     }
     if (ammo::knockOut(*A.S)) toast("The case was stuck in the chamber: you prised it out.");   // (0.10.31) the claw had torn off its rim
-    A.S->design.anims = A.design.anims;
-    if (sim::playAnim(*A.S, "work_action")) { A.running = true; toast("Working the action (your animation)."); return; }   // (running: a paused bench left it frozen, the slide never racked)
-    Animation a = sim::autoWorkAction(*A.S);
-    if (a.keys.empty()) { toast("Nothing to work: this gun has no moving breech."); return; }
-    A.S->design.anims["auto:work_action"] = a;
-    sim::playAnim(*A.S, "auto:work_action");
-    A.running = true;
+    A.S->design.moves = A.design.moves;   // (the player's changes to the move, made since the sim was built)
+    if (!sim::playAnim(*A.S, "work_action")) { toast("Nothing to work: this gun has no moving breech."); return; }
+    A.running = true;   // (a paused bench left it frozen, the slide never racked)
 }
 void stepSim(float dt) {
     if (!A.S || !A.running || A.fitting || (A.posing && !sim::animPlaying(*A.S))) return;   // (fitting: the gun stands still)   // (in Pose mode only an animation runs it)

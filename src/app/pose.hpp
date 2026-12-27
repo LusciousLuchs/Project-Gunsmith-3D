@@ -1,4 +1,4 @@
-// Gunsmith3D - the pose editor (Test bench > Pose): how a person holds the gun.
+// PolyGun - the pose editor (Test bench > Pose): how a person holds the gun.
 // A plain upper-body mannequin stands with the gun. You drag the hands and the stock's butt onto the gun, and for each
 // hold (aim, hip, lowered) place the body against it. The arms bend to reach the hands and turn red when they can't.
 // What it edits is Design::pose (core/design.hpp); the first-person mode uses the same pose.
@@ -12,7 +12,6 @@ struct PoseReport {
     double buttOff = 0;                     // mm the shoulder pocket is from the butt plate
 };
 
-void poseAnimBody();              // (0.10.0) hands the animation maker your body: the character's shoulders and arms, or the mannequin's
 void enterPose();
 void leavePose();
 void poseView();                 // aim the camera at the mannequin and the gun
@@ -30,13 +29,18 @@ PoseReport poseReport();
 void poseDefaultHands();
 struct Stance;
 const Stance& poseStance();      // (0.10.28) how the body takes up the gun in the current hold: lean, head, shoulder
-bool viewGun(double g[6]);       // the gun moved by an animation (playing, or on the timeline being edited)
+bool viewGun(double g[6]);       // the gun moved by a move (playing on the gun, or shown in Pose > Moves)
 Matrix gunMoveMatrix(const double g[6], Vector3 pivot);
 struct Pose; struct Animation; struct HandHold; struct AnimKey;
-Pose viewPose();                 // the pose as shown: the hold, or an animation where it has got to
-int animKeyAt(const Animation& a, double t);   // the key at this moment on the timeline, or -1
-HandHold* editHand(int which);
-AnimKey* editKey();              // editing an animation: its key at the timeline's moment (made there if needed)   // the hand dragging edits (making an animation key at the timeline's moment if needed)
+Pose viewPose();                 // the pose as shown: the hold, or a move where it has got to
+HandHold* editHand(int which);   // the hold's hand that dragging edits (0 firing, 1 support, 2 butt)
+// (0.10.36) the hands' moves (core moves.hpp): what the game read off the gun (read again when the design changes), the
+// move shown in Pose > Moves (A.moveSlot, made again when it or its changes change), and its spots in the view
+namespace moves { struct Gun; }
+const moves::Gun& movesGun();
+const Animation& moveShownAnim();
+void drawMoveSpots();
+void moveSpotsInput(bool overUI);
 void poseRingTest(int id, int axis, double deg);
 void poseArrowTest(int id, int axis, double mm);   // (tests) slide a point along one of its move arrows   // (tests) turn a joint's ring as a drag would
 void poseFocusHand(int hand);   // close up on a hand (0 firing, 1 support)         // put any missing firing hand where a hand would most likely go

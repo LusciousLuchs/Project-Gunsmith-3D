@@ -637,13 +637,13 @@ static void magazineEditor(BodyDef& b) {
                 int ck = b.clip == "stripper" ? 1 : b.clip == "enbloc" ? 2 : 0;
                 prop("Loaded with", "Loose rounds: reloading fills it.\n"
                                     "Stripper clips: R opens the action (if it's shut), strips one clip's worth in over the magazine and closes it\n"
-                                    "on the top round; on the range, the same. Pose > Animations > Make it for me builds a clip reload.\n"
+                                    "on the top round; on the range, the same. The reload move (Pose > Moves) shows the hands doing it.\n"
                                     "En-bloc clip: the clip goes in with the rounds. Only a full clip fits, so it can't be topped up,\n"
                                     "and the empty clip is thrown out after the last round.");
                 if (ImGui::Combo("##clip", &ck, "Loose rounds\0Stripper clips\0En-bloc clip\0")) { b.clip = ck == 1 ? "stripper" : ck == 2 ? "enbloc" : "none"; editedAny = true; }
                 if (ck == 1) {
                     prop("Rounds per clip", "How many rounds one clip holds. R tops up one clip's worth;\n"
-                                            "a reload animation can show it: Pose > Animations, keys Clip in hand,\nStrip the rounds in, Throw the clip away.");
+                                            "the Stripper clip move (Pose > Moves > Reload) shows the hands doing it.");
                     int top = std::max(2, b.magCap);
                     b.clipSize = std::clamp(b.clipSize, 1, top);
                     ImGui::SliderInt("##clipsize", &b.clipSize, 1, top, "%d rounds"); markEdit();

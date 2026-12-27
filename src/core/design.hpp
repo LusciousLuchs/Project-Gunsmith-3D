@@ -1,5 +1,6 @@
 // Gunsmith3D - design data (what the user draws). Units: millimetres, side elevation, y points down.
 #pragma once
+#include <array>
 #include <map>
 #include <string>
 #include <vector>
@@ -599,10 +600,10 @@ struct BodyHold {
 };
 enum { HOLD_AIM, HOLD_HIGH, HOLD_LOW, HOLD_COUNT };   // aiming, high ready (muzzle up), low ready (muzzle down)
 struct Pose { HandHold firing, support, butt; BodyHold hold[HOLD_COUNT]; };
-// A recorded hand animation (inspecting, reloading, working a control): keys on a timeline, each where both hands
-// are then. The hands start and end in the aiming hold and move smoothly through the keys. From a key that grips,
-// that hand holds the part it's on and pulls it along (through the physics) until a later key lets go. A key can
-// also drop the magazine or put a fresh one in. A slot with no keys isn't animated: the plain action happens instead.
+// The hands' keys for an animation (inspecting, reloading, working a control), made by the game (core moves.hpp; since
+// 0.10.36 nothing is keyed by hand): each where both hands are then. The hands start and end in the aiming hold and
+// move smoothly through the keys. From a key that grips, that hand holds the part it's on and pulls it along (through
+// the physics) until a later key lets go. A key can also drop the magazine or put a fresh one in.
 struct AnimKey {
     double t = 0;                        // seconds from the start
     HandHold firing, support;
@@ -619,6 +620,14 @@ struct AnimKey {
     double gun[6] = {0, 0, 0, 0, 0, 0};
 };
 struct Animation { std::vector<AnimKey> keys; };   // kept in time order
+// (0.10.36) the player's changes to the move the game makes for a slot (core moves.hpp): which move ("" = the game's
+// pick), each spot it uses moved from where the game guessed it (mm), and settings changed from their defaults
+struct MoveTweak {
+    std::string kind;
+    std::map<std::string, std::array<double, 3>> spots;
+    std::map<std::string, double> set;
+    bool empty() const { return kind.empty() && spots.empty() && set.empty(); }
+};
 struct AnimHands {
     HandHold firing, support; bool gripF = false, gripS = false; double turn = -1; double gun[6] = {0, 0, 0, 0, 0, 0};
     // a hand going onto or off the gun (or between two places off it): the hand above is the nearer key's (what the
@@ -635,20 +644,12 @@ BodyHold holdOf(const struct Design& d, int h); // the hold as posed, or one wor
 // long one runs (its last key, then back to the hold), and where the hands are at a moment of it
 std::vector<std::string> animSlots(const struct Design& d);
 std::string animSlotName(const struct Design& d, const std::string& slot);
-// Several versions of one animation (a few reloads, for variety): "reload", "reload~2", "reload~3"... The game picks
-// one of those that have keys at random each time (sim::playAnim). animBase drops the "~n"; animVersions lists the
-// slot's versions that exist (the plain one always first); newAnimVersion is the next free name.
-std::string animBase(const std::string& slot);
-std::vector<std::string> animVersions(const struct Design& d, const std::string& slot);
-std::string newAnimVersion(const struct Design& d, const std::string& slot);
 double animLength(const Animation& a);
 // a stripper clip in the support hand at time t: rounds still on it (-1: none in the hand), as the simulation would
 // have it with the magazine empty (for drawing it while the animation is edited)
 int clipAt(const struct Design& d, const Animation& a, double t);
 int clipSizeOf(const struct Design& d);   // rounds a stripper clip holds for this gun (its magazine's setting, else 5)
 AnimHands animAt(const struct Design& d, const Animation& a, double t);
-AnimHands animEditAt(const struct Design& d, const Animation& a, double t);   // editing: past the last key the hands stay put
-Animation defaultInspect(const struct Design& d);   // a plain look over the gun (it's brought up and turned), for a gun with no "inspect"
 // A gun made for NPCs to carry (like the simple guns enemies carry in some games): never reloaded, never runs out, not
 // animated or simulated part by part; it just fires this fast, this wide, with its cartridge's bullet. Players can't
 // take one.
@@ -767,7 +768,10 @@ struct Design {
                                          // since 0.8.39; older blueprints fire as they always did)
     AttachDef attach;                    // this is an attachment, not a gun (the attachment designer)
     std::vector<std::pair<std::string, double>> addMass;   // (not saved) attachments fitted on: grams on the part they ride on
-    std::map<std::string, Animation> anims;   // by slot: "work_action", "inspect", "reload", "reload_empty", "clear_jam", "control:<part id>"
+    // (0.10.36) the moves (core moves.hpp): the hands' animations, made by the game; per slot ("work_action", "reload",
+    // "reload_empty", "clear_jam", "inspect", "control:<part id>") only what the player changed. (Older blueprints'
+    // hand-keyed animations are no longer read.)
+    std::map<std::string, MoveTweak> moves;
     // where the blueprint came from (filled in when loading; saving always writes the current version)
     int format = 1;                      // blueprint format number (GUNSMITH_BLUEPRINT_FORMAT when saved)
     std::string savedWith;               // app version that saved it, "" for blueprints older than versioning

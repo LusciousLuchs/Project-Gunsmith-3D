@@ -3,6 +3,7 @@
 #include "heat.hpp"
 #include "muzzle.hpp"
 #include "ammo.hpp"
+#include "moves.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -2123,23 +2124,16 @@ void substep(Sim& S) {
 }
 
 // ---------- recorded animations: the hands move through the keys; a gripping hand holds its part and pulls it
-bool playAnim(Sim& S, const std::string& slotIn, bool exact) {
-    std::string slot = slotIn;
-    if (!exact && slot.find('~') == std::string::npos) {   // one of its versions that has keys, at random (for variety)
-        std::vector<std::string> have;
-        for (auto& v : animVersions(S.design, slot)) { auto f = S.design.anims.find(v); if (f != S.design.anims.end() && !f->second.keys.empty()) have.push_back(v); }
-        if (have.size() > 1) {
-            static thread_local unsigned long long rs = 0x9E3779B97F4A7C15ull ^ (unsigned long long)std::chrono::steady_clock::now().time_since_epoch().count();
-            rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17;
-            slot = have[rs % have.size()];
-        } else if (have.size() == 1) slot = have[0];
-    }
-    auto it = S.design.anims.find(slot);
-    if (it == S.design.anims.end() || it->second.keys.empty()) return false;
-    S.animSlot = slot; S.animT = 0; S.animKeysDone = 0; S.animWait = 0;
+bool playAnimation(Sim& S, const Animation& a, const std::string& name) {
+    if (a.keys.empty()) return false;
+    S.anim = a;
+    S.animSlot = name; S.animT = 0; S.animKeysDone = 0; S.animWait = 0;
     S.clipLeft = -1; S.stripTotal = S.stripDone = 0; S.clipSeated = false; S.stripClock = -1;
     for (auto& h : S.animHand) h.on = false;
     return true;
+}
+bool playAnim(Sim& S, const std::string& slot) {
+    return playAnimation(S, moves::make(S.design, moves::read(S), slot), slot);
 }
 bool animPlaying(const Sim& S) { return S.animT >= 0; }
 int clipInHand(const Sim& S) { return S.animT >= 0 && !S.clipSeated ? S.clipLeft : -1; }
@@ -2183,9 +2177,8 @@ std::string cheatsOn(const Sim& S) {
     return s;
 }
 AnimHands animHandsNow(const Sim& S) {
-    auto it = S.design.anims.find(S.animSlot);
-    if (S.animT < 0 || it == S.design.anims.end()) { AnimHands o; o.firing = S.design.pose.firing; o.support = S.design.pose.support; return o; }
-    AnimHands o = animAt(S.design, it->second, S.animT);
+    if (S.animT < 0 || S.anim.keys.empty()) { AnimHands o; o.firing = S.design.pose.firing; o.support = S.design.pose.support; return o; }
+    AnimHands o = animAt(S.design, S.anim, S.animT);
     for (int k = 0; k < 2; k++) {   // a gripping hand is where it holds the part (it moves with it)
         const Sim::Hand& hd = S.animHand[k];
         if (!hd.on || !hd.b) continue;
@@ -2201,9 +2194,8 @@ static Body* turner(Body* b) {   // the part that turns about the bore, for a pa
 }
 static void animTick(Sim& S) {
     if (S.animT < 0) return;
-    auto it = S.design.anims.find(S.animSlot);
-    if (it == S.design.anims.end()) { S.animT = -1; return; }
-    const Animation& a = it->second;
+    if (S.anim.keys.empty()) { S.animT = -1; return; }
+    const Animation& a = S.anim;
     // follow the gun: while a gripped part hasn't caught up with the hand (or the bolt with its turn), the hands wait
     // for it, up to a second; a part that won't come gives up its hold on the clock and the animation carries on
     // (only while it's still coming: one held at a stop, or stuck, doesn't hold the hands up)

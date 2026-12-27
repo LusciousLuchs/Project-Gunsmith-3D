@@ -1,5 +1,5 @@
 // Gunsmith3D - Camera controls, routing viewport input, keyboard shortcuts.
-#include "autoanim.hpp"
+#include "moves.hpp"
 #include "app/faces.hpp"
 #include "app/pieces.hpp"
 #include "app/pose.hpp"
@@ -149,16 +149,16 @@ void handleKeys() {
         A.S->trigger = fire;
         sim::setKey(*A.S, "fire", fire);
         if (static bool once = false; !once) { once = true; if (const char* c = std::getenv("GUNSMITH_BARRELC")) A.S->barrelC = std::atof(c); }   // (screenshots) a hot barrel
-        // a control with a recorded animation: its key plays the animation (the hand works it) instead of pushing it
+        // a control whose move is set to be done by hand (Pose > Moves): its key plays the move (the hand works it)
+        // instead of pushing it
         bool held[5] = {mrel, kb && actDown(Act::Control1), kb && actDown(Act::Control2), kb && actDown(Act::Control3), kb && actDown(Act::Control4)};
         bool pressed[5] = {kb && actPressed(Act::MagRelease), kb && actPressed(Act::Control1), kb && actPressed(Act::Control2), kb && actPressed(Act::Control3), kb && actPressed(Act::Control4)};
         const char* keyName[5] = {"magrelease", "k1", "k2", "k3", "k4"};
         for (int k = 0; k < 5; k++)
             for (auto& b : A.design.bodies) {
                 if (b.ctrl == "none" || b.key != keyName[k]) continue;
-                auto it = A.design.anims.find("control:" + b.id);
-                if (it == A.design.anims.end() || it->second.keys.empty()) continue;
-                if (pressed[k] && !sim::animPlaying(*A.S)) { A.S->design.anims = A.design.anims; sim::playAnim(*A.S, "control:" + b.id); A.running = true; }
+                if (moves::setting(A.design, moves::Gun{}, "control:" + b.id, "hand") < 0.5) continue;
+                if (pressed[k] && !sim::animPlaying(*A.S)) { A.S->design.moves = A.design.moves; sim::playAnim(*A.S, "control:" + b.id); A.running = true; }
                 held[k] = false;   // the hand does it
             }
         // with a real catch button in the design, the key presses the button rather than releasing by magic
@@ -206,19 +206,11 @@ void handleKeys() {
             else if (muzzle::reload(*A.S) >= 0) { A.running = true; toast("Loading: powder, ball, ram, cap. Watch the steps in the Muzzle loading card."); }
             else toast("It's loaded, capped and cocked.");
         } else
-        if (actPressed(Act::Reload) && A.S && !sim::animPlaying(*A.S)) {   // your reload animation, or the plain swap
+        if (actPressed(Act::Reload) && A.S && !sim::animPlaying(*A.S)) {   // the hands' reload move (core moves.hpp), or the plain swap
             sim::Body* m = sim::seatedMag(*A.S);
             bool empty = !A.S->chambered && (!m || m->rounds == 0);
-            A.S->design.anims = A.design.anims;
-            if ((empty && sim::playAnim(*A.S, "reload_empty")) || sim::playAnim(*A.S, "reload")) { A.running = true; toast("Reloading (your animation)."); }
-            else if (A.S && sim::clipMagazine(*A.S) && [&] {   // (0.10.0) a stripper-clip reload made on the spot
-                         Animation q = quickClipReload(A.design, *A.S);
-                         if (q.keys.empty()) return false;
-                         A.S->design.anims["auto:clip"] = q;
-                         if (!sim::playAnim(*A.S, "auto:clip")) return false;
-                         A.running = true; toast("Loading a stripper clip.");
-                         return true;
-                     }()) {}
+            A.S->design.moves = A.design.moves;
+            if (sim::playAnim(*A.S, empty ? "reload_empty" : "reload")) A.running = true;
             else if (clipLoadBench(true)) {}
             else if (sim::magwell(*A.S)) { sim::quickReload(*A.S); toast("Reloaded."); }
             else if (int n = sim::fillMagazines(*A.S)) toast(n == 1 ? "One round in." : TextFormat("%d rounds in.", n));
@@ -229,10 +221,9 @@ void handleKeys() {
         clipLoadBench(false);
         if (actPressed(Act::NewMag)) spawnSpareMag();
         if (actPressed(Act::WorkAction)) workAction();
-        if (actPressed(Act::Inspect) && A.S) {
-            A.S->design.anims = A.design.anims;
-            if (sim::playAnim(*A.S, "inspect")) { A.running = true; toast("Inspecting (your animation)."); }
-            else toast("No inspect animation yet: make one in Pose > Animations. On the range, I looks the gun over anyway.");
+        if (actPressed(Act::Inspect) && A.S && !sim::animPlaying(*A.S)) {
+            A.S->design.moves = A.design.moves;
+            if (sim::playAnim(*A.S, "inspect")) A.running = true;
         }
         if (actPressed(Act::LooseRound)) spawnBenchRound();
         if (actPressed(Act::FillMags)) topUpMagazines();

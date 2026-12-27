@@ -56,7 +56,6 @@ void translateDesign(Design& d, double dx, double dy) {
     mv(br.face); mv(br.muzzle); mv(br.strikerTip);
     for (auto& c : br.more) { mv(c.face); mv(c.muzzle); }
     for (HandHold* h : {&d.pose.firing, &d.pose.support, &d.pose.butt}) mv(h->at);
-    for (auto& [slot, a] : d.anims) for (auto& k : a.keys) { mv(k.firing.at); mv(k.support.at); }
 }
 
 int insertKit(Design& D, const Design& kitIn, V2 at) {

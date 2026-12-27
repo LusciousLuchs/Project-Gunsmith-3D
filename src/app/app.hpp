@@ -81,11 +81,12 @@ struct App {
     int poseHold = 0;                    // which hold is being posed (HOLD_AIM ...)
     int poseStance = 0;                  // (0.10.30) standing, kneeling, sitting or prone in Pose (core stance.hpp STANCE_*; not saved)
     bool poseRested = false;             // ...prone with the gun rested on something: the support hand back under the butt
-    // recorded animations (Pose > Animations): editing one, which slot, the moment on its timeline shown, and a
-    // preview running (hands only, no physics)
-    bool animEdit = false, animPreview = false;
-    std::string animSlot = "reload";
-    double animT = 0;
+    // the hands' moves (Pose > Moves, core moves.hpp): one shown (the hands drawn at moveT of it, no physics; its spots
+    // to drag), playing through on its own, which one, and the spot picked
+    bool moveShow = false, movePlay = false;
+    std::string moveSlot = "reload";
+    double moveT = 0;
+    int moveSpot = -1;
     int poseDrag = -1;                   // the pose handle being dragged
     bool poseFingers = false;            // Pose: fingers mode (only the fingertips to grab, pressed and dragged at once; curl sliders in the view)
     int posePicked = -1;                 // the Pose dot clicked once: a second press drags it

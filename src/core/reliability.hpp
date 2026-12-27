@@ -41,10 +41,26 @@ struct ReliabilityReport {
     double mrbf() const { return jams > 0 ? (double)fired / jams : fired; }                  // mean rounds between failures
 };
 
+// (0.10.36) How a shooter works this gun's action, read off its parts the way the reliability test works it: the part
+// taken hold of (a part marked "worked by hand", else the breech's assembly), how far it comes back, whether it turns
+// about the bore first or swings open about a pin, and whether its own spring closes it. For the moves (core moves.hpp).
+struct ActionInfo {
+    bool ok = false;
+    Body* B = nullptr;            // the assembly the hand works (its root)
+    const BodyDef* handle = nullptr;   // the part marked "worked by hand", if that's what it's worked by
+    V2 dir{1, 0};                 // the bore (toward the muzzle)
+    double stroke = 0;            // m it comes back
+    bool rolling = false;         // turns about the bore first
+    bool camTurned = false;       // ...turned by a cam as it moves (a self-loader's rotating bolt), not by the hand
+    double rollDeg = 0;           // ...by this much
+    bool hinged = false;
+    V2 hinge, grab0;              // the pin, and where the hand holds it (world, m, as drawn)
+    double sign = 1;              // which way it swings open
+    bool sprung = false;          // let go, its spring closes it
+};
+ActionInfo actionOf(Sim& S);
+
 // Runs headless; can take a while for many rounds, so `done` reports progress (rounds fired) and `cancel` stops it.
-// The plain way to work this gun's action (bolt, slide, lever, break-open...) as hand keys, worked out from its parts
-// the way the reliability test works it: for a slot with nothing recorded. Empty when there's nothing to work.
-Animation autoWorkAction(Sim& S);
 
 ReliabilityReport runReliability(const Design& d, const ReliabilityOptions& o, std::atomic<int>* done = nullptr,
                                  const std::atomic<bool>* cancel = nullptr);

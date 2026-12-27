@@ -1,6 +1,6 @@
 // Gunsmith3D - Test mode panels: bench controls and motion trace.
 #include "hand.hpp"
-#include "autoanim.hpp"
+#include "moves.hpp"
 #include "app/pose.hpp"
 #include "stance.hpp"
 #include "app/app.hpp"
@@ -279,304 +279,152 @@ static void handControls(const char* title, HandHold& h, const char* which, cons
     }
     ImGui::PopID();
 }
-// "Make it for me": the animation worked out from the gun (core autoanim.cpp) on a thread, as it plays it through the
-// physics to check it, which takes a few seconds on a busy gun
-namespace {
-struct AutoJob { std::vector<std::string> slots; std::vector<Animation> a; std::vector<AutoAnimReport> r; };
-std::future<AutoJob> gAutoJob;
-std::string gAutoSlot, gAutoNote;
-bool gAutoOk = false;
-std::map<std::string, std::string> gAutoNotes;   // (0.10.0) what each slot's maker said, for the list of them
-std::string clashNote(const AutoAnimReport& r) {
-    std::string n;
-    if (r.clipsBefore > 0 || r.clipsAfter > 0)
-        n += r.clipsAfter == 0 ? " The hands stay clear of the gun." : TextFormat(" The hands touch the gun in %d small spot%s: check them.", r.clipsAfter, r.clipsAfter == 1 ? "" : "s");
-    if (r.bodyHits > 0) n += TextFormat(" Moving parts still meet your arms or body in %d spot%s.", r.bodyHits, r.bodyHits == 1 ? "" : "s");
-    else if (r.bodyChecked) n += " Nothing moving hits your arms, head or body.";
-    return n;
-}
-void autoAnimTick() {
-    if (!gAutoJob.valid() || gAutoJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-    AutoJob j = gAutoJob.get();
-    int made = 0, good = 0;
-    for (size_t i = 0; i < j.slots.size(); i++) {
-        std::string note = j.r[i].note;
-        if (!j.a[i].keys.empty()) { A.design.anims[j.slots[i]] = j.a[i]; made++; if (j.r[i].ok) good++; note += clashNote(j.r[i]); }
-        gAutoNotes[j.slots[i]] = note;
-    }
-    if (made) { A.nextLabel = made > 1 ? "Animations made for you" : "Animation made for you"; commit(); }
-    if (j.slots.size() == 1) {
-        gAutoNote = gAutoNotes[j.slots[0]]; gAutoOk = j.r[0].ok;
-        if (!j.a[0].keys.empty()) { A.animSlot = gAutoSlot; A.animT = 0; A.animPreview = false; }
-        toast(gAutoNote);
-    } else {
-        gAutoNote.clear();
-        toast(TextFormat("Made %d of %d animations (%d checked working in the physics). Each one's note is in the list.", made, (int)j.slots.size(), good));
-    }
-}
-void startAuto(const std::vector<std::string>& slots) {
-    poseAnimBody();   // (your character's shoulders and arms, or the mannequin's)
-    Design copy = A.design;
-    gAutoJob = std::async(std::launch::async, [copy, slots] {
-        AutoJob j;
-        for (auto& s : slots) { AutoAnimReport r; Animation a = autoAnimate(copy, s, &r); j.slots.push_back(s); j.a.push_back(a); j.r.push_back(r); }
-        return j;
-    });
-}
-}  // namespace
-// Recorded animations: keys on a timeline where both hands are; the hands go smoothly through them
-static void animSection() {
-    bool open = section("Animations", A.animEdit);
-    tutAnchor("anim:section");
-    if (!open) return;
+// (0.10.36, the owner's: "a series of generic reloads ... rather than having them manually keyed, and have it so that
+// the player can adjust the positions"): the hands' moves (core moves.hpp). The game reads the gun (the slide or
+// bolt handle, how far it comes back, the magazine and its well, the clip's guides) and picks a move for each job; the
+// player can pick another that suits, nudge its settings, and drag the spots where the hands go.
+static void moveSection() {
+    bool open = section("Moves", A.moveShow);
+    tutAnchor("moves:section");
+    if (!open) { A.moveShow = false; A.movePlay = false; return; }
     auto& D = A.design;
+    const moves::Gun& g = movesGun();
     bool playing = A.S && sim::animPlaying(*A.S);
-    if (pCheck("Edit an animation", A.animEdit, "On: the hands you drag are the animation's, at the moment on its timeline.\n"
-                                               "Off: they're the hold's again.")) { A.animPreview = false; if (!A.animEdit) A.animT = 0; }
-    tutAnchor("anim:edit");
-    autoAnimTick();
-    {   // (0.10.0, the owner's: "the animation maker needs to make reloads, inspecting and bolt racking too") every one the
-        // game can work out, in one place, without opening the editor
-        bool busy = gAutoJob.valid();
-        static const char* SL[] = {"work_action", "reload", "reload_empty", "inspect", "clear_jam"};
-        ImGui::SeparatorText("Made for you");
-        tutAnchor("anim:auto");
-        float w = ImGui::GetContentRegionAvail().x;
-        for (const char* s : SL) {
-            ImGui::PushID(s);
-            bool has = D.anims.count(s) && !D.anims[s].keys.empty();
-            ImGui::BeginDisabled(busy || (A.S && sim::animPlaying(*A.S)));
-            if (ImGui::Button(has ? ICON_FA_ROTATE "##re" : ICON_FA_WAND_MAGIC_SPARKLES "##mk", {ImGui::GetFrameHeight() * 1.4f, 0})) { gAutoSlot = s; gAutoNote.clear(); startAuto({s}); }
-            ImGui::EndDisabled();
-            if (tipHover()) ImGui::SetTooltip(has ? "Make it again (replaces its keys; Undo brings them back)" : "Make it for me");
-            ImGui::SameLine();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(animSlotName(D, s).c_str());
-            ImGui::SameLine(w * 0.62f);
-            ImGui::TextDisabled("%s", has ? "made" : "plain");
-            auto it = gAutoNotes.find(s);
-            if (it != gAutoNotes.end() && tipHover()) ImGui::SetTooltip("%s", it->second.c_str());
-            ImGui::PopID();
-        }
-        ImGui::BeginDisabled(busy || (A.S && sim::animPlaying(*A.S)));
-        if (accentButton(busy ? "Working them out..." : ICON_FA_WAND_MAGIC_SPARKLES "  Make the missing ones", false, {-1, 0})) {
-            std::vector<std::string> miss;
-            for (const char* s : SL) if (!D.anims.count(s) || D.anims[s].keys.empty()) miss.push_back(s);
-            if (miss.empty()) toast("Every one is made already: the arrows next to them make one again.");
-            else startAuto(miss);
-        }
-        ImGui::EndDisabled();
-        if (tipHover()) ImGui::SetTooltip("Works out working the action, reloading (a fresh magazine, a stripper clip, or rounds one by\n"
-                                          "one), inspecting and clearing a jam from the gun: hands kept out of the gun, your arms, head and\n"
-                                          "body clear of what moves, each played through the physics to check it does the job.");
-    }
-    if (!A.animEdit) { muted("Or record your own: reload, inspect, clear a jam, or work a control, with hands you place."); return; }
+    muted("The game works out how the hands do each job from the gun's parts. Pick a move, then drag its dots in the view "
+          "or nudge its numbers if something's a little off.");
+    if (!A.moveShow) { A.moveShow = true; A.moveT = 0; A.movePlay = false; A.poseHold = HOLD_AIM; poseView(); }
+    if (A.poseHold != HOLD_AIM) A.poseHold = HOLD_AIM;   // (the moves are made from the aiming hold)
+    // the jobs, each with the move it uses
     auto slots = animSlots(D);
-    if (std::find(slots.begin(), slots.end(), animBase(A.animSlot)) == slots.end()) A.animSlot = slots.front();
-    prop("Animation");
-    if (ImGui::BeginCombo("##aslot", animSlotName(D, animBase(A.animSlot)).c_str())) {
-        for (auto& s : slots) {
-            int n = 0, made = 0;
-            for (auto& v : animVersions(D, s)) { auto it = D.anims.find(v); if (it != D.anims.end() && !it->second.keys.empty()) { n += (int)it->second.keys.size(); made++; } }
-            std::string lab = animSlotName(D, s) + (made > 1 ? "  (" + std::to_string(made) + " versions)" : n ? "  (" + std::to_string(n) + (n == 1 ? " key)" : " keys)") : "  (not animated)");
-            if (ImGui::Selectable(lab.c_str(), s == animBase(A.animSlot))) { A.animSlot = s; A.animT = 0; A.animPreview = false; }
-        }
-        ImGui::EndCombo();
+    if (std::find(slots.begin(), slots.end(), A.moveSlot) == slots.end()) A.moveSlot = slots.front();
+    tutAnchor("moves:list");
+    for (auto& sl : slots) {
+        int k = moves::chosen(D, g, sl);
+        std::string lab = animSlotName(D, sl) + "##mv" + sl;
+        bool on = sl == A.moveSlot;
+        if (ImGui::Selectable(lab.c_str(), on, 0, {ImGui::GetContentRegionAvail().x * 0.5f, 0})) { A.moveSlot = sl; A.moveT = 0; A.movePlay = false; A.moveSpot = -1; }
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.52f + ImGui::GetCursorPosX() * 0);
+        if (k >= 0) ImGui::TextDisabled("%s", moves::kindInfo(k).name);
+        else ImGui::TextDisabled("(none: the plain way)");
     }
-    tutAnchor("anim:slot");
-    {   // versions of this animation: the game picks one at random each time it plays (a few reloads, for variety)
-        auto vers = animVersions(D, A.animSlot);
-        if (std::find(vers.begin(), vers.end(), A.animSlot) == vers.end()) A.animSlot = vers.front();
-        prop("Version", "Make a few versions of this animation and the game picks one at random each time\n(versions with no keys are left out). Each is edited on its own timeline.");
-        tutAnchor("anim:versions");
-        for (size_t i = 0; i < vers.size(); i++) {
-            ImGui::PushID((int)i);
-            if (accentButton(std::to_string(i + 1).c_str(), vers[i] == A.animSlot, {26 * CFG.uiScale, 0})) { A.animSlot = vers[i]; A.animT = 0; A.animPreview = false; }
-            ImGui::PopID();
-            ImGui::SameLine(0, 3);
+    ImGui::Separator();
+    std::string slot = A.moveSlot;
+    auto fits = moves::fits(D, g, slot);
+    int kind = moves::chosen(D, g, slot);
+    ImGui::PushFont(gFontBold, 16.0f); ImGui::TextUnformatted(animSlotName(D, slot).c_str()); ImGui::PopFont();
+    if (fits.size() > 1) {   // the move: the game's pick, or another that suits this gun
+        auto it = D.moves.find(slot);
+        bool own = it != D.moves.end() && !it->second.kind.empty();
+        std::string cur = own ? moves::kindInfo(kind).name : std::string("The game's pick (") + moves::kindInfo(fits.front()).name + ")";
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::BeginCombo("##movekind", cur.c_str())) {
+            if (ImGui::Selectable((std::string("The game's pick (") + moves::kindInfo(fits.front()).name + ")").c_str(), !own)) {
+                D.moves[slot].kind.clear(); A.nextLabel = "Move: the game's pick"; commit();
+            }
+            for (int k : fits)
+                if (ImGui::Selectable(moves::kindInfo(k).name, own && k == kind)) { D.moves[slot].kind = moves::kindInfo(k).key; A.nextLabel = "Move picked"; commit(); }
+            ImGui::EndCombo();
         }
-        bool hasKeys = D.anims.count(A.animSlot) && !D.anims[A.animSlot].keys.empty();
-        if (ImGui::SmallButton("+ New")) { std::string v = newAnimVersion(D, A.animSlot); D.anims[v] = Animation{}; A.animSlot = v; A.animT = 0; commit(); }
-        if (tipHover()) ImGui::SetTooltip("Another version, empty: record it on its own timeline");
-        if (hasKeys) {
-            ImGui::SameLine(0, 3);
-            if (ImGui::SmallButton("+ Copy")) { std::string v = newAnimVersion(D, A.animSlot); Animation c = D.anims[A.animSlot]; D.anims[v] = c; A.animSlot = v; A.animT = 0; commit(); }
-            if (tipHover()) ImGui::SetTooltip("Another version starting as a copy of this one, to change a little");
-        }
-        if (A.animSlot.find('~') != std::string::npos) {
-            ImGui::SameLine(0, 3);
-            if (ImGui::SmallButton("Delete")) { D.anims.erase(A.animSlot); A.animSlot = animBase(A.animSlot); A.animT = 0; commit(); }
-            if (tipHover()) ImGui::SetTooltip("Delete this version (the others stay)");
-        }
-        int made = 0; for (auto& v : vers) if (D.anims.count(v) && !D.anims[v].keys.empty()) made++;
-        if (made > 1) muted(TextFormat("%d versions: the game picks one at random each time.", made));
+        tutAnchor("moves:kind");
     }
-    if (canAutoAnimate(A.animSlot)) {   // the animation worked out for you, the hands kept out of the gun, checked in the physics
-        bool busy = gAutoJob.valid();
-        bool has = D.anims.count(A.animSlot) && !D.anims[A.animSlot].keys.empty();
-        ImGui::BeginDisabled(busy || (A.S && sim::animPlaying(*A.S)));
-        if (accentButton(busy ? "Working it out..." : has ? ICON_FA_WAND_MAGIC_SPARKLES "  Make it for me (replaces these keys)" : ICON_FA_WAND_MAGIC_SPARKLES "  Make it for me", false, {-1, 0})) {
-            gAutoSlot = A.animSlot; gAutoNote.clear();
-            startAuto({A.animSlot});
-        }
-        ImGui::EndDisabled();
-        if (tipHover()) ImGui::SetTooltip("Works this animation out from the gun: where the hand takes hold, the fingers curled round\n"
-                                          "the part until they touch it, the hand lifted clear of the gun as it comes and goes.\n"
-                                          "Then it's played through the physics to check it does the job (the action opens and\n"
-                                          "comes home, a fresh magazine goes in). Change any key afterwards. Undo brings yours back.");
-        if (!busy && !gAutoNote.empty() && gAutoSlot == A.animSlot) ImGui::TextColored(gAutoOk ? ImVec4(0.55f, 0.85f, 0.55f, 1) : ImVec4(0.95f, 0.75f, 0.35f, 1), "%s", gAutoNote.c_str());
-    }
-    Animation& an = D.anims[A.animSlot];
-    static std::map<std::string, double> spans;   // how long each timeline is shown (it grows with its keys)
-    double len = animLength(an), span = std::max({2.0, len + 0.5, spans[A.animSlot]});
-    if (an.keys.empty()) muted("Not animated yet: on the bench the plain action happens. Move the time slider, then drag a hand: a key is made there. The hands start in the aiming hold.");
-    else muted(TextFormat("%d %s, %.2f s long. Move the slider and drag a hand to add a key; drag one at a key to change it. After the last key the hands stay put while you edit, so the next key starts from there; played, they go back to the hold.", (int)an.keys.size(), an.keys.size() == 1 ? "key" : "keys", len));
-    // the timeline, with the keys marked on it
-    float t = (float)A.animT;
+    ImGui::PushTextWrapPos(0); ImGui::TextUnformatted(moves::describe(D, g, slot).c_str()); ImGui::PopTextWrapPos();
+    if (kind < 0) return;
+    // watch it: the hands alone (scrubbed or playing), or on the gun through the physics
+    const Animation& an = moveShownAnim();
+    double len = animLength(an);
+    float t = (float)std::min(A.moveT, len);
     ImGui::SetNextItemWidth(-1);
-    if (ImGui::SliderFloat("##atime", &t, 0, (float)span, "%.2f s")) { A.animT = t; A.animPreview = false; }
-    tutAnchor("anim:time");
-    {
-        ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        auto* dl = ImGui::GetWindowDrawList();
-        float pad = ImGui::GetStyle().GrabMinSize / 2 + 2;
-        for (auto& k : an.keys) {
-            float x = a.x + pad + (b.x - a.x - 2 * pad) * (float)(k.t / span);
-            bool here = std::fabs(k.t - A.animT) < 0.03;
-            dl->AddTriangleFilled({x, b.y - 2}, {x - 4, b.y + 5}, {x + 4, b.y + 5}, here ? IM_COL32(255, 205, 60, 255) : IM_COL32(110, 230, 140, 255));
-        }
-        ImGui::Dummy({0, 6 * CFG.uiScale});
-    }
-    {
-        double s = span;
-        if (pNum("Timeline", s, 0.1, "%.1f s", "How long the timeline is. Make it longer for a longer animation (up to 60 s).\nIt never gets shorter than its last key.")) {
-            spans[A.animSlot] = std::clamp(s, 0.5, 60.0);
-        }
-    }
-    float w3 = (ImGui::GetContentRegionAvail().x - 2 * ImGui::GetStyle().ItemSpacing.x) / 3;
-    if (ImGui::Button("< Key", {w3, 0})) { for (int i = (int)an.keys.size() - 1; i >= 0; i--) if (an.keys[i].t < A.animT - 0.031) { A.animT = an.keys[i].t; break; } A.animPreview = false; }
+    if (ImGui::SliderFloat("##movet", &t, 0, (float)std::max(0.1, len), "%.2f s")) { A.moveT = t; A.movePlay = false; }
+    tutAnchor("moves:time");
+    float w3 = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
+    if (ImGui::Button(A.movePlay ? "Stop##mv" : "Play the hands", {w3, 0})) { A.movePlay = !A.movePlay; if (A.movePlay && A.moveT >= len - 0.01) A.moveT = 0; }
+    if (tipHover()) ImGui::SetTooltip("The hands go through the move, nothing moving on the gun.");
     ImGui::SameLine();
-    if (ImGui::Button(A.animPreview ? "Stop" : "Preview", {w3, 0})) { A.animPreview = !A.animPreview; if (A.animPreview && A.animT >= len - 1e-3) A.animT = 0; }
-    if (tipHover()) ImGui::SetTooltip("Plays the hands only, the gun standing still.");
-    ImGui::SameLine();
-    if (ImGui::Button("Key >", {w3, 0})) {
-        bool found = false;
-        for (auto& k : an.keys) if (k.t > A.animT + 0.031) { A.animT = k.t; found = true; break; }
-        // past the last key: a moment a little later, the hands still where they were; drag one to make the next key
-        if (!found && !an.keys.empty()) A.animT = std::max(A.animT, an.keys.back().t) + 0.3;
-        A.animPreview = false;
+    if (ImGui::Button(playing ? "Playing..." : "Play it on the gun", {w3, 0}) && A.S && !playing) {
+        A.movePlay = false;
+        A.S->design.moves = D.moves;
+        if (sim::playAnim(*A.S, slot)) A.running = true;
     }
-    if (tipHover()) ImGui::SetTooltip("The next key. After the last one: 0.3 s on, ready for the next key\n(the hands stay where the last key left them; drag one to make it).");
-    ImGui::BeginDisabled(an.keys.empty() || playing);
-    bool playIt = ImGui::Button("Play on the gun", {-1, 0});
-    tutAnchor("anim:play");
-    if (playIt) {
-        A.animPreview = false;
-        A.S->design.anims = D.anims;
-        sim::playAnim(*A.S, A.animSlot, true);   // (this version, not a random one)
-        A.running = true;
+    if (tipHover()) ImGui::SetTooltip("The hands do it for real: they take hold and work the gun through the physics.");
+    tutAnchor("moves:play");
+    if (A.movePlay) {
+        A.moveT += GetFrameTime();
+        if (A.moveT > len) { A.moveT = len; A.movePlay = false; }
     }
-    if (tipHover()) ImGui::SetTooltip("Runs it for real: gripping hands pull their parts through the physics.\nIf the gun doesn't work that way, it shows (a slide not pulled back far enough won't chamber).");
-    ImGui::EndDisabled();
-    if (A.animPreview) {   // the hands move along; the slider follows
-        A.animT += GetFrameTime();
-        if (A.animT > len) { A.animT = len; A.animPreview = false; }
-    }
-    // the key here, if any
-    int ki = animKeyAt(an, A.animT);
-    if (ki >= 0) {
-        AnimKey& k = an.keys[ki];
-        heading("This key");
-        double kt = k.t;
-        if (pNum("Time", kt, 0.01, "%.2f s", "When the hands get here, from the start.")) {
-            k.t = std::max(0.0, kt); A.animT = k.t;
-            std::stable_sort(an.keys.begin(), an.keys.end(), [](const AnimKey& x, const AnimKey& y) { return x.t < y.t; });
-            ki = animKeyAt(an, A.animT); if (ki < 0) return;
-        }
-        AnimKey& kk = an.keys[ki];
-        bool edit = false;
-        edit |= pCheck("Firing hand", kk.firing.on, "On the gun at this key. Off: away from the gun (it hangs at the side).");
-        if (kk.firing.on) edit |= pCheck("  grips its part", kk.gripF, "From here the hand holds the part it's on and moves it, until a key lets go.");
-        edit |= pCheck("Support hand", kk.support.on, "On the gun at this key. Off: away from the gun.");
-        if (kk.support.on) edit |= pCheck("  grips its part##s", kk.gripS, "From here the hand holds the part it's on (a slide, a bolt handle, a catch)\nand moves it, until a key lets go.");
-        tutAnchor("anim:grip");
-        {   // which part each gripping hand holds: any moving part (the slide, a bolt, a handle, the magazine, a lever)
-            auto holds = [&](const char* label, const char* id, HandHold& h) {
-                prop(label, "The part this hand takes hold of and moves from this key on.\nFixed parts are greyed: a hand can't move them.");
-                ImGui::PushID(id);
-                if (ImGui::BeginCombo("##holds", bname(h.part).c_str())) {
-                    for (int pass = 0; pass < 2; pass++)   // moving parts first, then the fixed ones (greyed)
-                        for (auto& b : D.bodies) {
-                            if ((pass == 0) == b.fixed) continue;
-                            ImGui::BeginDisabled(b.fixed);
-                            if (ImGui::Selectable((bname(b.id) + "##" + b.id).c_str(), h.part == b.id)) {
-                                h.part = b.id;
-                                for (auto& k2 : an.keys) {   // the rest of this hold (until a key lets go) takes the same part
-                                    if (k2.t <= kk.t + 1e-9) continue;
-                                    bool g = (&h == &kk.firing) ? k2.gripF : k2.gripS;
-                                    if (!g) break;
-                                    ((&h == &kk.firing) ? k2.firing : k2.support).part = b.id;
-                                }
-                                edit = true;
-                            }
-                            ImGui::EndDisabled();
-                        }
-                    ImGui::EndCombo();
-                }
-                ImGui::PopID();
-            };
-            if (kk.firing.on && kk.gripF) holds("Firing hand holds", "hf", kk.firing);
-            if (kk.support.on && kk.gripS) holds("Support hand holds", "hs", kk.support);
-        }
-        static const char* EVS[] = {"", "dropmag", "freshmag", "clipin", "strip", "clipout", "loadround", "loadfill", "lockback", "release"};
-        int ev = 0;
-        for (int e = 1; e < 10; e++) if (kk.event == EVS[e]) ev = e;
-        prop("Magazine", "What happens as the hands reach this key.\nDrop it: the magazine is let go and falls out (or slides out sideways).\n"
-             "Fresh one in: a full magazine goes into the well.\nClip in hand: a stripper clip of rounds appears in the support hand.\n"
-             "Strip the rounds in: they go into the magazine one by one, until the next key\n(push the support hand's thumb down over that time).\n"
-             "Throw the clip away: the empty clip goes.\nLoad a round: one round pushed in by hand (a built-in magazine with room, else the open chamber).\n"
-             "Fill it up: the built-in magazine topped up.\nLock the slide back: the bolt catch pushed up; the slide or bolt stays back once it's past the catch\n(the gun needs a bolt catch: Operation tab > Bolt catch).\nLet the slide go: the catch pressed down, the slide runs home.");
-        if (ImGui::Combo("##aev", &ev, "Nothing\0Drop it\0Fresh one in\0Clip in hand\0Strip the rounds in\0Throw the clip away\0Load a round\0Fill it up\0Lock the slide back\0Let the slide go\0")) { kk.event = EVS[ev]; edit = true; }
-        if (ev >= 3 && ev <= 5) {
-            int left = clipAt(D, an, kk.t + 1e-6);
-            ImGui::TextDisabled(left >= 0 ? "Clip of %d (Rounds per clip, on the magazine): %d left here" : "Clip of %d: none in the hand here", clipSizeOf(D), left);
-        }
-        tutAnchor("anim:mag");
-        if (ImGui::TreeNode("Arms at this key")) {   // elbows, wrists, hands placed off the gun
-            ImGui::TextDisabled("Firing hand"); ImGui::PushID("fk"); edit |= armFreedom(kk.firing, "firing"); ImGui::PopID();
-            ImGui::TextDisabled("Support hand"); ImGui::PushID("sk"); edit |= armFreedom(kk.support, "support"); ImGui::PopID();
-            ImGui::TreePop();
-        }
-        // the gun itself at this key: lifted to look at, tipped to see into the port
-        if (ImGui::TreeNodeEx("The gun at this key", ImGuiTreeNodeFlags_DefaultOpen)) {
-            muted("Moves the whole gun from where the hold has it, about the firing hand. Hands on it go with it. Or drag the pink Gun dot to move it, and the Aim dot to point it (Shift: roll).");
-            bool g = false;
-            g |= pNumU("Forward", kk.gun[0], 1, Q::Length, -1, "+ away from you.", SIGNED);
-            g |= pNumU("Up", kk.gun[1], 1, Q::Length, -1, "+ up.", SIGNED);
-            g |= pNumU("Right", kk.gun[2], 1, Q::Length, -1, "+ toward the gun's right side.", SIGNED);
-            g |= pNum("Muzzle up", kk.gun[3], 1, "%.0f\xc2\xb0", "+ raises the muzzle.");
-            g |= pNum("Turn", kk.gun[4], 1, "%.0f\xc2\xb0", "+ swings the muzzle to the right.");
-            g |= pNum("Roll", kk.gun[5], 1, "%.0f\xc2\xb0", "+ rolls the top of the gun to the right (to look into a port on the left, roll it right).");
-            static bool gunDirty = false;   // saved (for undo) once the field is let go
-            if (g) gunDirty = true;
-            if (gunDirty && !ImGui::IsAnyItemActive()) { gunDirty = false; edit = true; }
-            if (gunMoved(kk.gun) && ImGui::Button("Back to the hold##gun", {-1, 0})) { for (double& v : kk.gun) v = 0; edit = true; }
-            ImGui::TreePop();
-        }
-        if (edit) commit();
-        if (ImGui::Button("Delete this key", {-1, 0})) { an.keys.erase(an.keys.begin() + ki); commit(); }
-    }
-    if (ki < 0 && ImGui::Button("Add a key here", {-1, 0})) { editHand(0); commit(); }
-    if (ki < 0 && tipHover()) ImGui::SetTooltip("A key at this moment, with the hands and the gun where they are now.\nThen move the gun or drag a hand.");
-    if (!an.keys.empty()) {
+    // its settings
+    auto sets = moves::settings(D, g, slot);
+    if (!sets.empty()) {
         ImGui::Dummy({0, 2 * CFG.uiScale});
-        if (ImGui::Button("Clear this animation", {-1, 0})) ImGui::OpenPopup("##aclear");
-        if (ImGui::BeginPopup("##aclear")) {
-            ImGui::TextUnformatted("Remove every key? (Undo brings them back.)");
-            if (ImGui::Button("Clear it")) { an.keys.clear(); A.animT = 0; commit(); ImGui::CloseCurrentPopup(); }
-            ImGui::EndPopup();
-        }
+        tutAnchor("moves:settings");
     }
+    bool edited = false;
+    for (auto& st : sets) {
+        ImGui::PushID(st.key.c_str());
+        if (st.toggle) {
+            bool v = st.value > 0.5;
+            if (pCheck(st.name.c_str(), v, st.tip.c_str())) { D.moves[slot].set[st.key] = v ? 1 : 0; edited = true; }
+        } else {
+            float v = (float)st.value;
+            ImGui::TextUnformatted(st.name.c_str());
+            if (tipHover()) ImGui::SetTooltip("%s", st.tip.c_str());
+            ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.42f);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 26 * CFG.uiScale);
+            const char* fmt = st.unit == "s" ? "%.2f s" : st.unit == "x" ? "x%.2f" : st.unit == "degrees" ? "%.0f\xc2\xb0" : st.unit == "mm" ? "%.0f mm" : st.unit == "times" ? "%.0f times" : st.unit == "rounds" ? "%.0f" : "%.2f";
+            if (ImGui::SliderFloat("##v", &v, (float)st.lo, (float)st.hi, fmt)) D.moves[slot].set[st.key] = v;
+            if (ImGui::IsItemDeactivatedAfterEdit()) edited = true;
+            if (tipHover()) ImGui::SetTooltip("%s", st.tip.c_str());
+            ImGui::SameLine();
+            bool off = std::fabs(st.value - st.def) > 1e-6;
+            ImGui::BeginDisabled(!off);
+            if (ImGui::SmallButton("x")) { D.moves[slot].set.erase(st.key); edited = true; }
+            ImGui::EndDisabled();
+            if (off && tipHover()) ImGui::SetTooltip("Back to the game's %.2f", st.def);
+        }
+        ImGui::PopID();
+    }
+    // its spots: where the hands go, guessed by the game; dragged in the view or nudged here
+    auto sps = moves::spots(D, g, slot);
+    if (!sps.empty()) {
+        ImGui::Dummy({0, 2 * CFG.uiScale});
+        ImGui::TextUnformatted("Where the hands go");
+        tutAnchor("moves:spots");
+        muted("Drag the yellow dots (on the gun) and the blue ones (on you) in the view.");
+    }
+    bool anyMoved = false;
+    for (int i = 0; i < (int)sps.size(); i++) {
+        const auto& sp = sps[i];
+        ImGui::PushID(sp.key.c_str());
+        double dx = sp.at.x - sp.guess.x, dy = sp.at.y - sp.guess.y, dz = sp.at.z - sp.guess.z;
+        bool moved = std::fabs(dx) + std::fabs(dy) + std::fabs(dz) > 0.05;
+        anyMoved |= moved;
+        bool picked = A.moveSpot == i;
+        if (ImGui::Selectable(sp.name.c_str(), picked, 0, {ImGui::GetContentRegionAvail().x * 0.55f, 0})) A.moveSpot = picked ? -1 : i;
+        if (tipHover()) ImGui::SetTooltip("%s", sp.tip.c_str());
+        ImGui::SameLine();
+        if (moved) ImGui::TextDisabled(sp.onGun ? "%+.0f, %+.0f mm" : "moved", sp.onGun ? dx : 0, -dy);
+        else ImGui::TextDisabled("as guessed");
+        if (moved) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Reset")) { D.moves[slot].spots.erase(sp.key); A.nextLabel = "Spot put back"; commit(); }
+        }
+        if (picked) {   // nudged by the numbers
+            auto& tw = D.moves[slot].spots[sp.key];
+            const char* ax[3] = {sp.onGun ? "Along##s" : "Forward##s", sp.onGun ? "Down##s" : "Up##s", sp.onGun ? "Off the side##s" : "Right##s"};
+            for (int q = 0; q < 3; q++) {
+                double v = tw[q];
+                if (pNumU(ax[q], v, 1, Q::Length, -1, q == 2 && sp.onGun ? "How far off the gun's side the hand is." : nullptr, -1e9)) tw[q] = v;
+                if (ImGui::IsItemDeactivatedAfterEdit()) edited = true;
+            }
+        }
+        ImGui::PopID();
+    }
+    auto it = D.moves.find(slot);
+    if (it != D.moves.end() && !it->second.empty()) {
+        ImGui::Dummy({0, 2 * CFG.uiScale});
+        if (ImGui::Button("Put this move back as the game made it", {-1, 0})) { D.moves.erase(slot); A.moveSpot = -1; A.nextLabel = "Move put back"; commit(); }
+        (void)anyMoved;
+    }
+    if (edited) { A.nextLabel = "Move changed"; commit(); }
 }
 static void posePanel() {
     auto& P = A.design.pose;
@@ -594,7 +442,7 @@ static void posePanel() {
         tutAnchor(h == 0 ? "pose:holds" : "pose:holds2");
     }
     ImGui::Dummy({0, 4 * CFG.uiScale});
-    if (section("Body", !A.animEdit)) {
+    if (section("Body", !A.moveShow)) {
         BodyHold& b = P.hold[A.poseHold];
         if (!b.set) b = holdOf(A.design, A.poseHold);
         BodyHold was = b;
@@ -646,7 +494,7 @@ static void posePanel() {
         }
         if (ImGui::Button("Reset this hold", {-1, 0})) { b = BodyHold(); b = holdOf(A.design, A.poseHold); b.set = false; commit(); poseView(); }
     }
-    if (section("Hands and shoulder", !A.animEdit)) {
+    if (section("Hands and shoulder", !A.moveShow)) {
         muted("Drag a green dot to move it onto any part, and the dot at the end of its line to turn it. All three holds share them.");
         if (ImGui::Button("Hold it the usual way", {-1, 0})) {   // (0.10.29) the hands and the butt worked out from the gun's shape
             Design t = A.design;
@@ -658,7 +506,7 @@ static void posePanel() {
         handControls("Support hand", P.support, "support", "The other hand. Off: held with one hand.");
         handControls("Stock in the shoulder", P.butt, "butt", "Where the gun beds into the shoulder (a stock's butt). Off: nothing touches the shoulder.");
     }
-    animSection();
+    moveSection();
     PoseReport R = poseReport();
     if (R.rightShort > 0.5) ImGui::TextColored(colBad(), "The firing arm can't reach: %s short.", fmtQ(Q::Length, R.rightShort, 0).c_str());
     if (R.leftShort > 0.5) ImGui::TextColored(colBad(), "The support arm can't reach: %s short.", fmtQ(Q::Length, R.leftShort, 0).c_str());
@@ -1032,7 +880,7 @@ void testPanel() {
 // at once, bigger), with each finger's curl and spread as sliders right here.
 void poseStrip() {
     auto S = [] { return CFG.uiScale; };
-    if (!A.posing || A.screen != Screen::Workshop || (A.S && sim::animPlaying(*A.S))) return;
+    if (!A.posing || A.moveShow || A.screen != Screen::Workshop || (A.S && sim::animPlaying(*A.S))) return;   // (Moves: the dots are the handles)
     ImGui::SetNextWindowPos({12 * S(), TOOLBAR_H + 12 * S()}, ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.85f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6 * S());

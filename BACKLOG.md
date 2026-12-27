@@ -187,4 +187,7 @@ is up to them, and the game's own examples stay original.
 
 ## Next
 
+- **Moves (0.10.36):** the Pose preview shows only the hands; show the action parts following them (a kinematic preview), and a magazine or clip in the hand while it travels. Moves for revolver cylinders (open, eject, load) and muzzle loaders (powder, ball, ramrod, cap).
+- **Live fire without the physics** (the owner's idea, asked with the moves): on the range, roll each shot against the gun's measured jam rate instead of simulating its parts, to save computing.
+
 - **Firing range**: first person, walking the range with your gun, using its poses; weighty handling (inertia, sway, time to aim), holstering, recoil from the bench, live-fire jams from the measured jam rate.

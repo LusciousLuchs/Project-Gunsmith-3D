@@ -1995,24 +1995,16 @@ std::string designToJson(const Design& d, bool pretty) {
             if (a.job == "bayonet" && a.stab > 0) ja["stab"] = a.stab;
             o["attachment"] = ja;
         }
-        json An = json::object();
-        for (auto& [slot, a] : d.anims) {
-            if (a.keys.empty()) continue;
-            json ks = json::array();
-            for (auto& k : a.keys) {
-                json jk{{"t", k.t}};
-                if (k.firing.on || k.firing.free) jk["firing"] = hand(k.firing);
-                if (k.support.on || k.support.free) jk["support"] = hand(k.support);
-                if (k.gripF) jk["gripF"] = true;
-                if (k.gripS) jk["gripS"] = true;
-                if (!k.event.empty()) jk["event"] = k.event;
-                if (k.turn >= 0) jk["turn"] = k.turn;
-                if (gunMoved(k.gun)) jk["gun"] = {k.gun[0], k.gun[1], k.gun[2], k.gun[3], k.gun[4], k.gun[5]};
-                ks.push_back(jk);
-            }
-            An[slot] = ks;
+        json Mv = json::object();   // (0.10.36) the moves: only what the player changed
+        for (auto& [slot, m] : d.moves) {
+            if (m.empty()) continue;
+            json jm = json::object();
+            if (!m.kind.empty()) jm["kind"] = m.kind;
+            if (!m.spots.empty()) { json js = json::object(); for (auto& [k, v] : m.spots) js[k] = {v[0], v[1], v[2]}; jm["spots"] = js; }
+            if (!m.set.empty()) { json js = json::object(); for (auto& [k, v] : m.set) js[k] = v; jm["set"] = js; }
+            Mv[slot] = jm;
         }
-        if (!An.empty()) o["anims"] = An;
+        if (!Mv.empty()) o["moves"] = Mv;
     }
     return pretty ? o.dump(2) : o.dump();
 }
@@ -2555,25 +2547,19 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
                 }
         }
     }
-    if (o.contains("anims") && o["anims"].is_object())
-        for (auto& [slot, ks] : o["anims"].items()) {
-            if (!ks.is_array()) continue;
-            Animation a;
-            for (auto& jk : ks) {
-                if (!jk.is_object()) continue;
-                AnimKey k;
-                k.t = std::max(0.0, opt<double>(jk, "t", 0.0));
-                if (jk.contains("firing")) readHand(jk["firing"], k.firing, "firing");
-                if (jk.contains("support")) readHand(jk["support"], k.support, "support");
-                k.gripF = opt<bool>(jk, "gripF", false); k.gripS = opt<bool>(jk, "gripS", false);
-                k.event = opt<std::string>(jk, "event", "");
-                k.turn = opt<double>(jk, "turn", -1.0);
-                if (jk.contains("gun") && jk["gun"].is_array() && jk["gun"].size() == 6)
-                    for (int q = 0; q < 6; q++) k.gun[q] = jk["gun"][q].get<double>();
-                a.keys.push_back(k);
-            }
-            std::stable_sort(a.keys.begin(), a.keys.end(), [](const AnimKey& x, const AnimKey& y) { return x.t < y.t; });
-            if (!a.keys.empty()) d.anims[slot] = a;
+    // (0.10.36) older blueprints' hand-keyed "anims" aren't read: the moves are made by the game now
+    if (o.contains("moves") && o["moves"].is_object())
+        for (auto& [slot, jm] : o["moves"].items()) {
+            if (!jm.is_object()) continue;
+            MoveTweak m;
+            m.kind = opt<std::string>(jm, "kind", "");
+            if (jm.contains("spots") && jm["spots"].is_object())
+                for (auto& [k, v] : jm["spots"].items())
+                    if (v.is_array() && v.size() == 3 && v[0].is_number() && v[1].is_number() && v[2].is_number())
+                        m.spots[k] = {v[0].get<double>(), v[1].get<double>(), v[2].get<double>()};
+            if (jm.contains("set") && jm["set"].is_object())
+                for (auto& [k, v] : jm["set"].items()) if (v.is_number()) m.set[k] = v.get<double>();
+            if (!m.empty()) d.moves[slot] = m;
         }
     if (!(o.contains("pose") && o["pose"].is_object()) && o.contains("grips") && o["grips"].is_array()) {  // grip markers (dev22-23): the first of each kind
         for (auto& jg : o["grips"]) {
@@ -2588,20 +2574,13 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
         }
     }
     {   // (0.10.27) a support hand left as the game put it on a fore-end (stood on its side, the fingers hooked over the
-        // top) now cradles it, as a rifle's fore-end is held; so do the animation keys that kept that same hold. A hand
-        // the player turned, rolled, lifted or posed the fingers of stays as it was.
+        // top) now cradles it, as a rifle's fore-end is held. A hand the player turned, rolled, lifted or posed the
+        // fingers of stays as it was.
         HandHold& s = d.pose.support;
         double a = std::fmod(std::fabs(s.angle), 180.0);
         bool saidSo = o.contains("pose") && o["pose"].is_object() && o["pose"].contains("support") &&
                       o["pose"]["support"].is_object() && o["pose"]["support"].contains("cradle");   // (saved from 0.10.27 on)
         if (!saidSo && s.on && s.under && !s.cradle && (a < 1 || a > 179) && s.twist == 0 && s.dz == 0 && s.elbow == 0 && !s.digitsSet) {
-            HandHold old = s;
-            auto same = [&](const HandHold& k) {
-                return k.on && k.under && !k.cradle && !k.digitsSet && k.part == old.part && std::fabs(k.at.x - old.at.x) < 0.01 &&
-                       std::fabs(k.at.y - old.at.y) < 0.01 && std::fabs(k.angle - old.angle) < 0.01 && k.twist == 0 && k.dz == 0 && k.elbow == 0;
-            };
-            for (auto& [slot, an] : d.anims)
-                for (auto& k : an.keys) if (same(k.support)) { k.support.cradle = true; k.support.under = false; }
             s.cradle = true; s.under = false;
         }
     }

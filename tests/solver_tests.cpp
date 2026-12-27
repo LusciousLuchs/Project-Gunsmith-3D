@@ -2,7 +2,7 @@
 #include "solver.hpp"
 #include "scale.hpp"
 #include "heat.hpp"
-#include "autoanim.hpp"
+#include "moves.hpp"
 #include "shotsound.hpp"
 #include "npc.hpp"
 #include "career.hpp"
@@ -54,6 +54,12 @@ static int failures = 0;
     } while (0)
 
 #include <cstdarg>
+// (0.10.36) the hands' move for a job (core moves.hpp), played through the physics until it's done (or `most` seconds)
+static bool playMove(sim::Sim& S, const std::string& slot, double most = 6) {
+    if (!sim::playAnim(S, slot)) return false;
+    for (int i = 0; i < most * 100 && sim::animPlaying(S); i++) sim::run(S, 0.01);
+    return true;
+}
 static const char* TextFmt(const char* f, ...) {   // (a formatted check message; a few kept so several can be in flight)
     static char buf[4][256]; static int k = 0;
     char* b = buf[k++ & 3];
@@ -1810,10 +1816,8 @@ static void stripperClipLoad() {
     sim::Body* B = S->BR->root ? S->BR->root : S->BR;
     double gap0 = sim::breechGap(*S);
     // the bolt drawn back by hand as far as it goes
-    sim::playAnim(*S, "x");   // (nothing)
-    Animation wa = sim::autoWorkAction(*S);
-    S->design.anims["work_action"] = wa;
-    sim::playAnim(*S, "work_action", true);
+    CHECK(!sim::playAnim(*S, "x"), "a job that isn't one has no move");
+    sim::playAnim(*S, "work_action");
     int got = 0; double most = 0;
     for (int i = 0; i < 400 && sim::animPlaying(*S); i++) { sim::run(*S, 0.01); most = std::max(most, sim::breechGap(*S)); if (!got) got = sim::stripClip(*S); }
     sim::run(*S, 0.5);
@@ -1823,10 +1827,19 @@ static void stripperClipLoad() {
     CHECK(got == 5, "open, a whole clip goes in");
     CHECK(S->chambered, "closed on the top round");
     (void)B;
-    AutoAnimReport R;
-    Animation a = autoAnimate(st, "reload", &R);
-    std::printf("  auto clip reload: %s (%d keys, clips %d)\n", R.note.c_str(), (int)a.keys.size(), R.clipsAfter);
-    CHECK(R.ok, "the made reload strips a clip in and chambers a round");
+    {   // the reload move: the bolt opened, a clip set over the magazine and stripped in, the bolt shut on the top round
+        auto T = sim::build(st); sim::run(*T, 0.2);
+        sim::Body* m = sim::seatedMag(*T);
+        moves::Gun g = moves::read(*T);
+        int kind = moves::chosen(st, g, "reload");
+        if (m) { m->rounds = 0; } T->chambered = false;
+        bool played = playMove(*T, "reload", 10);
+        sim::run(*T, 0.3);
+        std::printf("  clip reload move: %s, played %d, magazine %d, chambered %d, malf %s\n", kind >= 0 ? moves::kindInfo(kind).name : "none", (int)played,
+                    m ? m->rounds : -1, (int)T->chambered, sim::malfName(T->malf));
+        CHECK(kind == moves::CLIP, "a magazine fed by stripper clips reloads with the clip move");
+        CHECK(played && m && m->rounds >= 3 && T->chambered, "the clip move strips a clip in and chambers a round");
+    }
 }
 // (0.10.20) no animation (the bench's R): the clip seated over the magazine and stripped round by round, then thrown
 static void stripperClipBench() {
@@ -1837,8 +1850,7 @@ static void stripperClipBench() {
     if (!M) { CHECK(false, "the bolt rifle has a magazine"); return; }
     M->rounds = 0; S->chambered = false;
     CHECK(sim::benchStrip(*S) == 0, "no clip seats while the bolt is shut");
-    S->design.anims["work_action"] = sim::autoWorkAction(*S);
-    sim::playAnim(*S, "work_action", true);
+    sim::playAnim(*S, "work_action");
     int n = 0;
     for (int i = 0; i < 400 && sim::animPlaying(*S) && !n; i++) { sim::run(*S, 0.01); n = sim::benchStrip(*S); }
     int seated = sim::clipSeatedLeft(*S), at0 = M->rounds;
@@ -1860,7 +1872,6 @@ static void stripperClipAnim() {
     k.t = 0.4; k.event = "strip"; an.keys.push_back(k);
     k.t = 1.4; k.event = ""; an.keys.push_back(k);
     k.t = 1.6; k.event = "clipout"; an.keys.push_back(k);
-    st.anims["reload"] = an;
     CHECK(clipAt(st, an, 0.1) == -1 && clipAt(st, an, 0.3) == 5 && clipAt(st, an, 0.9) == 3 && clipAt(st, an, 1.5) == 0 && clipAt(st, an, 1.7) == -1,
           "the editor's clip: none, five, three halfway through stripping, empty, gone");
     auto S = sim::build(st); sim::run(*S, 0.1);
@@ -1870,7 +1881,7 @@ static void stripperClipAnim() {
     auto inMag = [&]() { return M->rounds; };   // (the top round under the lips isn't counted, as fillMagazines counts it)
     M->rounds = 0;
     int base = 0;
-    CHECK(sim::playAnim(*S, "reload"), "the reload animation plays");
+    CHECK(sim::playAnimation(*S, an, "reload"), "the clip keys play");
     sim::run(*S, 0.3);
     int inHand = sim::clipInHand(*S), at03 = inMag() - base;
     sim::run(*S, 0.6);   // t 0.9: halfway through the stripping
@@ -1886,10 +1897,8 @@ static void stripperClipAnim() {
     CHECK(after == 5 && afterClip == 0, "all five in by the next key, the clip empty (still in its guides)");
     CHECK(out && sim::clipInHand(*S) == -1 && sim::clipSeatedLeft(*S) == -1, "the empty clip is thrown away");
     M->rounds = M->d->magCap - 2;   // nearly full: only two fit, the rest stay on the clip
-    sim::playAnim(*S, "reload"); sim::run(*S, 1.5);
+    sim::playAnimation(*S, an, "reload"); sim::run(*S, 1.5);
     CHECK(inMag() == M->d->magCap && sim::clipSeatedLeft(*S) == 3, "a nearly full magazine takes what fits");
-    Design back; designFromJson(designToJson(st), back);
-    CHECK(back.anims["reload"].keys.size() == 4 && back.anims["reload"].keys[1].event == "strip", "the clip keys save and load");
 }
 
 static void beltsAndClips() {
@@ -2180,9 +2189,6 @@ static void handAnimations() {
     };
     Animation rack;
     rack.keys = {key(0.25, {30, 14}, true), key(0.45, {-8, 14}, true), key(0.5, {-8, 14}, false)};   // grip, pull back, let go
-    d.anims["clear_jam"] = rack;
-    Design back; designFromJson(designToJson(d), back);
-    CHECK(back.anims.count("clear_jam") && back.anims["clear_jam"].keys.size() == 3 && back.anims["clear_jam"].keys[0].gripS, "an animation is saved with the gun");
     AnimHands mid = animAt(d, rack, 0.35);
     CHECK(mid.support.on && mid.support.at.x < 30 && mid.support.at.x > -8 && mid.gripS, "between keys the hand is on its way, still gripping");
     AnimHands a0 = animAt(d, rack, 0.3), a1 = animAt(d, rack, 0.4);
@@ -2190,7 +2196,7 @@ static void handAnimations() {
     auto S = sim::build(d);
     sim::run(*S, 0.3);
     CHECK(!S->chambered, "it starts with the chamber empty");
-    CHECK(!sim::playAnim(*S, "inspect") && sim::playAnim(*S, "clear_jam"), "an empty slot doesn't play; a recorded one does");
+    CHECK(!sim::playAnim(*S, "nothing") && sim::playAnimation(*S, rack, "clear_jam"), "a job with no move doesn't play; keys do");
     double furthest = 0;
     for (int i = 0; i < 160 && sim::animPlaying(*S); i++) {
         sim::run(*S, 0.005);
@@ -2202,30 +2208,27 @@ static void handAnimations() {
     // racking a loaded gun by hand: the live round comes out and falls through the action without knocking the next
     // one down into the magazine, so the slide still picks it up
     Design ld = loadPreset("blowback");
-    ld.anims["clear_jam"] = rack;
     auto L = sim::build(ld);
     sim::run(*L, 0.3);
-    sim::playAnim(*L, "clear_jam");
+    sim::playAnimation(*L, rack, "clear_jam");
     while (sim::animPlaying(*L)) sim::run(*L, 0.01);
     sim::run(*L, 0.4);
     int out = 0;
     for (auto& b : L->bodies) if (b.isRound && !b.isCase && !b.gone && b.rs == sim::RS::Loose) out++;
     CHECK(out == 1 && L->chambered && L->malf == sim::Malf::None, "racking a loaded gun by hand throws the live round out and chambers the next");
-    // working the action without an animation: worked out from the parts, the way the reliability test works it
+    // working the action with the game's move: worked out from the parts, the way the reliability test works it
     for (const char* P : {"boltaction", "pumpshotgun", "blowback"}) {
         auto B = sim::build(loadPreset(P));
         sim::run(*B, 0.3);
         sim::setKey(*B, "fire", true); sim::run(*B, 0.05); sim::setKey(*B, "fire", false); sim::run(*B, 0.4);
-        Animation au = sim::autoWorkAction(*B);
-        B->design.anims["auto"] = au;
         sim::Body* bolt = B->BR->root ? B->BR->root : B->BR;
         double turned = 0;
-        sim::playAnim(*B, "auto");
-        while (sim::animPlaying(*B)) { sim::run(*B, 0.005); turned = std::max(turned, std::fabs(bolt->roll)); }
+        bool played = sim::playAnim(*B, "work_action");
+        for (int i = 0; i < 1600 && sim::animPlaying(*B); i++) { sim::run(*B, 0.005); turned = std::max(turned, std::fabs(bolt->roll)); }
         sim::run(*B, 0.4);
         bool turns = std::string(P) == "boltaction";
-        CHECK(!au.keys.empty() && B->chambered && !B->spent && B->malf == sim::Malf::None && (!turns || turned > 80 * 3.14159 / 180),
-              (std::string("worked by hand without an animation, the ") + P + (turns ? " (its bolt turned up and down)" : "") + " has a fresh round in").c_str());
+        CHECK(played && B->chambered && !B->spent && B->malf == sim::Malf::None && (!turns || turned > 80 * 3.14159 / 180),
+              (std::string("the work-the-action move on the ") + P + (turns ? " (its bolt turned up and down)" : "") + " puts a fresh round in").c_str());
     }
     {   // a key's turn: eased between keys, only while the hand grips
         Animation t;
@@ -2235,8 +2238,14 @@ static void handAnimations() {
         double mid = animAt(d, t, 0.3).turn;
         CHECK(mid > 30 && mid < 60 && animAt(d, t, 0.45).turn < 0, "a bolt's turn eases between keys, and stops when the hand lets go");
     }
-    Design old; designFromJson(designToJson(loadPreset("pump")), old);
-    CHECK(old.anims.empty(), "older guns have no animations: the plain actions happen");
+    {   // (0.10.36) an older blueprint's hand-keyed animations are left out: the game's moves take their place
+        std::string js = designToJson(loadPreset("pump"));
+        size_t at = js.rfind('}');
+        js.insert(at, ",\"anims\":{\"reload\":{\"keys\":[{\"t\":0.3}]}}");
+        Design old;
+        bool ok = designFromJson(js, old);
+        CHECK(ok && old.moves.empty() && designToJson(old).find("\"anims\"") == std::string::npos, "an older gun's keyed animations aren't read (the game's moves are used)");
+    }
 }
 static void benchBugs() {
     std::printf("Playtest bugs (0.2.1)\n");
@@ -2393,30 +2402,22 @@ static void poseAndGunMoves() {
     CHECK(std::fabs(back.pose.hold[HOLD_AIM].pocket[0] + 70) < 1e-9 && std::fabs(back.pose.hold[HOLD_AIM].pocket[1] + 150) < 1e-9, "a moved shoulder pocket is saved");
     BodyHold def;
     CHECK(def.pocket[0] == -90 && def.pocket[1] == -120 && def.pocket[2] == 25, "an unmoved pocket is where it always was");
-    // the gun moved in an animation: saved, eased in from the hold and back to it
+    // the gun moved by a move's keys: eased in from the hold and back to it
     Animation a;
     AnimKey k; k.t = 1.0; k.firing = d.pose.firing; k.support = d.pose.support; k.gun[1] = 80; k.gun[4] = -40;
     a.keys = {k};
     AnimKey k2 = k; k2.t = 5.0; k2.gun[1] = 60;
     a.keys.push_back(k2);
-    d.anims["inspect"] = a;
-    designFromJson(designToJson(d), back);
-    CHECK(back.anims.count("inspect") && back.anims["inspect"].keys.size() == 2 && std::fabs(back.anims["inspect"].keys[0].gun[4] + 40) < 1e-9, "the gun's place at a key is saved");
     CHECK(animLength(a) > 5.0, "an animation can run past 2 seconds");
     AnimHands h0 = animAt(d, a, 0), h1 = animAt(d, a, 1.0), hh = animAt(d, a, 0.5), he = animAt(d, a, animLength(a));
     CHECK(!gunMoved(h0.gun) && !gunMoved(he.gun), "it starts and ends in the hold");
     CHECK(std::fabs(h1.gun[1] - 80) < 1e-6 && hh.gun[1] > 5 && hh.gun[1] < 80, "it passes through the key, on its way between");
-    Animation ins = defaultInspect(d);
-    CHECK(!ins.keys.empty() && gunMoved(ins.keys[0].gun), "a gun with no inspect animation is still looked over");
-    // editing: past the last key the hands, their grip and the gun stay where it left them (played, they go back)
-    AnimKey k3 = k2; k3.t = 6.0; k3.firing.at.x += 30; k3.gripF = true; k3.turn = 45;
-    Animation e = a; e.keys.push_back(k3);
-    AnimHands pe = animAt(d, e, 6.3), ee = animEditAt(d, e, 6.3), ee2 = animEditAt(d, e, 9.0), em = animEditAt(d, e, 5.5), pm = animAt(d, e, 5.5);
-    CHECK(std::fabs(ee.firing.at.x - k3.firing.at.x) < 1e-6 && std::fabs(ee2.firing.at.x - k3.firing.at.x) < 1e-6 && std::fabs(ee2.gun[1] - 60) < 1e-6 &&
-          ee2.gripF && std::fabs(ee2.turn - 45) < 1e-6, "editing past the last key, the hands, their grip and the gun stay where it left them");
-    CHECK(std::fabs(pe.firing.at.x - k3.firing.at.x) > 1 && !pe.gripF, "played, the hands go back to the hold after the last key");
-    CHECK(std::fabs(em.firing.at.x - pm.firing.at.x) < 1e-9 && std::fabs(em.gun[1] - pm.gun[1]) < 1e-9, "between keys, editing shows what plays");
-    std::printf("  animation editing: past the last key x %.1f (key %.1f), played %.1f\n", ee.firing.at.x, k3.firing.at.x, pe.firing.at.x);
+    {   // the look-it-over move: the gun brought up and turned, back in the hold at the end
+        Animation ins = moves::make(d, moves::read(d), "inspect");
+        bool turned = false;
+        for (auto& q : ins.keys) turned |= std::fabs(q.gun[4]) > 20;
+        CHECK(!ins.keys.empty() && gunMoved(ins.keys[0].gun) && turned && !gunMoved(ins.keys.back().gun), "every gun is looked over: brought up, turned, and back");
+    }
 }
 // a free piston beside a rifle bore, pushed by a gas port: what it gets from one shot
 static double gasShot(const char* cart, double barrel, double at, double port, double pdia, double stroke, double mass) {
@@ -2989,28 +2990,30 @@ static void alphaTenChecks() {
             CHECK(std::fabs(v - vol) < vol * 0.2, ("leaned " + std::to_string((int)deg) + " degrees: the physics keeps its volume").c_str());
         }
     }
-    // ---- a stripper clip loaded by the quick reload R plays on a gun with no reload of its own
+    // ---- a stripper clip loaded by R (the clip move)
     {
         Design st = loadPreset("boltaction");
         for (auto& b : st.bodies) if (b.magazine) { b.clip = "stripper"; b.clipSize = 5; }
         auto S = sim::build(st); sim::run(*S, 0.2);
         sim::Body* M = sim::seatedMag(*S);
         if (M) { M->rounds = 0; S->chambered = false; }
-        Animation q = quickClipReload(st, *S);
-        S->design.anims["auto:clip"] = q;
-        bool played = !q.keys.empty() && sim::playAnim(*S, "auto:clip");
-        for (int i = 0; i < 800 && sim::animPlaying(*S); i++) sim::run(*S, 0.01);
+        bool played = playMove(*S, "reload", 8);
         sim::run(*S, 0.5);
         int in = M ? M->rounds : 0;
-        std::printf("  quick clip reload: %zu keys, %d in the magazine, chambered %d, gap %.1f\n", q.keys.size(), in, (int)S->chambered, sim::breechGap(*S));
-        CHECK(played && (in + (S->chambered ? 1 : 0)) >= 4, "R's quick clip reload strips a clip into the magazine");
+        std::printf("  clip reload: %d in the magazine, chambered %d, gap %.1f\n", in, (int)S->chambered, sim::breechGap(*S));
+        CHECK(played && (in + (S->chambered ? 1 : 0)) >= 4, "R's clip reload strips a clip into the magazine");
         CHECK(sim::breechGap(*S) < 2, "...and closes the bolt");
     }
-    // ---- a gun loaded by hand gets a reload made for it
+    // ---- a gun loaded by hand reloads by hand
     {
-        AutoAnimReport R; Animation a = autoAnimate(loadPreset("single"), "reload", &R);
-        std::printf("  single-shot reload: %s (%zu keys)\n", R.note.c_str(), a.keys.size());
-        CHECK(R.ok && !a.keys.empty(), "a single-shot gets a hand-loading reload that works");
+        Design sg = loadPreset("single");
+        auto S = sim::build(sg); sim::run(*S, 0.2);
+        S->chambered = false;
+        int kind = moves::chosen(sg, moves::read(*S), "reload");
+        bool played = playMove(*S, "reload", 8);
+        sim::run(*S, 0.4);
+        std::printf("  single-shot reload: %s, chambered %d\n", kind >= 0 ? moves::kindInfo(kind).name : "none", (int)S->chambered);
+        CHECK(kind == moves::LOAD && played && S->chambered, "a single-shot's reload opens it, pushes a round in and closes it");
     }
     // ---- held open: a hand pulling the slide back past the catch lets it go
     {
@@ -3051,9 +3054,7 @@ static int shotsFromOneMagazine(const Design& d) {
     auto S = sim::build(d);
     sim::fillMagazines(*S);
     sim::run(*S, 0.3);
-    Animation wa = sim::autoWorkAction(*S);   // a round into the chamber
-    S->design.anims["auto:work"] = wa;
-    sim::playAnim(*S, "auto:work", true);
+    sim::playAnim(*S, "work_action");   // (the hands work the action: a round into the chamber)
     for (int i = 0; i < 600 && sim::animPlaying(*S); i++) sim::run(*S, 0.01);
     sim::run(*S, 0.3);
     int misses = 0;
@@ -3148,9 +3149,7 @@ static void actionLessonTests() {
                 }
             }
             if (hand) {   // worked by hand: open it, drop a round in, close it
-                Animation wa = sim::autoWorkAction(*S);
-                S->design.anims["auto:work"] = wa;
-                sim::playAnim(*S, "auto:work", true);
+                sim::playAnim(*S, "work_action");   // (the hands work the action: a round into the chamber)
                 bool loaded = false;
                 for (int i = 0; i < 600 && sim::animPlaying(*S); i++) {
                     sim::run(*S, 0.01);
@@ -3212,9 +3211,7 @@ static void gunLessonTests() {
                 }
             }
             if (hand) {
-                Animation wa = sim::autoWorkAction(*S);
-                S->design.anims["auto:work"] = wa;
-                sim::playAnim(*S, "auto:work", true);
+                sim::playAnim(*S, "work_action");   // (the hands work the action: a round into the chamber)
                 for (int i = 0; i < 600 && sim::animPlaying(*S); i++) {
                     for (int q = 0; q < 10; q++) {
                     sim::run(*S, 0.001); widest = std::max(widest, sim::breechGap(*S));
@@ -3848,13 +3845,14 @@ static void armFreedom() {
     k1.support.on = false; k1.support.free = true; k1.support.pos[0] = -120; k1.support.pos[1] = -470; k1.support.pos[2] = -170; k1.support.twist = 30;
     k1.firing.elbow = 40; k1.firing.dz = 6;
     AnimKey k2 = k1; k2.t = 1.3; k2.support = d.pose.support;
-    d.anims["reload"].keys = {k1, k2};
+    Animation an; an.keys = {k1, k2};
+    Design placed = d; placed.pose.support = k1.support; placed.pose.firing = k1.firing;
     Design r;
-    CHECK(designFromJson(designToJson(d, true), r), "a gun with placed hands loads");
-    const AnimKey& rk = r.anims["reload"].keys[0];
+    CHECK(designFromJson(designToJson(placed, true), r), "a gun with placed hands loads");
+    const Pose& rk = r.pose;
     CHECK(rk.support.free && !rk.support.on && rk.support.pos[1] == -470 && rk.support.twist == 30, "a hand placed off the gun keeps its place and roll");
     CHECK(rk.firing.elbow == 40 && rk.firing.dz == 6 && rk.firing.on, "the elbow's swing and the hand's lift are kept");
-    AnimHands h = animAt(r, r.anims["reload"], 0.3);
+    AnimHands h = animAt(d, an, 0.3);
     CHECK(h.uS > 0 && h.uS < 1 && h.toS.free, "on its way off the gun, the support hand is between the gun and its place");
     CHECK(h.firing.elbow > 0 && h.firing.elbow < 40, "the elbow swings smoothly toward its key");
     // older blueprints: no new fields, nothing changes
@@ -4469,7 +4467,7 @@ static void cheatsTest() {
         auto S = sim::build(loadPreset("boltaction"));
         sim::run(*S, 0.2);
         if (S->magTmpl) { sim::quickReload(*S); sim::run(*S, 0.2); }
-        S->design.anims["w"] = sim::autoWorkAction(*S); sim::playAnim(*S, "w"); sim::run(*S, 2.5);
+        sim::playAnim(*S, "work_action"); sim::run(*S, 2.5);
         int shots0 = S->shots;
         for (int i = 0; i < 6; i++) {
             sim::setKey(*S, "fire", true); S->pressed = S->trigger = true; sim::run(*S, 0.08);
@@ -5182,47 +5180,122 @@ static void shotSounds() {
     CHECK(actionMix(1.0, -1).pitch < actionMix(0.1, -1).pitch && actionMix(0.25, 8).gain > actionMix(0.25, 1).gain, "heavier parts deeper, faster louder");
 }
 
-// Several versions of one animation: the game picks one at random each time; an exact play takes that one; saved
-static void animVersionsTest() {
-    std::printf("\n== animation versions\n");
-    Design d = loadPreset("blowback");
-    AnimKey k; k.t = 0.3; k.firing = d.pose.firing; k.support = d.pose.support;
-    d.anims["reload"].keys = {k};
-    std::string v2 = newAnimVersion(d, "reload");
-    d.anims[v2].keys = {k, k}; d.anims[v2].keys[1].t = 0.6;
-    std::string v3 = newAnimVersion(d, "reload");
-    d.anims[v3] = Animation{};   // (empty: left out)
-    CHECK(v2 == "reload~2" && v3 == "reload~3" && animVersions(d, "reload~3").size() == 3 && animBase(v3) == "reload", "versions are named and listed in order");
-    CHECK(animSlotName(d, v2) == "Reload (2)", "a version is named after its animation");
-    auto S = sim::build(d);
-    int got1 = 0, got2 = 0, other = 0;
-    for (int i = 0; i < 200; i++) {
-        sim::playAnim(*S, "reload");
-        if (S->animSlot == "reload") got1++; else if (S->animSlot == v2) got2++; else other++;
+// (0.10.36, the owner's: "a series of generic reloads ... rather than having them manually keyed, and have it so that
+// the player can adjust the positions"; and Spore's way: moves made once against generic parts, fitted to any body):
+// the game's moves on the examples, through the physics
+static void movesTest() {
+    std::printf("\n== the hands' moves\n");
+    auto gapOf = [](sim::Sim& S) { return sim::breechGap(S); };
+    // ---- the action worked by the game's move on every example that has one: it opens as far as the reliability
+    // test opens it, and it comes home with a round in
+    for (const char* key : {"blowback", "tilting", "boltaction", "pumpshotgun", "gaspistol", "longrecoil", "belted", "derringer", "straightpull", "single"}) {
+        Design d = loadPreset(key);
+        auto S = sim::build(d); sim::run(*S, 0.3);
+        moves::Gun g = moves::read(*S);
+        int kind = moves::chosen(d, g, "work_action");
+        if (kind < 0) { std::printf("  %s: no action to work\n", key); continue; }
+        sim::setKey(*S, "fire", true); sim::run(*S, 0.05); sim::setKey(*S, "fire", false); sim::run(*S, 0.5);
+        S->malf = sim::Malf::None;
+        bool chambered0 = S->chambered;
+        double most = 0;
+        bool played = sim::playAnim(*S, "work_action");
+        int steps = 0;
+        for (; steps < 1200 && sim::animPlaying(*S); steps++) { sim::run(*S, 0.005); most = std::max(most, gapOf(*S)); }
+        sim::run(*S, 0.5);
+        std::printf("  %-12s %-22s stroke %5.1f mm: opened %5.1f mm in %.2f s, home %d, chambered %d->%d, malf %s\n", key, moves::kindInfo(kind).name, g.stroke, most,
+                    steps * 0.005, (int)sim::inBattery(*S), (int)chambered0, (int)S->chambered, sim::malfName(S->malf));
+        // (the long-recoil example's bolt only parts from its barrel under recoil, its catch holding the bolt as the barrel
+        // runs home: a hand draws both back together, the same as the reliability test's hand did)
+        if (std::string(key) == "longrecoil") std::printf("  (long recoil: bolt and barrel come back together by hand)\n");
+        else if (kind == moves::SWING) CHECK(played && most >= d.breech.cart.oal * 0.4, TextFmt("%s: the %s move swings it open", key, moves::kindInfo(kind).name));
+        else CHECK(played && most >= std::min(g.stroke * 0.85, d.breech.cart.oal + 2), TextFmt("%s: the %s move opens it far enough to feed", key, moves::kindInfo(kind).name));
+        CHECK(sim::inBattery(*S), TextFmt("%s: it comes home", key));
     }
-    std::printf("  (200 reloads: version 1 x%d, version 2 x%d, the empty one x%d)\n", got1, got2, other);
-    CHECK(got1 > 60 && got2 > 60 && other == 0, "each reload picks one of the recorded versions at random, never an empty one");
-    sim::playAnim(*S, v2, true);
-    CHECK(S->animSlot == v2, "playing one version exactly (the editor's Play) plays that one");
-    Design back; designFromJson(designToJson(d), back);
-    CHECK(back.anims.count(v2) && back.anims[v2].keys.size() == 2, "versions are saved with the gun");
+    // ---- a magazine changed by the game's move: the old one out, a fresh one in; empty, the slide goes forward on a round
+    for (const char* key : {"blowback", "tilting", "gaspistol"}) {
+        Design d = loadPreset(key);
+        auto S = sim::build(d); sim::run(*S, 0.3);
+        moves::Gun g = moves::read(*S);
+        CHECK(moves::chosen(d, g, "reload") == moves::MAG, TextFmt("%s: a gun with a magazine well changes the magazine", key));
+        sim::Body* M = sim::seatedMag(*S);
+        if (M) M->rounds = 2;
+        bool played = playMove(*S, "reload");
+        sim::Body* N = sim::seatedMag(*S);
+        std::printf("  %-10s reload: played %d, seated %d with %d rounds (cap %d)\n", key, (int)played, N != nullptr, N ? N->rounds : -1, g.cap);
+        CHECK(played && N && N != M && N->rounds >= g.cap - 1, TextFmt("%s: the reload move seats a fresh magazine", key));
+        // empty: the magazine and the chamber, then the empty reload
+        if (N) N->rounds = 0;
+        S->chambered = false;
+        played = playMove(*S, "reload_empty");
+        sim::run(*S, 0.4);
+        std::printf("  %-10s empty reload: played %d, chambered %d, malf %s\n", key, (int)played, (int)S->chambered, sim::malfName(S->malf));
+        CHECK(played && S->chambered, TextFmt("%s: the empty reload chambers a round", key));
+    }
+    // ---- hand loading: rounds pushed in one at a time
+    for (const char* key : {"pumpshotgun", "single"}) {
+        Design d = loadPreset(key);
+        auto S = sim::build(d); sim::run(*S, 0.3);
+        moves::Gun g = moves::read(*S);
+        int kind = moves::chosen(d, g, "reload");
+        for (auto& b : S->bodies) if (b.builtInMag) b.rounds = 0;
+        S->chambered = false;
+        bool played = playMove(*S, "reload", 12);
+        sim::run(*S, 0.4);
+        int in = 0; for (auto& b : S->bodies) if (b.builtInMag && !b.gone) in += b.rounds;
+        std::printf("  %-12s %s: played %d, %d in the magazine, chambered %d\n", key, kind >= 0 ? moves::kindInfo(kind).name : "none", (int)played, in, (int)S->chambered);
+        CHECK(kind == moves::LOAD && played && (in > 0 || S->chambered), TextFmt("%s: loaded by hand, round by round", key));
+    }
+    // ---- muzzle loaders and cylinders keep their own way; inspect fits everything
+    {
+        Design m = loadPreset("musket");
+        moves::Gun gm = moves::read(m);
+        CHECK(moves::chosen(m, gm, "reload") < 0 && !moves::describe(m, gm, "reload").empty(), "a muzzle loader's reload is its loading steps, and it says so");
+        Design r = loadPreset("revolver");
+        CHECK(moves::chosen(r, moves::read(r), "inspect") == moves::INSPECT, "every gun can be looked over");
+    }
+    // ---- the player's changes: a spot moved goes into the keys, follows the gun when it's moved, and is saved
+    {
+        Design d = loadPreset("blowback");
+        moves::Gun g = moves::read(d);
+        auto sp = moves::spots(d, g, "work_action");
+        CHECK(!sp.empty() && sp[0].key == "grab", "the slide's grab is a spot the player can move");
+        Animation a0 = moves::make(d, g, "work_action");
+        d.moves["work_action"].spots["grab"] = {-6, 2, 0};
+        d.moves["work_action"].set["back"] = 8;
+        Animation a1 = moves::make(d, g, "work_action");
+        double dx = 1e9;
+        for (size_t i = 0; i < a0.keys.size() && i < a1.keys.size(); i++)
+            if (a0.keys[i].gripS && a1.keys[i].gripS) { dx = a1.keys[i].support.at.x - a0.keys[i].support.at.x; break; }
+            else if (a0.keys[i].gripF && a1.keys[i].gripF) { dx = a1.keys[i].firing.at.x - a0.keys[i].firing.at.x; break; }
+        std::printf("  the grab moved 6 mm back: the gripping key moved %.1f mm\n", dx);
+        CHECK(std::fabs(dx + 6) < 0.6, "a moved spot moves the hand there");
+        Design back;
+        CHECK(designFromJson(designToJson(d), back) && back.moves.count("work_action") && std::fabs(back.moves["work_action"].spots["grab"][0] + 6) < 1e-9 &&
+                  std::fabs(back.moves["work_action"].set["back"] - 8) < 1e-9, "the player's changes are saved with the gun");
+        d.moves["reload"].kind = "clip";   // a move that doesn't suit this gun is ignored
+        CHECK(moves::chosen(d, g, "reload") == moves::MAG, "a move picked that doesn't suit the gun falls back to the game's pick");
+        CHECK(designToJson(loadPreset("blowback")).find("\"moves\"") == std::string::npos, "a gun nobody changed saves no moves");
+        // moved: the guess follows the gun, the nudge stays the nudge
+        Design mv = loadPreset("blowback");
+        translateDesign(mv, 25, 0);
+        moves::Gun g2 = moves::read(mv);
+        auto s2 = moves::spots(mv, g2, "work_action");
+        CHECK(!s2.empty() && std::fabs(s2[0].guess.x - sp[0].guess.x - 25) < 1, "moving the whole gun moves the guessed spot with it");
+        auto setsN = moves::settings(d, g, "work_action");
+        CHECK(!setsN.empty(), "the move has settings to nudge");
+    }
+    // ---- the speed setting: quicker moves finish sooner
+    {
+        Design d = loadPreset("blowback");
+        moves::Gun g = moves::read(d);
+        auto lastKey = [](const Animation& a) { return a.keys.empty() ? 0.0 : a.keys.back().t; };   // (the way back to the hold after it isn't the move's)
+        double t1 = lastKey(moves::make(d, g, "reload"));
+        d.moves["reload"].set["speed"] = 2;
+        double t2 = lastKey(moves::make(d, g, "reload"));
+        std::printf("  reload: %.2f s, at twice the speed %.2f s\n", t1, t2);
+        CHECK(t2 < t1 * 0.6, "twice the speed takes about half the time");
+    }
 }
-// "Make it for me": the blowback's work-the-action and reload made with the hands kept clear of the gun, checked in the
-// physics; a hand keyed on a moving part holds that part, one dropped on the frame takes the action under it
-static void autoAnimTest() {
-    std::printf("\n== auto animations\n");
-    Design d = loadPreset("blowback");
-    AutoAnimReport r; Animation a = autoAnimate(d, "work_action", &r);
-    std::printf("  (work the action: %zu keys, clips %d -> %d, opens %.1f of %.1f mm)\n", a.keys.size(), r.clipsBefore, r.clipsAfter, r.opened, r.needed);
-    CHECK(r.ok && r.opened >= r.needed * 0.9 && !a.keys.empty(), "the made work-the-action opens the slide as far as the plain way, and it comes home");
-    CHECK(r.clipsBefore > 0 && r.clipsAfter == 0, "the plain way's hand goes through the gun; the made one stays clear");
-    AutoAnimReport r2; Animation b = autoAnimate(d, "reload", &r2);
-    CHECK(r2.ok && !b.keys.empty(), "the made reload puts a fresh magazine in");
-    AutoAnimReport r3; autoAnimate(loadPreset("revolver"), "reload", &r3);
-    CHECK(!r3.ok && !r3.note.empty(), "a gun with no magazine says so instead");
-}
-
-
 // (0.8.58) the hand's skin is one smooth closed surface; a knuckle can be placed on its own
 // (0.10.27) a rifle's support hand under the fore-end: palm up, the fingers up the far side, the thumb along the near side,
 // the elbow down; hands built the right way round; older blueprints' untouched holds upgraded, chosen ones kept
@@ -5285,19 +5358,16 @@ static void cradleHoldTest() {
         elbowPole(side, -1, plain);
         CHECK(pole[1] < -0.9 && std::fabs(pole[2]) < std::fabs(plain[2]), (std::string(pr) + ": the elbow is kept down under the gun, not out to the side").c_str());
     }
-    // older blueprints: a support hand left as the game put it on a fore-end becomes a cradle (with its animation keys);
+    // older blueprints: a support hand left as the game put it on a fore-end becomes a cradle;
     // one the player put on the side (saved from now on) or turned stays as it was
     {
         Design d = loadPreset("boltaction");
         d.pose.support.cradle = false; d.pose.support.under = true;
-        AnimKey k; k.t = 0.5; k.support = d.pose.support; d.anims["reload"].keys.push_back(k);
         std::string text = designToJson(d);
         json o = json::parse(text);
         o["pose"]["support"].erase("cradle");                       // (as an older game saved it)
-        for (auto& jk : o["anims"]["reload"]) jk["support"].erase("cradle");
         Design old;
-        CHECK(designFromJson(o.dump(), old) && old.pose.support.cradle && !old.pose.support.under &&
-                  old.anims["reload"].keys[0].support.cradle, "an older blueprint's untouched fore-end hold (and its keys) now cradles it");
+        CHECK(designFromJson(o.dump(), old) && old.pose.support.cradle && !old.pose.support.under, "an older blueprint's untouched fore-end hold now cradles it");
         Design kept;
         CHECK(designFromJson(text, kept) && !kept.pose.support.cradle && kept.pose.support.under,
               "a hand put on the fore-end's side (and saved) stays on its side");
@@ -6220,8 +6290,7 @@ int main() {
         else if (o == "heat") { heatTests(); }
         else if (o == "maprot") mapRotateGlass();
         else if (o == "garage") garageStreet();
-        else if (o == "autoanim") autoAnimTest();
-        else if (o == "animversions") animVersionsTest();
+        else if (o == "moves") movesTest();
         else if (o == "animedit") poseAndGunMoves();
         else if (o == "hand") { handSkinTest(); cradleHoldTest(); gripHoldTest(); }
         else if (o == "stance") stanceTest();
@@ -6320,8 +6389,7 @@ int main() {
     neonGone();
     mapRotateGlass();
     garageStreet();
-    autoAnimTest();
-    animVersionsTest();
+    movesTest();
     careerStages();
     mapsCarryNpcs();
     clothesLayers();

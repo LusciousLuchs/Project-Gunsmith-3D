@@ -8,6 +8,17 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.36-alpha
+
+### Moves instead of hand-keyed animations
+
+- The old animation editor is gone. The game now works out **how the hands do each job** from your gun's parts: racking a slide, working a pump or a straight pull, lifting and turning a bolt handle, swinging a break-open, changing the magazine, loading a stripper clip, loading rounds one at a time, and looking the gun over.
+- It guesses **where the hands take hold**: the slide's back end, the bolt's knob, the magazine's base, where the clip goes. If a spot is a little off, open **Pose > Moves** and drag its dot, or nudge its numbers. Your changes stay put when you reshape the gun.
+- Each move has a few settings, such as how far it's pulled, how long it's held open, how far the gun tips and the speed. Pick another move if one suits your gun better.
+- A pistol held in one hand is racked and reloaded with your free hand, as a person does.
+- Bolts are pushed home briskly, so a straight-pull bolt now chambers its round every time.
+- Animations made in older versions aren't loaded. Your guns use the new moves instead.
+
 ## 0.10.35-alpha
 
 ### Levels

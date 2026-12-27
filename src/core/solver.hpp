@@ -209,6 +209,7 @@ struct Sim {
     // a recorded animation playing (Design::anims): which, how far in (s of simulated time; < 0 = none), and how many
     // of its keys have passed (their events done)
     std::string animSlot;
+    Animation anim;                      // (0.10.36) the keys playing (a move the game made: core moves.hpp)
     double animT = -1;
     size_t animKeysDone = 0;
     double animWait = 0;                 // how long it has waited for a gripped part to catch up (follows the gun)
@@ -373,9 +374,11 @@ Body* seatedMag(Sim& S);                                   // attached and latch
 Body* spawnMagazine(Sim& S, V2 centreMM, bool seat);      // full magazine; seat=true puts it straight in the well
 void dropMagazine(Sim& S);                                 // unlatch and pull the seated magazine out
 void quickReload(Sim& S);                                  // drop the old magazine, seat a full one
-// Recorded animations: start one (false if that slot has no keys: do the plain action instead), and whether one is
-// playing. While it plays, its hands grip and move parts every substep.
-bool playAnim(Sim& S, const std::string& slot, bool exact = false);   // a slot with versions ("reload~2"...) plays one of them at random (exact: just that one)
+// The hands' moves (core moves.hpp): start the slot's move, made for this gun as it is now (false if it has none: do
+// the plain action instead), or any keys; and whether one is playing. While it plays, its hands grip and move parts
+// every substep.
+bool playAnim(Sim& S, const std::string& slot);
+bool playAnimation(Sim& S, const Animation& a, const std::string& name);
 bool animPlaying(const Sim& S);
 int clipInHand(const Sim& S);                              // rounds on a stripper clip the animation holds (-1: none)
 int clipSeatedLeft(const Sim& S);                          // (0.10.20) rounds on a clip seated over the magazine (0: empty, still there; -1: none)

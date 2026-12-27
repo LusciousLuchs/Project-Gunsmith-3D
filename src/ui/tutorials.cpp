@@ -46,9 +46,9 @@ struct TutState {
     bool measured = false;
     double measureLen = 0;
     // posing and animations
-    bool posing = false, animEdit = false, animPlaying = false;
-    std::string animSlot;
-    int animKeys = 0, gripKeys = 0, animEvents = 0;
+    bool posing = false, moveShow = false, animPlaying = false;
+    std::string moveSlot;
+    int moveTweaks = 0;   // (0.10.36) changes made to the game's moves (spots moved, settings, a move picked)
     // (0.10.18) the reworked editor and the newer lessons
     int selMode = 0, picked = 0, pickedVs = 0, pickedEdges = 0, pickedFaces = 0;
     bool rotate = false, wiggle = false, refs = false, sights = false, round3d = false;
@@ -100,11 +100,8 @@ static TutState snapshot() {
         if (!b.texture.empty()) t.textured++;
     }
     t.tool = (int)A.tool; t.measured = A.measured; t.measureLen = std::hypot(A.measureB.x - A.measureA.x, A.measureB.y - A.measureA.y);
-    t.posing = A.posing; t.animEdit = A.animEdit; t.animSlot = A.animSlot;
-    for (auto& [slot, an] : D.anims) {
-        t.animKeys += (int)an.keys.size();
-        for (auto& k : an.keys) { if (k.gripF || k.gripS) t.gripKeys++; if (!k.event.empty()) t.animEvents++; }
-    }
+    t.posing = A.posing; t.moveShow = A.moveShow; t.moveSlot = A.moveSlot;
+    for (auto& [slot, mt] : D.moves) t.moveTweaks += (int)mt.spots.size() + (int)mt.set.size() + (mt.kind.empty() ? 0 : 1);
     t.selMode = A.selMode; t.rotate = A.rotateMode; t.wiggle = A.wiggle && A.mode == Mode::Test;
     t.picked = A.sel.kind == 1 ? 1 + (int)A.selMore.size() : 0;
     t.pickedVs = (int)A.selVs.size(); t.pickedEdges = (int)A.selEdges.size(); t.pickedFaces = (int)A.selFaces.size();
@@ -219,11 +216,9 @@ static bool facesPushed(const TutState& w, const TutState& n) { return n.tool ==
 // posing and animations
 static bool posingNow(const TutState&, const TutState& n) { return n.posing; }
 static bool poseChanged(const TutState& w, const TutState& n) { return n.posing && n.snap != w.snap; }
-static bool editingAnim(const TutState&, const TutState& n) { return n.animEdit; }
-static bool reloadPicked(const TutState&, const TutState& n) { return n.animEdit && n.animSlot == "reload"; }
-static bool newKey(const TutState& w, const TutState& n) { return n.animKeys > w.animKeys; }
-static bool newGrip(const TutState& w, const TutState& n) { return n.gripKeys > w.gripKeys; }
-static bool newEvent(const TutState& w, const TutState& n) { return n.animEvents > w.animEvents; }
+static bool movesOpen(const TutState&, const TutState& n) { return n.moveShow; }
+static bool reloadPicked(const TutState&, const TutState& n) { return n.moveShow && n.moveSlot == "reload"; }
+static bool moveTweaked(const TutState& w, const TutState& n) { return n.moveTweaks != w.moveTweaks; }
 static bool animPlayed(const TutState&, const TutState& n) { return n.animPlaying; }
 
 // (0.10.18) shaping, joining and the newer lessons
@@ -579,9 +574,9 @@ static const std::vector<Lesson>& lessons() {
     {"bench", "The test bench", "Work the gun by hand, load it, fire it, clear jams.", "blank", {
         Step("Hands on", "On the bench everything moves for real. Drag any moving part: rack the slide, pull the trigger, pick up rounds. Shift-drag moves what you hold across the gun; the mouse wheel nudges it.").bench(),
         Step("Fire", "Space or the FIRE button pulls the trigger. Hold it for full-auto guns. J turns the selector.").at("fire"),
-        Step("Magazines", "M drops the magazine. N puts a fresh one on the bench: drag it up into the gun. T tops up every magazine. R reloads the quick way (or plays your reload animation).").at("bench:section|bench:newmag"),
+        Step("Magazines", "M drops the magazine. N puts a fresh one on the bench: drag it up into the gun. T tops up every magazine. R reloads (the hands do it: Pose > Moves).").at("bench:section|bench:newmag"),
         Step("Loading rounds", "L puts a loose round on the bench. Drag it onto the top of a magazine, or into an open chamber. A gun with no magazine loads by hand: R puts a round straight into the open chamber.").check(roundsHandled, "Press L"),
-        Step("Work the action", "B works the action for you (your Work the action animation, or one made from your parts). K locks the slide back, and lets it go."),
+        Step("Work the action", "B works the action for you (the hands' move, made from your parts). K locks the slide back, and lets it go."),
         Step("Jams", "If it jams, the panel says why. Clear it like a real gun: rack the slide, or drag the stuck case out. Backspace restarts the test."),
         Step("Wiggle", "Wiggle is the bench without the shooting: the gun's parts move but nothing is loaded or fired. Use it while you build the mechanism.").at("mode:wiggle"),
     }},
@@ -590,23 +585,20 @@ static const std::vector<Lesson>& lessons() {
         Step("Like real shooting", "Every shot is a little different: hotter or weaker rounds, a dirtier action, a firmer or looser grip."),
         Step("Read the result", "You get the jam rate and what kind of jams. Hover a jam type for what usually causes it. Change one thing and run it again to compare."),
     }},
-    {"animations", "Posing and animations", "How the gun is held, and hands that reload, inspect and work the gun.", "blank", {
-        Step("Pose mode", "On the test bench, Pose shows a body holding the gun. Everything about how it's held lives here, and the animations too.").check(posingNow, "Click Pose").at("mode:pose").bench(),
+    {"animations", "Posing and moves", "How the gun is held, and the hands' moves for reloading, inspecting and working it.", "blank", {
+        Step("Pose mode", "On the test bench, Pose shows a body holding the gun. Everything about how it's held lives here, and the hands' moves too.").check(posingNow, "Click Pose").at("mode:pose").bench(),
         Step("Three holds", "Aim, High ready (muzzle up, gun by the chest) and Low ready (muzzle down) are each posed on their own. Drag the dots to put the hands on the gun, the rings to turn them, and the arrows to slide them. The dot over the head moves the body.").at("pose:holds"),
         Step("Fingers", "Pick a fingertip or knuckle and drag it: the finger bends to put it there, within what a real hand can do. The mouse wheel over a finger's dot bends that joint. Fingers at the top of the view gives a slider for each joint.").check(poseChanged, "Move a finger").at("pose:fingers"),
-        Step("Made for you", "Open Animations. Made for you builds a reload, an inspect and working the action from your gun's parts, with the hands kept out of the gun. Make the missing ones does them all; then change what you like.").at("anim:auto|anim:section"),
-        Step("Edit an animation", "Tick Edit an animation. From now on the hands you drag belong to the animation, at the moment on its timeline.").check(editingAnim, "Tick Edit an animation").at("anim:edit|anim:section"),
-        Step("Pick one", "Choose Reload. There's also Reload (empty), Inspect, Clear a jam, Work the action, and one for each control on the gun. Anything you don't animate just happens.").check(reloadPicked, "Choose Reload").at("anim:slot"),
-        Step("Make a key", "Move the time slider to about 0.4 s, then drag a hand somewhere: a key is made there. The hands start and end in the aiming hold and move smoothly through your keys.").check(newKey, "Move the slider, then drag a hand").at("anim:time"),
-        Step("Grip a part", "Put a hand on a moving part (a slide, a bolt) at a key and tick its grips its part. From that key the hand holds the part and moves it, through the physics, until a later key lets go. A slide pulled back too short really won't chamber a round.").at("anim:grip"),
-        Step("Magazine moments", "A key can drop the magazine, put a fresh one in, lock the slide back, or strip a clip of rounds in, so a reload works without animating every piece.").check(newEvent, "Set a key's event").at("anim:mag"),
-        Step("Play it", "Preview plays the hands alone. Play on the gun runs it for real, and the animation waits for the gun.").check(animPlayed, "Play on the gun").at("anim:play"),
-        Step("A few versions", "+ New under Version makes another take of the same animation. The game picks one at random each time, so reloads don't look the same every time.").at("anim:versions"),
+        Step("Moves", "Open Moves. The game works out how the hands do each job from your gun's parts: rack the slide, change the magazine, strip a clip in, lift and draw the bolt. Nothing to key by hand.").check(movesOpen, "Open Moves").at("moves:section"),
+        Step("Pick one", "Choose Reload. Each job shows the move it uses. If more than one suits the gun, the box under its name picks another.").check(reloadPicked, "Choose Reload").at("moves:list"),
+        Step("Watch it", "Play the hands runs the hands alone, and the slider scrubs through it. Play it on the gun does it for real: the hands take hold and work the gun through the physics.").check(animPlayed, "Play it on the gun").at("moves:play"),
+        Step("Put it right", "If a hand's a little off, drag its dot in the view: yellow dots are on the gun (where it takes the slide or the magazine), blue ones on you (the pouch). Or nudge a number: how far it pulls, how much it tips the gun, how quick it is.").check(moveTweaked, "Drag a dot or change a number").at("moves:spots|moves:settings"),
+        Step("It follows the gun", "What you change is kept as a nudge from the game's guess, so when you change the gun the move follows it. Put this move back clears your changes."),
     }},
     {"range", "The firing range", "Take your gun out and shoot it: aiming, carrying, reloading, targets.", "blank", {
         Step("Save it first", "The range picks from your saved guns, so save yours (Save in the top bar) and give it a name.").at("file:save").designer(),
         Step("Go shooting", "On the main menu, Firing range: pick a map and your gun. Every part still moves for real, so it jams for real too, and you clear it the same way."),
-        Step("Shooting", "Left mouse fires, right mouse aims down the sights (or over the top). Middle mouse points the gun without aiming, quick and close. R reloads (with your animation), B works the action, J turns the selector, I looks the gun over."),
+        Step("Shooting", "Left mouse fires, right mouse aims down the sights (or over the top). Middle mouse points the gun without aiming, quick and close. R reloads (the hands do it), B works the action, J turns the selector, I looks the gun over."),
         Step("Moving", "WASD walks, Shift sprints, Space jumps, C crouches, Z goes prone, Q and E lean. Crouching and prone steady your aim."),
         Step("Carrying it", "X carries the gun at high ready or low ready. H holsters it. Close to a wall the gun is pulled back and tipped up, like a real one."),
         Step("Around the range", "F uses things: gun spawners and weapon crates give you guns, ammo boxes fill you up, attachment crates fit attachments, doors open. G drops the gun in your hands. Esc opens the menu (night or day, restart)."),

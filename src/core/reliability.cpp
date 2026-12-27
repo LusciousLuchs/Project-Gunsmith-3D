@@ -3,6 +3,7 @@
 #include "reliability.hpp"
 #include "ammo.hpp"
 #include "muzzle.hpp"
+#include "moves.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -192,12 +193,8 @@ double breechStroke(Sim& S, Body* B) {
 
 }  // namespace
 
-// The plain way to work this gun's action, as hand keys: what the reliability test does, worked out from the parts.
-// The hand takes the part that's worked by hand (or the breech assembly), turns it if it turns about the bore, draws
-// it all the way back, and brings it home (or lets its spring do that); a part hinged to the frame is swung open
-// and shut. Times are a person's pace. Empty when there's nothing to work.
 // Brute force (a cheat): after a shot the action didn't open far enough to take the next round, or it's jammed: an
-// unseen strong hand works it at once, three times as quick as a person (the plain way, autoWorkAction)
+// unseen strong hand works it at once, five times as quick as a person (the work-the-action move, core moves.hpp)
 void bruteForceTick(Sim& S) {
     if (!S.cheatForce || !S.BR || !S.hasFace) return;
     if (S.fireT != S.cheatShot) { S.cheatShot = S.fireT; S.cheatOpen = 0; S.cheatDone = false; }
@@ -215,74 +212,49 @@ void bruteForceTick(Sim& S) {
     if (S.cheatDone && S.t - S.fireT > 0.15 && S.cheatOpen >= need && !S.chambered && S.spent && inBattery(S) && S.t - S.cheatT > 0.5) want = true;   // shut on its case
     if (!want) return;
     S.cheatDone = true; S.cheatT = S.t;
-    Animation an = autoWorkAction(S);
+    moves::Gun g = moves::read(S);
+    Animation an = moves::make(S.design, g, "work_action");
     if (an.keys.empty()) return;
-    double t0 = an.keys.front().t;
-    for (auto& k : an.keys) k.t = (k.t - t0) * 0.2;
-    S.design.anims["cheat:cycle"] = an;
-    playAnim(S, "cheat:cycle");
+    // quicker than a person (a fifth of the time), but the action is still pushed home at a person's pace, at most a
+    // metre a second: slammed faster, a bolt action's round went in crooked and stuck
+    std::vector<double> t(an.keys.size());
+    for (size_t i = 0; i < an.keys.size(); i++) t[i] = an.keys[i].t;
+    double shift = 0;
+    for (size_t i = 0; i < an.keys.size(); i++) {
+        double dt = i ? (t[i] - t[i - 1]) * 0.2 : 0;
+        if (i) {
+            for (int h = 0; h < 2; h++) {
+                const AnimKey &a = an.keys[i - 1], &b = an.keys[i];
+                bool held = h ? (a.gripS && b.gripS) : (a.gripF && b.gripF);
+                const HandHold &ha = h ? a.support : a.firing, &hb = h ? b.support : b.firing;
+                if (!held || ha.part != hb.part) continue;
+                double fwd = (hb.at.x - ha.at.x) * g.dir.x + (hb.at.y - ha.at.y) * g.dir.y;
+                if (fwd > 10) dt = std::max(dt, fwd / 1000.0);
+            }
+        }
+        shift += dt;
+        an.keys[i].t = shift;
+    }
+    playAnimation(S, an, "cheat:cycle");
 }
 
-Animation autoWorkAction(Sim& S) {
-    Animation an;
-    if (!S.BR || !S.hasFace) return an;
+ActionInfo actionOf(Sim& S) {
+    ActionInfo I;
+    if (!S.BR || !S.hasFace) return I;
     Body* B = S.BR->root ? S.BR->root : S.BR;
-    const BodyDef* handleDef = nullptr;
     for (auto& b : S.bodies)
-        if (b.d && b.d->ctrl == "handle" && !b.fixed && !b.slice && b.tmpl.empty()) { B = b.root ? b.root : &b; handleDef = b.d; break; }
-    if (B->fixed || !B->d) return an;
+        if (b.d && b.d->ctrl == "handle" && !b.fixed && !b.slice && b.tmpl.empty()) { B = b.root ? b.root : &b; I.handle = b.d; break; }
+    if (B->fixed || !B->d) return I;
     BoreLine L0 = boreLine(S);
     Runner R{S, B, L0.ok ? L0.dir : V2{1, 0}, breechStroke(S, B), B->invIr > 0, nullptr};
     R.findHinge();
-    // where the hand takes hold, in the gun's millimetres: a handle's marked point, a bolt's handle, or the part's middle
-    V2 grip{B->x0 * 1000, B->y0 * 1000};
-    if (handleDef && handleDef->ctrl == "handle") grip = handleDef->ctrlPt;
-    else if (B->d->rollOn && B->d->handle > 0) {
-        double x0 = 1e9, x1 = -1e9;
-        for (auto& p : B->d->pts) { x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); }
-        grip = {x0 + (x1 - x0) * 0.78, centroidOf(*B->d).y};
-    }
-    if (R.hinged) grip = {R.grab0.x * 1000, R.grab0.y * 1000};
-    // which hand: the firing hand works a part that turns (its handle sticks out on the firing hand's side); the
-    // other hand works the rest
-    const Design& D = S.design;
-    bool firing = R.rolling || !D.pose.support.on;
-    auto key = [&](double t, V2 at, bool grip_, double turn = -1) {
-        AnimKey k; k.t = t;
-        k.firing = D.pose.firing; k.support = D.pose.support;
-        HandHold& h = firing ? k.firing : k.support;
-        h.on = true; h.part = B->d->id; h.at = at; h.angle = 90;
-        (firing ? k.gripF : k.gripS) = grip_;
-        k.turn = turn;
-        return k;
-    };
-    double t = 0.25;
-    if (R.hinged) {   // swung about its pin, out to 80 degrees and back
-        auto at = [&](double deg) {
-            double a = R.sign * deg * 3.14159265358979 / 180, c = std::cos(a), s = std::sin(a);
-            V2 d{grip.x - R.hinge.x * 1000, grip.y - R.hinge.y * 1000};
-            return V2{R.hinge.x * 1000 + c * d.x - s * d.y, R.hinge.y * 1000 + s * d.x + c * d.y};
-        };
-        an.keys.push_back(key(t, at(0), true));
-        for (double deg : {40.0, 80.0}) an.keys.push_back(key(t += 0.25, at(deg), true));
-        an.keys.push_back(key(t += 0.3, at(80), true));
-        for (double deg : {40.0, 0.0}) an.keys.push_back(key(t += 0.25, at(deg), true));
-        an.keys.push_back(key(t += 0.15, at(0), false));
-        return an;
-    }
-    double full = (B->rmax - B->rmin) * 180 / 3.14159265358979;
-    double turn0 = R.rolling ? 0 : -1, turn1 = R.rolling ? std::fabs(full) : -1;
-    V2 back{grip.x - R.dir.x * (R.stroke * 1000 + 3), grip.y - R.dir.y * (R.stroke * 1000 + 3)};
-    double stroke = std::max(0.12, (R.stroke + 0.003) / 1.0);   // a brisk hand: about a metre a second, as the reliability test works it
-    an.keys.push_back(key(t, grip, true, turn0));
-    if (R.rolling) an.keys.push_back(key(t += 0.15, grip, true, turn1));              // lift the handle
-    an.keys.push_back(key(t += stroke, back, true, turn1));                            // draw it back
-    if (R.rolling || !workedSprung(S, B)) {
-        an.keys.push_back(key(t += stroke, {grip.x + R.dir.x * 0.5, grip.y + R.dir.y * 0.5}, true, turn1));   // home
-        if (R.rolling) an.keys.push_back(key(t += 0.15, {grip.x + R.dir.x * 0.5, grip.y + R.dir.y * 0.5}, true, turn0));   // and down
-        an.keys.push_back(key(t += 0.1, an.keys.back().firing.on && firing ? an.keys.back().firing.at : an.keys.back().support.at, false));
-    } else an.keys.push_back(key(t += 0.08, back, false));                               // let go: its spring closes it
-    return an;
+    I.ok = true; I.B = B; I.dir = R.dir; I.stroke = R.stroke; I.rolling = R.rolling;
+    I.rollDeg = std::fabs(B->rmax - B->rmin) * 180 / 3.14159265358979;
+    I.hinged = R.hinged; I.hinge = R.hinge; I.grab0 = R.grab0; I.sign = R.sign;
+    I.sprung = workedSprung(S, B);
+    for (auto& J : S.joints)
+        if (J.type == JT::Cam && J.A && (J.A == B || J.A->root == B || J.A->rollParent == B)) I.camTurned = true;
+    return I;
 }
 
 ReliabilityReport runReliability(const Design& design, const ReliabilityOptions& o, std::atomic<int>* done,

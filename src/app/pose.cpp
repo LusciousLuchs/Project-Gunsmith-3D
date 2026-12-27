@@ -1,4 +1,4 @@
-// Gunsmith3D - the pose editor (see pose.hpp).
+// PolyGun - the pose editor (see pose.hpp).
 #include <map>
 #include "app/pose.hpp"
 #include "app/perf.hpp"
@@ -14,6 +14,7 @@
 #include "raymath.h"
 #include "hand.hpp"
 #include "stance.hpp"
+#include "moves.hpp"
 #include "app/npcedit.hpp"
 #include "rlgl.h"
 
@@ -29,17 +30,41 @@ bool poseRestedProne(); // ...lying prone with the gun rested on something
 // the hands as shown, and (an animation taking one onto or off the gun) the two places it's moving between
 struct ViewHands { Pose P; HandHold from[2], to[2]; double u[2] = {-1, -1}; };
 
-// The pose as shown: the hold's hands, or an animation's where it has got to (playing on the gun, or on the
-// timeline being edited). The butt and the body always stay as posed.
+// (0.10.36) the hands' moves (core moves.hpp): what the game reads off the gun (worked out again when the design is
+// committed), and the move for the slot shown in Pose (made again when the design or its changes to the move change)
+const moves::Gun& movesGun() {
+    static moves::Gun g;
+    static size_t key = 0;
+    static bool have = false;
+    size_t k = std::hash<std::string>{}(A.lastSnap) ^ (A.design.bodies.size() * 0x9e3779b97f4a7c15ull);
+    if (!have || k != key) { g = moves::read(A.design); key = k; have = true; }
+    return g;
+}
+const Animation& moveShownAnim() {
+    static Animation a;
+    static std::string key;
+    std::string k = A.moveSlot + "|" + std::to_string(std::hash<std::string>{}(A.lastSnap));
+    auto it = A.design.moves.find(A.moveSlot);
+    if (it != A.design.moves.end()) {
+        k += "|" + it->second.kind;
+        for (auto& [n, v] : it->second.spots) k += TextFormat("|%s%.2f,%.2f,%.2f", n.c_str(), v[0], v[1], v[2]);
+        for (auto& [n, v] : it->second.set) k += TextFormat("|%s%.3f", n.c_str(), v);
+    }
+    if (k != key) { a = moves::make(A.design, movesGun(), A.moveSlot); key = k; }
+    return a;
+}
+
+// The pose as shown: the hold's hands, or a move's where it has got to (playing on the gun, or shown in Pose > Moves).
+// The butt and the body always stay as posed.
 ViewHands viewHands() {
     ViewHands V;
     V.P = A.design.pose;
     AnimHands h;
     bool anim = false;
     if (A.S && sim::animPlaying(*A.S)) { h = sim::animHandsNow(*A.S); anim = true; }
-    else if (A.posing && A.animEdit) {
-        auto it = A.design.anims.find(A.animSlot);
-        if (it != A.design.anims.end()) { h = A.animPreview ? animAt(A.design, it->second, A.animT) : animEditAt(A.design, it->second, A.animT); anim = true; }
+    else if (A.posing && A.moveShow) {
+        const Animation& an = moveShownAnim();
+        if (!an.keys.empty()) { h = animAt(A.design, an, A.moveT); anim = true; }
     }
     if (anim) {
         V.P.firing = h.firing; V.P.support = h.support;
@@ -52,15 +77,15 @@ ViewHands viewHands() {
     return V;
 }
 Pose viewPose() { return viewHands().P; }
-// the gun as an animation moves it from the hold (playing on the gun, or on the timeline being edited); false: not moved
+// the gun as a move takes it from the hold (playing on the gun, or shown in Pose > Moves); false: not moved
 bool viewGun(double g[6]) {
     for (int q = 0; q < 6; q++) g[q] = 0;
     AnimHands h;
     if (A.S && sim::animPlaying(*A.S)) h = sim::animHandsNow(*A.S);
-    else if (A.posing && A.animEdit) {
-        auto it = A.design.anims.find(A.animSlot);
-        if (it == A.design.anims.end()) return false;
-        h = A.animPreview ? animAt(A.design, it->second, A.animT) : animEditAt(A.design, it->second, A.animT);
+    else if (A.posing && A.moveShow) {
+        const Animation& an = moveShownAnim();
+        if (an.keys.empty()) return false;
+        h = animAt(A.design, an, A.moveT);
     } else return false;
     for (int q = 0; q < 6; q++) g[q] = h.gun[q];
     return gunMoved(g);
@@ -71,33 +96,10 @@ Matrix gunMoveMatrix(const double g[6], Vector3 pivot) {
     return MatrixMultiply(MatrixMultiply(MatrixMultiply(MatrixTranslate(-pivot.x, -pivot.y, -pivot.z), R), MatrixTranslate(pivot.x, pivot.y, pivot.z)),
                           MatrixTranslate((float)g[0] * U, (float)g[1] * U, (float)g[2] * U));
 }
-int animKeyAt(const Animation& a, double t) {   // the key at this moment on the timeline, or -1
-    for (int i = 0; i < (int)a.keys.size(); i++) if (std::fabs(a.keys[i].t - t) < 0.03) return i;
-    return -1;
-}
-// The hand that dragging edits: the hold's, or (editing an animation) the key's at the timeline's moment, made there
-// from where the hands are then if there's no key yet. 0 firing, 1 support, 2 butt.
-AnimKey* editKey() {
-    if (!A.animEdit) return nullptr;
-    Animation& a = A.design.anims[A.animSlot];
-    int k = animKeyAt(a, A.animT);
-    if (k < 0) { editHand(0); k = animKeyAt(a, A.animT); }
-    return k >= 0 ? &a.keys[k] : nullptr;
-}
+// The hand that dragging edits: the hold's (0 firing, 1 support, 2 butt)
 HandHold* editHand(int which) {
     auto& P = A.design.pose;
-    if (which == 2 || !A.animEdit) return which == 0 ? &P.firing : which == 1 ? &P.support : &P.butt;
-    Animation& a = A.design.anims[A.animSlot];
-    int k = animKeyAt(a, A.animT);
-    if (k < 0) {
-        AnimHands h = animEditAt(A.design, a, A.animT);   // (past the last key: where that key left them)
-        AnimKey nk; nk.t = A.animT; nk.firing = h.firing; nk.support = h.support; nk.gripF = h.gripF; nk.gripS = h.gripS; nk.turn = h.turn;
-        for (int q = 0; q < 6; q++) nk.gun[q] = h.gun[q];
-        auto pos = std::upper_bound(a.keys.begin(), a.keys.end(), nk, [](const AnimKey& x, const AnimKey& y) { return x.t < y.t; });
-        k = (int)(pos - a.keys.begin());
-        a.keys.insert(pos, nk);
-    }
-    return which == 0 ? &a.keys[k].firing : &a.keys[k].support;
+    return which == 0 ? &P.firing : which == 1 ? &P.support : &P.butt;
 }
 
 void poseApplyRig();   // (below) the shoulders and arm lengths: the mannequin's, or your character's
@@ -644,18 +646,11 @@ PoseReport poseReport() {
 }
 
 
-// a stripper clip in the support hand (an animation's Clip in hand / Strip the rounds in keys): pinched between the
+// a stripper clip in the support hand (a move's "clipin" / "strip" keys): pinched between the
 // thumb and the index finger, its rounds hanging below it pointing down the bore, as many as are still on it
 static int clipShown() {
     if (A.S && sim::animPlaying(*A.S)) return sim::clipInHand(*A.S);
-    if (A.posing && A.animEdit) {
-        auto it = A.design.anims.find(A.animSlot);
-        if (it != A.design.anims.end()) {
-            const Animation& an = it->second;   // (editing past the last key: as it was there)
-            double t = !A.animPreview && !an.keys.empty() ? std::min(A.animT, an.keys.back().t + 0.35) : A.animT;
-            return clipAt(A.design, an, t);
-        }
-    }
+    if (A.posing && A.moveShow) return clipAt(A.design, moveShownAnim(), A.moveT);
     return -1;
 }
 static void drawHeldClip(const HandGeo& g, int left, double slide = -1) {
@@ -954,10 +949,89 @@ static void bodyDragTo(Ray r) {
     h.eye.x = std::round(gEyeStart.eye.x + g.x / U); h.eye.y = std::round(gEyeStart.eye.y - g.y / U);
     h.eyeZ = std::round(gEyeStart.eyeZ + g.z / U);
 }
-double dragStart[6];            // ...and the gun's move at the press
 struct PH { Vector2 s; int id; };  // 0/1 firing middle/end, 2/3 support, 4/5 butt, 6 the head
 std::vector<PH> handles;
 }
+// ---------------------------------------------------------------- the move's spots (Pose > Moves)
+// Where the game guessed each hand goes in the move shown (the slide's grab, the magazine's base, the pouch...): a dot
+// each, dragged to put it right. A spot on the gun is dragged along the gun's side; one off it (a pouch) in the plane
+// facing the view. What's saved is how far it's been moved from the guess (core MoveTweak), so it follows the gun.
+namespace {
+int gSpotDrag = -1;              // the spot being dragged (its index), or -1
+Vector3 gSpotP0, gSpotN;         // the plane it's dragged in
+std::string gSpotSlot;
+std::vector<moves::Spot> spotsNow() { return moves::spots(A.design, movesGun(), A.moveSlot); }
+Vector3 spotWorld(const moves::Spot& sp) {
+    if (sp.onGun) return gunPt({sp.at.x, sp.at.y}, partZ(sp.part));
+    return bp(bodyFrame(), sp.at.x, sp.at.y, sp.at.z);
+}
+}  // namespace
+int poseMoveSpot() { return A.moveSpot; }
+void drawMoveSpots() {
+    auto S = spotsNow();
+    Vector2 m = GetMousePosition();
+    const Color ON{255, 200, 70, 255}, OFF{120, 200, 255, 255};
+    for (int i = 0; i < (int)S.size(); i++) {
+        const auto& sp = S[i];
+        Vector2 s = toScreen(spotWorld(sp));
+        bool moved = std::fabs(sp.at.x - sp.guess.x) + std::fabs(sp.at.y - sp.guess.y) + std::fabs(sp.at.z - sp.guess.z) > 0.05;
+        bool hot = Vector2Distance(s, m) < 10 || gSpotDrag == i || A.moveSpot == i;
+        Color c = sp.onGun ? ON : OFF;
+        if (moved) {   // where the game guessed it: a faint ring, and a line to where it's been put
+            moves::Spot g = sp; g.at = sp.guess;
+            Vector2 gs = toScreen(spotWorld(g));
+            DrawLineEx(gs, s, 1.5f, Color{c.r, c.g, c.b, 110});
+            DrawCircleLinesV(gs, 4.f, Color{c.r, c.g, c.b, 120});
+        }
+        DrawCircleV(s, hot ? 8.f : 6.f, Color{20, 24, 32, 230});
+        DrawCircleV(s, hot ? 5.f : 4.f, c);
+        if (hot || A.moveSpot == i) viewText(TextFormat("%s: drag to put it right", sp.name.c_str()), s.x + 11, s.y - 18 * CFG.uiScale, 12, c);
+        else viewText(sp.name.c_str(), s.x + 9, s.y - 16 * CFG.uiScale, 11, Color{c.r, c.g, c.b, 200});
+        handles.push_back({s, 100 + i});
+    }
+}
+void moveSpotsInput(bool overUI) {
+    auto S = spotsNow();
+    if (gSpotSlot != A.moveSlot) { gSpotDrag = -1; A.moveSpot = -1; gSpotSlot = A.moveSlot; }
+    if (gSpotDrag >= (int)S.size()) gSpotDrag = -1;
+    if (gSpotDrag < 0) {
+        if (overUI || !IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return;
+        Vector2 m = GetMousePosition();
+        float best = 12;
+        int id = -1;
+        for (int i = 0; i < (int)S.size(); i++) { float d = Vector2Distance(toScreen(spotWorld(S[i])), m); if (d < best) { best = d; id = i; } }
+        A.moveSpot = id;
+        if (id < 0) return;
+        gSpotDrag = id;
+        gSpotP0 = spotWorld(S[id]);
+        if (S[id].onGun) {   // along the gun's side (its own plane through the spot)
+            Vector3 a = gunPt({S[id].at.x, S[id].at.y}, partZ(S[id].part)), b = gunPt({S[id].at.x, S[id].at.y}, partZ(S[id].part) + 10);
+            gSpotN = Vector3Normalize(Vector3Subtract(b, a));
+        } else gSpotN = Vector3Negate(mouseRay().direction);
+        return;
+    }
+    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) { gSpotDrag = -1; commit(); return; }
+    Ray r = mouseRay();
+    float den = Vector3DotProduct(r.direction, gSpotN);
+    if (std::fabs(den) < 1e-6f) return;
+    float t = Vector3DotProduct(Vector3Subtract(gSpotP0, r.position), gSpotN) / den;
+    if (t < 0) return;
+    Vector3 q = Vector3Add(r.position, Vector3Scale(r.direction, t));
+    const auto& sp = S[gSpotDrag];
+    auto& tw = A.design.moves[A.moveSlot].spots[sp.key];
+    double z0 = tw[2];
+    if (sp.onGun) {
+        Vector3 g = Vector3Transform(q, MatrixInvert(poseGunMatrix()));
+        double x = g.x / U, y = -g.y / U;
+        tw = {std::round((x - sp.guess.x) * 2) / 2, std::round((y - sp.guess.y) * 2) / 2, z0};
+    } else {
+        Frame F = bodyFrame();
+        Vector3 d = Vector3Scale(Vector3Subtract(q, F.o), 1 / U);
+        double p[3] = {Vector3DotProduct(d, F.f), Vector3DotProduct(d, F.u), Vector3DotProduct(d, F.r)};
+        tw = {std::round(p[0] - sp.guess.x), std::round(p[1] - sp.guess.y), std::round(p[2] - sp.guess.z)};
+    }
+}
+
 void poseBodyDragTest(float px);
 extern float gBodyDragPending;
 void drawPoseOverlay() {
@@ -965,6 +1039,7 @@ void drawPoseOverlay() {
     if (gBodyDragPending != 0 && ++frames > 10) poseBodyDragTest(gBodyDragPending);
     handles.clear();
     if (A.S && sim::animPlaying(*A.S)) return;   // playing on the gun: nothing to grab
+    if (A.moveShow) { drawMoveSpots(); return; }   // (0.10.36) a move shown: only its spots to drag
     const Pose P = viewPose();
     Vector2 m = GetMousePosition();
     auto dot = [&](Vector2 s, int id, Color c, const char* label) {
@@ -1032,11 +1107,6 @@ void drawPoseOverlay() {
             }
         }
     }
-    if (A.animEdit) {   // the gun itself at this moment of the animation: move it, aim it
-        const Color GC{255, 140, 210, 255};
-        dot(toScreen(gunMidWorld()), 12, GC, A.posePicked == 12 || A.poseDrag == 12 ? "Gun: drag to move it" : "Gun");
-        dot(toScreen(muzzleWorld()), 13, GC, A.posePicked == 13 || A.poseDrag == 13 ? "Aim: drag to point the gun (Shift: roll it)" : "Aim");
-    }
     dot(toScreen(bp(F, -90, 140, -32)), 6, Color{232, 161, 58, 255}, "Drag to move the body");
     {   // name the line of sight, a little way out past the eye
         BodyHold h = cur();
@@ -1059,8 +1129,7 @@ Rings gPR;
 PJ gPJ;
 double gPRsign = 1;
 Pose gPoseSnap;
-std::map<std::string, Animation> gAnimSnap;
-void restoreSnap() { A.design.pose = gPoseSnap; A.design.anims = gAnimSnap; }
+void restoreSnap() { A.design.pose = gPoseSnap; }
 Vector3 tipOf(const HandGeo& g, int digit) {
     for (auto& b : g.bones) if (b.digit == digit && b.seg == 2) return handPt(g.f, b.b);
     return g.wrist;
@@ -1095,16 +1164,6 @@ bool jointFor(int id, Rings& g, PJ& J) {
         g.c = Vector3Add(L.arm.s, Vector3Scale(g.ax[0], Vector3DotProduct(Vector3Subtract(L.arm.e, L.arm.s), g.ax[0])));   // (on the line it swings round)
         J.set = [k](int, double d) { editHand(k)->elbow += d; };
         J.probe = [k, side](int) { return limbFor(bodyFrame(), *editHand(k), side).arm.e; };
-        return true;
-    }
-    if ((id == 12 || id == 13) && A.animEdit) {   // the gun, in an animation
-        Vector3 O = gunPt({0, 0}, 0);
-        g.c = gunMidWorld();
-        g.ax[0] = nrm(Vector3Subtract(gunPt({0, 0}, 100), O)); g.label[0] = "Muzzle up ";
-        g.ax[1] = nrm(Vector3Subtract(gunPt({0, -100}, 0), O)); g.label[1] = "Turn ";
-        g.ax[2] = nrm(Vector3Subtract(gunPt({100, 0}, 0), O)); g.label[2] = "Roll ";
-        J.set = [](int a, double d) { if (AnimKey* key = editKey()) key->gun[3 + a] += d; };
-        J.probe = [](int a) { return a < 2 ? gunPt({5000, 0}, 0) : gunPt({0, -500}, 0); };   // (far points: where it pivots hardly matters)
         return true;
     }
     if (id == 6) {   // the body: turned against the gun, and the muzzle tilted
@@ -1190,7 +1249,7 @@ bool poseRingsInput(bool overUI) {
     // the press: make sure what's edited exists (an animation's key at this moment), set it aside, and find which way
     // the value turns things
     J.set(gPR.hot, 0);
-    gPoseSnap = A.design.pose; gAnimSnap = A.design.anims;
+    gPoseSnap = A.design.pose;
     gPJ = J;
     int a = gPR.hot;
     Vector3 c = gPR.c, ax = gPR.ax[a];
@@ -1238,12 +1297,6 @@ bool arrowsFor(int id, Arrows& g) {
         g.ax[0] = X; g.ax[1] = Y; g.ax[2] = Z;
         return true;
     }
-    if (id == 12 && A.animEdit) {
-        g.c = gunMidWorld();
-        g.ax[0] = {1, 0, 0}; g.ax[1] = {0, 1, 0}; g.ax[2] = {0, 0, 1};   // (the key's move is in the view's own directions)
-        g.label[0] = "Forward"; g.label[1] = "Up"; g.label[2] = "Right";
-        return true;
-    }
     return false;
 }
 // put `id` at `q` (world)
@@ -1275,12 +1328,6 @@ void arrowsApply(int id, Vector3 q) {
         h.pos[0] = std::round(Vector3DotProduct(d, F.f)); h.pos[1] = std::round(Vector3DotProduct(d, F.u)); h.pos[2] = std::round(Vector3DotProduct(d, F.r));
         return;
     }
-    if (id == 12) {
-        AnimKey* k = editKey();
-        if (!k) return;
-        Vector3 d = Vector3Scale(Vector3Subtract(q, gPAp0), 1 / U);
-        k->gun[0] = std::round(dragStart[0] + d.x); k->gun[1] = std::round(dragStart[1] + d.y); k->gun[2] = std::round(dragStart[2] + d.z);
-    }
 }
 bool poseArrowsInput(bool overUI) {
     if (!CFG.poseArrows && gPA.axis < 0) return false;
@@ -1297,8 +1344,6 @@ bool poseArrowsInput(bool overUI) {
     gPA.hot = overUI ? -1 : arrowsPick(gPA, poseTS(), GetMousePosition());
     if (gPA.hot < 0 || !IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return false;
     gPAp0 = gPA.c;
-    if (A.posePicked == 12) { double g[6]; viewGun(g); for (int q = 0; q < 6; q++) dragStart[q] = g[q]; }
-    if (A.posePicked >= 20 || A.posePicked <= 5) editHand(A.posePicked >= 20 ? (A.poseHand == 0 ? 0 : 1) : A.posePicked / 2);   // (an animation's key at this moment)
     arrowsBegin(gPA, gPA.hot, poseTS(), GetMousePosition());
     return true;
 }
@@ -1319,7 +1364,6 @@ void poseArrowTest(int id, int axis, double mm) {
     if (isFinger(id) && A.poseHand < 0) A.poseHand = 0;
     if (!arrowsFor(id, gPA) || Vector3Length(gPA.ax[axis]) < 0.5f) { std::printf("ARROWTEST: no arrow %d on %d\n", axis, id); return; }
     if (id <= 5 || isFinger(id)) editHand(isFinger(id) ? (A.poseHand == 0 ? 0 : 1) : id / 2);
-    if (id == 12) { double g[6]; viewGun(g); for (int q = 0; q < 6; q++) dragStart[q] = g[q]; }
     gPAp0 = gPA.c;
     Vector3 ax = gPA.ax[axis];
     arrowsApply(id, Vector3Add(gPAp0, Vector3Scale(ax, (float)(mm * U))));
@@ -1335,7 +1379,7 @@ void poseRingTest(int id, int axis, double deg) {
     PJ J;
     if (!jointFor(id, gPR, J) || Vector3Length(gPR.ax[axis]) < 0.5f) { std::printf("RINGTEST: no ring %d on %d\n", axis, id); return; }
     J.set(axis, 0);
-    gPoseSnap = A.design.pose; gAnimSnap = A.design.anims;
+    gPoseSnap = A.design.pose;
     gPJ = J;
     Vector3 c = gPR.c, ax = gPR.ax[axis];
     Vector3 before = gPJ.probe(axis);
@@ -1384,6 +1428,7 @@ void poseInput(bool overUI) {
             commit();
         }
     }
+    if (A.moveShow) { if (!(A.S && sim::animPlaying(*A.S))) moveSpotsInput(overUI); return; }   // (0.10.36) a move shown: its spots
     if (!(A.S && sim::animPlaying(*A.S)) && poseArrowsInput(overUI)) return;
     if (!(A.S && sim::animPlaying(*A.S)) && poseRingsInput(overUI)) return;
     auto& P = A.design.pose;
@@ -1406,9 +1451,7 @@ void poseInput(bool overUI) {
             Ray r = mouseRay();
             dragN = Vector3Negate(r.direction);
             if (id == 10 || id == 11) { ViewHands VH = viewHands(); dragP0 = sideLimb(bodyFrame(), VH, id - 10).g.wrist; }
-            if (id == 12) dragP0 = gunMidWorld();
             if (id == 6) { gEyeStart = editable(); dragP0 = eyeWorld(gEyeStart); }   // the body: any way the view allows, across the gun too
-            if (id == 12 || id == 13) { double g[6]; viewGun(g); for (int q = 0; q < 6; q++) dragStart[q] = g[q]; }
         }
         return;
     }
@@ -1454,7 +1497,7 @@ void poseInput(bool overUI) {
         reachJoint(h.digits, digit, fs, {hp.x, hp.y, hp.z});
         return;
     }
-    if (A.poseDrag >= 8 && A.poseDrag <= 13) {
+    if (A.poseDrag >= 8 && A.poseDrag <= 11) {
         Ray rr = mouseRay();
         auto onDragPlane = [&](Vector3& out) {
             float den = Vector3DotProduct(rr.direction, dragN);
@@ -1495,18 +1538,6 @@ void poseInput(bool overUI) {
             h.pos[0] = std::round(Vector3DotProduct(d, F.f)); h.pos[1] = std::round(Vector3DotProduct(d, F.u)); h.pos[2] = std::round(Vector3DotProduct(d, F.r));
             return;
         }
-        AnimKey* k = editKey();
-        if (!k) return;
-        if (A.poseDrag == 12) {   // move the gun (its hands go with it)
-            Vector3 q;
-            if (!onDragPlane(q)) return;
-            Vector3 d = Vector3Scale(Vector3Subtract(q, dragP0), 1 / U);
-            k->gun[0] = std::round(dragStart[0] + d.x); k->gun[1] = std::round(dragStart[1] + d.y); k->gun[2] = std::round(dragStart[2] + d.z);
-            return;
-        }
-        Vector2 md = Vector2Subtract(GetMousePosition(), A.posePress);   // aim it: across turns, up and down raises; Shift rolls
-        if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) k->gun[5] = std::round(dragStart[5] + md.x * 0.4);
-        else { k->gun[4] = std::round(dragStart[4] + md.x * 0.35); k->gun[3] = std::round(dragStart[3] - md.y * 0.35); }
         return;
     }
     Ray r = mouseRay();
@@ -1549,11 +1580,3 @@ void poseBodyDragTest(float px) {
     std::printf("BODYDRAG: eye %.0f,%.0f,%.0f -> %.0f,%.0f,%.0f\n", gEyeStart.eye.x, gEyeStart.eye.y, gEyeStart.eyeZ, h.eye.x, h.eye.y, h.eyeZ);
 }
 
-// (0.10.0) the animation maker checks its animations against your body: the shoulders and arm lengths Pose uses
-#include "autoanim.hpp"
-void poseAnimBody() {
-    poseApplyRig();
-    AnimBody b;
-    for (int k = 0; k < 2; k++) { for (int q = 0; q < 3; q++) b.shoulder[k][q] = gShoulder[k][q]; b.upper[k] = gUpperArm[k]; b.fore[k] = gForearm[k]; }
-    setAnimBody(b);
-}

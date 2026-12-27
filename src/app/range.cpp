@@ -4,7 +4,7 @@
 // Each shot fires the cartridge's bullet (or pellets) from the muzzle along the bore, flying with gravity and air drag,
 // and leaves a mark where it lands. Recoil kicks the view by the cartridge's push against the gun's weight, a heavy gun
 // swings more slowly, and one held in one hand kicks more than one in the shoulder.
-#include "autoanim.hpp"
+#include "moves.hpp"
 #include "app/range.hpp"
 #include "heat.hpp"
 #include "muzzle.hpp"
@@ -1052,14 +1052,12 @@ void reload() {
         else R.reserve = std::max(0, R.reserve - loads);
         return;
     }
-    S.design.anims = A.design.anims;
+    // (0.10.36) the hands' reload move, made for this gun (core moves.hpp): a magazine change, a stripper clip, rounds
+    // pushed in one by one (each paid from the reserve as it goes in)
+    S.design.moves = A.design.moves;
     bool empty = sim::seatedMag(S) && sim::seatedMag(S)->rounds == 0 && !S.chambered;
-    if (sim::playAnim(S, empty ? "reload_empty" : "reload") || (empty && sim::playAnim(S, "reload"))) return;
+    if (sim::playAnim(S, empty ? "reload_empty" : "reload")) return;
     if (sim::clipMagazine(S)) {   // stripper clips: a clip's worth through the open action (opened first if it's shut)
-        // (0.10.0) with no reload of your own, one made on the spot: the action worked open, a clip from your belt
-        // stripped in round by round, the clip thrown away, the action closed (the rounds paid as they go in)
-        Animation q = quickClipReload(A.design, S);
-        if (!q.keys.empty()) { S.design.anims["auto:clip"] = q; if (sim::playAnim(S, "auto:clip")) return; }
         if (sim::benchStrip(S, R.reserve) > 0) return;
         R.stripWhenOpen = true;
         workAction();
@@ -1968,9 +1966,9 @@ void rangeUpdate(float dt, bool modal) {
         if (actPressed(Act::WorkAction) && !away) workAction();
         if (actPressed(Act::Gadgets)) toggleGadgets();
         if (actPressed(Act::Melee) && R.stabT < 0 && !away) { R.stabT = 0; R.stabHit = false; }
-        if (actPressed(Act::Inspect) && !sim::animPlaying(S) && !away) {   // the player's own inspect animation, or a plain look over it
-            S.design.anims = A.design.anims;
-            if (!sim::playAnim(S, "inspect")) { S.design.anims["auto:inspect"] = defaultInspect(A.design); sim::playAnim(S, "auto:inspect"); }
+        if (actPressed(Act::Inspect) && !sim::animPlaying(S) && !away) {   // the look-it-over move
+            S.design.moves = A.design.moves;
+            sim::playAnim(S, "inspect");
         }
         // the magazine catch and your controls, as on the bench
         bool held[5] = {actDown(Act::MagRelease), actDown(Act::Control1), actDown(Act::Control2), actDown(Act::Control3), actDown(Act::Control4)};
