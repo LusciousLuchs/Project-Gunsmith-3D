@@ -405,6 +405,7 @@ int main(int argc, char** argv) {
     }
     if (poseArg >= 0) { A.poseHold = std::min(poseArg, 2); enterPose(); if (std::getenv("GUNSMITH_POSEHAND")) poseFocusHand(std::atoi(std::getenv("GUNSMITH_POSEHAND")));
         if (std::getenv("GUNSMITH_POSEFINGERS")) A.poseFingers = true;   // (screenshots) fingers mode
+        if (const char* c = std::getenv("GUNSMITH_PISTOLSTANCE")) { applyPistolStyle(A.design, std::atoi(c)); poseView(); }   // (screenshots) 1 duelling, 2 one hand, 3 two hands
         if (const char* c = std::getenv("GUNSMITH_POSESTANCE")) { int k = 0, r = 0; std::sscanf(c, "%d,%d", &k, &r); A.poseStance = k; A.poseRested = r != 0; }   // (screenshots) 1 kneel, 2 sit, 3 prone[,rested]
         if (const char* c = std::getenv("GUNSMITH_POSECAM")) std::sscanf(c, "%f %f %f", &A.yaw, &A.pitch, &A.dist);
         if (const char* c = std::getenv("GUNSMITH_BODYDRAG")) { void poseBodyDragTest(float); poseBodyDragTest((float)std::atof(c)); }   // (test) the body dragged sideways, px
@@ -509,6 +510,7 @@ int main(int argc, char** argv) {
         std::ifstream rin(rangeArg);
         if (rin) { std::stringstream ss; ss << rin.rdbuf(); designFromJson(ss.str(), rd); }
         glowSightsForShots(rd);
+        if (const char* c = std::getenv("GUNSMITH_PISTOLSTANCE")) { if (!rd.pose.firing.on) autoHolds(rd); applyPistolStyle(rd, std::atoi(c)); }   // (screenshots)
         if (const char* rc = std::getenv("GUNSMITH_RANGECART")) {   // (tests) "round name[,vent mm]": the gun loaded with another round
             std::string sp = rc, nm = sp.substr(0, sp.find(','));
             for (auto& c : cartridgePresets()) if (c.name == nm) { rd.breech.cart = c; break; }

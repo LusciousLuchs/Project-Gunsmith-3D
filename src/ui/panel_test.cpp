@@ -446,6 +446,25 @@ static void posePanel() {
         BodyHold& b = P.hold[A.poseHold];
         if (!b.set) b = holdOf(A.design, A.poseHold);
         BodyHold was = b;
+        if (!P.butt.on) {   // (0.10.37, the owner's: "an older style fencing pose, a typical one handed self defense pose, or a
+                            // military/police tactical two handed pose") how a gun without a stock is taken up
+            ImGui::TextUnformatted("Pistol stance");
+            tutAnchor("pose:pistolstance");
+            const int cur = pistolStyle(A.design);
+            static const char* TIP[PSTYLE_COUNT] = {
+                "Stands square and easy, leaning in a little, the support hand where it was.",
+                "The old duelling and target stance: side on to the mark, standing tall, the firing arm straight out, the head\nturned to look along it, the other fist on the hip. One hand.",
+                "One hand, ready to move: turned a little, knees bent, leaning in, the arm out and the other fist held at the chest.",
+                "The police and military stance: square to the target, feet about shoulder width, knees flexed, leaning in nose over\ntoes, both arms out in a triangle, the support hand round the firing hand, thumbs forward."};
+            for (int k = 0; k < PSTYLE_COUNT; k++) {
+                if (k % 2) ImGui::SameLine();
+                if (accentButton(pistolStyleName(k), cur == k, {ImGui::GetContentRegionAvail().x * (k % 2 ? 1.f : 0.5f) - (k % 2 ? 0 : 4 * CFG.uiScale), 0})) {
+                    if (applyPistolStyle(A.design, k)) { A.nextLabel = std::string("Stance: ") + pistolStyleName(k); commit(); poseView(); }
+                }
+                if (tipHover()) ImGui::SetTooltip("%s", TIP[k]);
+            }
+            ImGui::Dummy({0, 2 * CFG.uiScale});
+        }
         if (A.poseHold == HOLD_AIM) {   // (0.10.30) how the body is set down: a look at the hold from each way a shooter gets down
             ImGui::TextUnformatted("Stance");
             for (int k = 0; k < STANCE_COUNT; k++) {
@@ -481,9 +500,15 @@ static void posePanel() {
             else if (P.butt.on && A.poseHold != HOLD_HIGH)
                 std::snprintf(t, sizeof t, "Cheek down on the stock: the head bent %.0f\xc2\xb0 and tipped %.0f\xc2\xb0 toward it, the shoulder up %s, leaning in %.0f\xc2\xb0.",
                               st.neck + st.head, st.roll, fmtQ(Q::Length, st.shrug, 0).c_str(), st.lean);
+            else if (st.style == PSTYLE_DUEL) std::snprintf(t, sizeof t, "Side on and standing tall, the face turned %.0f\xc2\xb0 to look along the arm, the other fist on the hip.", st.turn);
+            else if (st.style == PSTYLE_DEFENCE) std::snprintf(t, sizeof t, "Knees bent, leaning in %.0f\xc2\xb0, turned %.0f\xc2\xb0, the other fist held at the chest.", st.lean, st.turn);
+            else if (st.style == PSTYLE_TACTICAL) std::snprintf(t, sizeof t, "Square on, knees flexed, leaning in %.0f\xc2\xb0 with both arms out.", st.lean);
             else std::snprintf(t, sizeof t, "Standing easy, leaning in %.0f\xc2\xb0%s.", st.lean, std::fabs(st.turn) > 1 ? ", the face turned down the gun" : "");
             muted(t);
-            if (st.fwdL > 3 || st.fwdR > 3) {   // (a hand out of easy reach)
+            if (st.style && (st.fwdR < -3 || st.fwdL < -3)) {   // (the style's straight arm, a long one: the shoulder drawn back)
+                std::snprintf(r, sizeof r, "The firing shoulder drawn back %s to straighten the arm.", fmtQ(Q::Length, -std::min(st.fwdR, st.fwdL), 0).c_str());
+                muted(r);
+            } else if (st.fwdL > 3 || st.fwdR > 3) {   // (a hand out of easy reach)
                 if (st.fwdL > 3 && st.fwdR > 3)
                     std::snprintf(r, sizeof r, "Reaching: both shoulders forward (%s and %s)%s.", fmtQ(Q::Length, st.fwdR, 0).c_str(), fmtQ(Q::Length, st.fwdL, 0).c_str(),
                                   st.twist > 3 ? ", the chest turned to help" : "");
@@ -498,7 +523,11 @@ static void posePanel() {
         muted("Drag a green dot to move it onto any part, and the dot at the end of its line to turn it. All three holds share them.");
         if (ImGui::Button("Hold it the usual way", {-1, 0})) {   // (0.10.29) the hands and the butt worked out from the gun's shape
             Design t = A.design;
-            if (autoHolds(t)) { P.firing = t.pose.firing; P.support = t.pose.support; P.butt = t.pose.butt; commit(); }
+            if (autoHolds(t)) {
+                P.firing = t.pose.firing; P.support = t.pose.support; P.butt = t.pose.butt;
+                if (int ps = pistolStyle(A.design)) applyPistolStyle(A.design, ps);   // (the style's support hand)
+                commit();
+            }
             else toast("There's no grip to hold: nothing the hand can wrap round behind the trigger or the breech.");
         }
         if (tipHover()) ImGui::SetTooltip("Puts the hands where they go for this gun's shape: the firing hand high on its grip or stock wrist,\nthe index finger on the trigger; the support hand under the fore-end or round the firing hand;\nthe butt in the shoulder if it has a stock.");

@@ -30,6 +30,10 @@ struct Stance {
     double shortBy[2] = {0, 0};   // (solved) how far each hand ([0] firing, [1] support) is past its straight arm (mm; < 0: in reach)
     double kneeFix = 0, toeFix = 0;   // (solved, kneeling) the firing thigh and foot turned further so the knee and the
                                       // tucked toes come down on the ground the support foot stands on (degrees)
+    int style = 0;      // (0.10.37) a pistol's stance (PSTYLE_* in design.hpp): its legs, and where the free hand goes
+    bool offOn = false;             // (solved) the style puts the free hand somewhere: on the hip, a fist at the chest
+    double off[3] = {0, 0, 0};      // ...its wrist, body frame mm from the eye
+    double offPole[3] = {0, 0, 0};  // ...and the way its elbow points (body frame)
 };
 
 // What the gun asks of the body. Points are in the body's frame: mm from the aiming eye, forward, up and right.
@@ -43,6 +47,7 @@ struct StanceAim {
     bool hand[2] = {false, false};                         // [0] firing (right), [1] support (left)
     double wrist[2][3] = {{0, 0, 0}, {0, 0, 0}};
     double arm[2] = {0, 0};
+    int style = 0;                                         // (0.10.37) a pistol's stance (PSTYLE_*; only without a stock)
 };
 
 // The character's aiming (right) eye and its firing shoulder's pocket (where a butt beds in: inside the shoulder
@@ -54,7 +59,9 @@ double stanceSide(const NpcDef& n);
 // the character bent into the stance (a copy; only bends, turns, twists and the firing shoulder's place change)
 NpcDef npcStanced(const NpcDef& n, const Stance& s);
 // the legs (and, prone, the pelvis tipped down to lie on the ground) set for a stance; only bends, turns and twists
-void stanceLegs(NpcDef& m, int kind, double kneeFix = 0, double toeFix = 0);
+void stanceLegs(NpcDef& m, int kind, double kneeFix = 0, double toeFix = 0, int style = 0);
+// (0.10.37) where a pistol stance puts the hand that isn't on the gun (Stance::offOn/off/offPole), from the body bent so
+void stanceOffHand(const NpcDef& n, Stance& s);
 // kneeling: how much further the firing thigh and foot turn for the knee and the toes to touch down level with the
 // support foot (each body's legs differ); 0 for the other stances
 void stanceFitLegs(const NpcDef& n, int kind, double& kneeFix, double& toeFix);

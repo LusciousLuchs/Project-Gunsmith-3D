@@ -599,7 +599,15 @@ struct BodyHold {
     double pocket[3] = {-90, -120, 25};
 };
 enum { HOLD_AIM, HOLD_HIGH, HOLD_LOW, HOLD_COUNT };   // aiming, high ready (muzzle up), low ready (muzzle down)
-struct Pose { HandHold firing, support, butt; BodyHold hold[HOLD_COUNT]; };
+// (0.10.37, the owner's: "the pistol stances should be an older style fencing pose, a typical one handed self defense
+// pose, or a military/police tactical two handed pose") how a gun without a stock is taken up: the body's turn, the
+// legs, the lean and what the free hand does. "" (older guns): as they were, standing square with the free hand down.
+enum { PSTYLE_NONE = 0, PSTYLE_DUEL, PSTYLE_DEFENCE, PSTYLE_TACTICAL, PSTYLE_COUNT };
+struct Pose {
+    HandHold firing, support, butt;
+    BodyHold hold[HOLD_COUNT];
+    std::string style;   // "" | "duel" | "defence" | "tactical" (JSON pose "style", only when set)
+};
 // The hands' keys for an animation (inspecting, reloading, working a control), made by the game (core moves.hpp; since
 // 0.10.36 nothing is keyed by hand): each where both hands are then. The hands start and end in the aiming hold and
 // move smoothly through the keys. From a key that grips, that hand holds the part it's on and pulls it along (through
@@ -640,6 +648,13 @@ const char* holdKey(int h);
 double defaultHandAngle(const std::string& which, const std::string& style = "");   // firing, support, butt
 std::string heldWith(const struct Design& d);  // "one hand", "two hands", or "" with no firing hand placed
 BodyHold holdOf(const struct Design& d, int h); // the hold as posed, or one worked out from the gun
+// the pistol stance (PSTYLE_*): the gun's own, only for a gun without a stock (with one, PSTYLE_NONE)
+int pistolStyle(const Design& d);
+const char* pistolStyleId(int s);           // "", "duel", "defence", "tactical"
+int pistolStyleFromId(const std::string& id);
+const char* pistolStyleName(int s);         // "Standing easy", "Duelling", "One hand", "Two hands"
+// where the style rests the hand that isn't on the gun (side -1, the support hand): about, body frame mm from the eye
+bool pistolRestSpot(const Design& d, int side, double out[3]);
 // animations: the slots a gun has (the fixed ones, then one per control other than the trigger), their names, how
 // long one runs (its last key, then back to the hold), and where the hands are at a moment of it
 std::vector<std::string> animSlots(const struct Design& d);

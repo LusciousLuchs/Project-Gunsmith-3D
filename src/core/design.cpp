@@ -339,6 +339,29 @@ static void eyeOnSights(const Design& d, BodyHold& o) {
     o.eye = sightPointAtX(d.sights, o.eye.x);
     o.eyeZ = d.sights.z;
 }
+static const char* PSTYLE_IDS[PSTYLE_COUNT] = {"", "duel", "defence", "tactical"};
+const char* pistolStyleId(int s) { return PSTYLE_IDS[std::clamp(s, 0, PSTYLE_COUNT - 1)]; }
+int pistolStyleFromId(const std::string& id) { for (int i = 1; i < PSTYLE_COUNT; i++) if (id == PSTYLE_IDS[i]) return i; return PSTYLE_NONE; }
+const char* pistolStyleName(int s) {
+    static const char* N[PSTYLE_COUNT] = {"Standing easy", "Duelling", "One hand", "Two hands"};
+    return N[std::clamp(s, 0, PSTYLE_COUNT - 1)];
+}
+int pistolStyle(const Design& d) { return d.pose.butt.on ? PSTYLE_NONE : pistolStyleFromId(d.pose.style); }
+bool pistolRestSpot(const Design& d, int side, double out[3]) {
+    // (roughly: Pose places it from the body as it's bent, core stance.cpp stanceOffHand) duelling on the hip, one
+    // hand at the chest; body frame mm from the aiming eye
+    const int ps = pistolStyle(d);
+    if (side > 0 || (ps != PSTYLE_DUEL && ps != PSTYLE_DEFENCE)) return false;
+    const double hip[3] = {-150, -520, -270}, chest[3] = {60, -340, -110};
+    for (int k = 0; k < 3; k++) out[k] = ps == PSTYLE_DUEL ? hip[k] : chest[k];
+    return true;
+}
+// each pistol stance's body: turned against the gun (+ to its right: - brings the firing shoulder forward) and the
+// aiming eye this far behind the firing hand (the arm nearly straight for the character maker's people, measured in the
+// stances test; a long arm bends a little, a short one brings the shoulder forward)
+const double PSTYLE_YAW[PSTYLE_COUNT] = {0, -75, -20, 0};
+const double PSTYLE_REACH[PSTYLE_COUNT] = {440, 635, 485, 445};
+
 BodyHold holdOf(const Design& d, int h) {
     if (d.pose.hold[h].set) { BodyHold o = d.pose.hold[h]; if (h == HOLD_AIM) eyeOnSights(d, o); return o; }
     // the top of the gun (about where sights would be) and its rear
@@ -360,11 +383,13 @@ BodyHold holdOf(const Design& d, int h) {
         o.eye = {hand.x - f, hand.y - dn}; o.eyeZ = -60;
         o.tilt = -40;
         if (P.butt.on) o.yaw = 25;
+        if (int ps = pistolStyle(d)) o.yaw = PSTYLE_YAW[ps];   // (the body stays turned as the style stands)
     } else {
         // (0.10.28) the eye 150 mm in front of the butt: where it is with the cheek down on the stock (90 put the face
         // so close to the butt that no body could bring the shoulder up to it)
         o.eye = {P.butt.on ? P.butt.at.x + 150 : P.firing.on ? P.firing.at.x - 440 : x0 - 450, sight};
         if (P.butt.on) o.yaw = 20;   // a shouldered gun: the body stands bladed, the support shoulder forward
+        if (int ps = pistolStyle(d); ps && P.firing.on) { o.eye.x = P.firing.at.x - PSTYLE_REACH[ps]; o.yaw = PSTYLE_YAW[ps]; }
         if (h == HOLD_LOW) o.tilt = 35;
         if (h == HOLD_AIM) eyeOnSights(d, o);
     }
@@ -1966,6 +1991,7 @@ std::string designToJson(const Design& d, bool pretty) {
                     P[holdKey(h)]["pocket"] = {b.pocket[0], b.pocket[1], b.pocket[2]};
             }
         }
+        if (!d.pose.style.empty()) P["style"] = d.pose.style;
         if (!P.empty()) o["pose"] = P;
         if (d.npcGun.on) o["npcGun"] = {{"rpm", d.npcGun.rpm}, {"burst", d.npcGun.burst}, {"spread", d.npcGun.spread}};
         if (d.npcGun.on && d.npcGun.damage > 0) o["npcGun"]["damage"] = d.npcGun.damage;
@@ -2487,6 +2513,7 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
         if (P.contains("firing")) readHand(P["firing"], d.pose.firing, "firing");
         if (P.contains("support")) readHand(P["support"], d.pose.support, "support");
         if (P.contains("butt")) readHand(P["butt"], d.pose.butt, "butt");
+        d.pose.style = pistolStyleId(pistolStyleFromId(opt<std::string>(P, "style", std::string())));
         for (int h = 0; h < HOLD_COUNT; h++) {
             if (!P.contains(holdKey(h)) || !P[holdKey(h)].is_object()) continue;
             auto& jh = P[holdKey(h)];

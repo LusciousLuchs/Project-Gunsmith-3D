@@ -8,6 +8,18 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.37-alpha
+
+### Pistol stances
+
+- A gun without a stock can now be held in one of **three stances**, picked in **Pose > Body > Pistol stance**:
+  - **Duelling**, the old target and duelling stance: side on to the mark, standing tall, the firing arm held straight out, the head turned to look along it, the other fist on the hip.
+  - **One hand**, for self-defence: turned a little, knees bent, leaning in, the other fist held at the chest.
+  - **Two hands**, the police and military stance: square to the target, feet about shoulder width, knees flexed, leaning in, both arms out in a triangle with the thumbs forward.
+- The legs, lean and free hand follow the stance. On the range your arms show it in first person, and one-handed stances shoot like one hand.
+- Reloads and racking with a one-handed stance start from where that free hand rests.
+- **Standing easy** is how guns stood before. Older guns keep it until you pick a stance.
+
 ## 0.10.36-alpha
 
 ### Moves instead of hand-keyed animations

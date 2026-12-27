@@ -387,6 +387,7 @@ StanceAim stanceAimNow() {
     a.yaw = h.yaw;
     a.cheek = A.poseHold != HOLD_HIGH;   // (at high ready the head is up, the gun off the face)
     a.kind = A.poseHold == HOLD_AIM ? poseStanceKind() : STANCE_STAND;   // (down low only while aiming: the readies stand)
+    a.style = pistolStyle(A.design);
     const Pose& P = A.design.pose;
     a.butt = P.butt.on;
     for (int k = 0; k < 2; k++) {   // each hand on the gun: its wrist (an arm too short for it brings the shoulder forward)
@@ -439,7 +440,7 @@ const StanceNow& stanceNow(const NpcDef& n) {
     StanceAim a = stanceAimNow();
     if (&n == &standIn()) a.arm[0] = a.arm[1] = UPPER_ARM + FOREARM;   // (the mannequin's own arms)
     char k[600];
-    std::snprintf(k, sizeof k, "%.6f|%d|%d|%d|%d|%.2f|%.2f %.2f %.2f|%.2f %.2f %.2f|%d %.1f %.1f %.1f|%d %.1f %.1f %.1f", fingerprint(n), A.poseHold, a.kind,
+    std::snprintf(k, sizeof k, "%.6f|%d|%d|%d|%d|%d|%.2f|%.2f %.2f %.2f|%.2f %.2f %.2f|%d %.1f %.1f %.1f|%d %.1f %.1f %.1f", fingerprint(n), A.poseHold, a.kind, a.style,
                   (int)a.butt, (int)a.cheek, a.yaw, a.buttA[0], a.buttA[1], a.buttA[2], a.buttB[0], a.buttB[1], a.buttB[2],
                   (int)a.hand[0], a.wrist[0][0], a.wrist[0][1], a.wrist[0][2], (int)a.hand[1], a.wrist[1][0], a.wrist[1][1], a.wrist[1][2]);
     if (c.key == k) return c;
@@ -550,12 +551,20 @@ static Matrix boneM(Vector3 o, Vector3 X, Vector3 Y, Vector3 Z) {   // (X, Y, Z 
 static Vector3 shoulderPt(const Frame& F, bool right) { const double* s = gShoulder[right ? 0 : 1]; return bp(F, s[0], s[1], s[2]); }
 static Vector3 elbowPole(const Frame& F, bool right, const HandHold& h) {
     double p[3];
+    if (!right && !h.on && !h.free) {   // (0.10.37) a pistol stance rests the free hand: its elbow out (on the hip) or down
+        const Stance& st = poseStance();
+        if (st.offOn) return Vector3Add(Vector3Scale(F.f, (float)st.offPole[0]), Vector3Add(Vector3Scale(F.u, (float)st.offPole[1]), Vector3Scale(F.r, (float)st.offPole[2])));
+    }
     ::elbowPole(h, right ? 1 : -1, p, A.design.pose.butt.on, A.poseHold == HOLD_AIM ? poseStanceKind() : STANCE_STAND);
     return Vector3Add(Vector3Scale(F.f, (float)p[0]), Vector3Add(Vector3Scale(F.u, (float)p[1]), Vector3Scale(F.r, (float)p[2])));
 }
 // where a hand off the gun goes: placed, or hanging at the side
 static Vector3 offGunWrist(const Frame& F, const HandHold& h, bool right) {
     if (h.free) return bp(F, h.pos[0], h.pos[1], h.pos[2]);
+    if (!right) {   // (0.10.37) where a pistol stance rests it: a fist on the hip, or held at the chest
+        const Stance& st = poseStance();
+        if (st.offOn) return bp(F, st.off[0], st.off[1], st.off[2]);
+    }
     const double* s = gShoulder[right ? 0 : 1];
     return bp(F, s[0] + 30, s[1] - 555, s[2] + (right ? 22 : -22));
 }

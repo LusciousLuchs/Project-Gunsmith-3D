@@ -54,6 +54,10 @@ bool supportUnderForeEnd(const Design& d, HandHold& s);
 // as a shooter squeezes a rear bag; false when there's no butt
 bool supportUnderButt(const Design& d, HandHold& s);
 bool usualSupport(const Design& d, HandHold& s);
+// (0.10.37) a pistol stance (PSTYLE_*) taken up: the style kept on the gun, the body's holds worked out again from it,
+// and the support hand where the style puts it: off the gun as a fist (duelling on the hip, one hand at the chest), on
+// the grip with the firing hand (two hands, and standing easy). False (nothing changed) for a gun with a stock.
+bool applyPistolStyle(Design& d, int style);
 std::vector<HandBone> handBones(const DigitPose digits[DIGIT_COUNT]);
 HV handWrist();                 // where the wrist joint is, in hand space
 // How far each joint of a digit goes, like a real hand (degrees): [0] spread, [1..3] the bends from the base, [4] the

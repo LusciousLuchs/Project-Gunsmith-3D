@@ -172,6 +172,7 @@ HV wristWorld(const Design& d, const HandHold& h, int side) {
         if (f.on) { HV p = handToGun(f, handWrist()); return {p.x, -p.y, p.z}; }
     }
     if (h.free) return bodyToWorld(d, h.pos);
+    if (double rest[3]; pistolRestSpot(d, side, rest)) return bodyToWorld(d, rest);   // (on the hip, at the chest)
     double hang[3] = {-110, -770, side > 0 ? 175.0 : -239.0};   // (hanging at the side, below the shoulder)
     return bodyToWorld(d, hang);
 }

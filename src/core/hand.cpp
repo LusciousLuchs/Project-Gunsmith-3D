@@ -883,6 +883,16 @@ bool usualSupport(const Design& d, HandHold& s) {
     if (d.pose.butt.on || gx1 - gx0 > 500 || !d.pose.firing.on) return supportUnderForeEnd(d, s) || supportOnGrip(d, s);
     return supportOnGrip(d, s) || supportUnderForeEnd(d, s);
 }
+bool applyPistolStyle(Design& d, int style) {
+    if (d.pose.butt.on || style < 0 || style >= PSTYLE_COUNT) return false;
+    d.pose.style = pistolStyleId(style);
+    for (auto& h : d.pose.hold) h.set = false;
+    HandHold S;
+    if (style == PSTYLE_DUEL || style == PSTYLE_DEFENCE) applyHandPreset(S, "support", "fist");
+    else if (!supportOnGrip(d, S) && !usualSupport(d, S)) S = HandHold();
+    d.pose.support = S;
+    return true;
+}
 
 // ---------------------------------------------------------------- the skin
 namespace {

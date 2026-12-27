@@ -6240,9 +6240,116 @@ static void stanceTest() {
         CHECK(std::fabs(holdOf(d, HOLD_AIM).eye.x + 240) < 0.01, "a hold the player set keeps its eye");
     }
 }
+// (0.10.37, the owner's: "the pistol stances should be an older style fencing pose, a typical one handed self defense
+// pose, or a military/police tactical two handed pose")
+static void pistolStanceTest() {
+    std::printf("\n== pistol stances\n");
+    auto toBody = [](double qx, double qy, double qz, const BodyHold& h, double o[3]) {   // gun mm -> body frame from the eye
+        const double dx = qx - h.eye.x, dy = -(qy - h.eye.y), dz = qz - h.eyeZ, y = h.yaw * M_PI / 180;
+        o[0] = dx * std::cos(y) + dz * std::sin(y); o[1] = dy; o[2] = -dx * std::sin(y) + dz * std::cos(y);
+    };
+    auto aimFor = [&](const Design& d) {
+        const BodyHold h = holdOf(d, HOLD_AIM);
+        StanceAim a;
+        a.yaw = h.yaw; a.cheek = true; a.style = pistolStyle(d);
+        for (int k = 0; k < 2; k++) {
+            const HandHold& hh = k == 0 ? d.pose.firing : d.pose.support;
+            if (!hh.on || hh.free) continue;
+            HandFrame f = handFrame(d, hh, k == 0 ? 1 : -1);
+            HV w = handWrist();
+            toBody(f.o.x + f.X.x * w.x + f.Y.x * w.y + f.Z.x * w.z, f.o.y + f.X.y * w.x + f.Y.y * w.y + f.Z.y * w.z,
+                   f.o.z + f.X.z * w.x + f.Y.z * w.y + f.Z.z * w.z, h, a.wrist[k]);
+            a.hand[k] = true;
+        }
+        return a;
+    };
+    auto dist = [](const double a[3], const double b[3]) { return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); };
+    for (const char* body : {"male", "female"}) {
+        CharLook L; L.on = true; L.body = body;
+        const NpcDef n = characterFromLook(L);
+        auto boneI = [&](const NpcDef& m, const char* nm) { for (int i = 0; i < (int)m.bones.size(); i++) if (m.bones[i].name == nm) return i; return -1; };
+        const double armF = n.bones[boneI(n, "Upper arm (right)")].len + n.bones[boneI(n, "Forearm (right)")].len;
+        const double armS = n.bones[boneI(n, "Upper arm (left)")].len + n.bones[boneI(n, "Forearm (left)")].len;
+        double eyeH[PSTYLE_COUNT] = {0};
+        for (const char* gun : {"blowback", "lesson:pistol"}) {
+            for (int st = 0; st < PSTYLE_COUNT; st++) {
+                Design d = loadPreset(gun);
+                if (!d.pose.firing.on) autoHolds(d);
+                CHECK(applyPistolStyle(d, st), TextFmt("%s: a gun without a stock takes up the %s stance", gun, pistolStyleName(st)));
+                const BodyHold h = holdOf(d, HOLD_AIM);
+                const Stance s = solveStance(n, aimFor(d));
+                double sh[2][3];
+                stanceShouldersFromEye(n, s, sh);
+                const NpcDef m = npcStanced(n, s);
+                const auto P = npcPose(m);
+                double e[3];
+                stanceEye(m, P, e);
+                const double gr = stanceGround(m, P);
+                if (!std::strcmp(gun, "blowback")) eyeH[st] = e[1] - gr;
+                const int fl = boneI(m, "Foot (left)"), fr = boneI(m, "Foot (right)"), sr = boneI(m, "Shin (right)");
+                const double spreadX = std::fabs(P[fr].a[0] - P[fl].a[0]), toeX = P[fr].b[0] - P[fr].a[0], toeZ = P[fr].b[2] - P[fr].a[2];
+                const double kneeAhead = P[sr].a[2] - P[fr].a[2];   // (the firing knee in front of its ankle: bent)
+                const std::string who = std::string(body) + " " + pistolStyleName(st) + " with the " + gun + ": ";
+                std::printf("  %s turned %.0f, face %.0f, lean %.1f, shoulders %.0f/%.0f, short %.0f/%.0f, feet %.0f apart (toes %.0f, %.0f), knee %.0f ahead, eye %.0f up",
+                            who.c_str(), h.yaw, s.turn, s.lean, s.fwdR, s.fwdL, s.shortBy[0], s.shortBy[1], spreadX, toeX, toeZ, kneeAhead, e[1] - gr);
+                if (s.offOn) std::printf(", free hand %.0f %.0f %.0f", s.off[0], s.off[1], s.off[2]);
+                std::printf("\n");
+                CHECK(s.style == st, (who + "the body knows its stance").c_str());
+                CHECK(s.shortBy[0] < 30, (who + "the firing hand within reach (" + std::to_string((int)s.shortBy[0]) + " mm past a straight arm)").c_str());
+                if (st == PSTYLE_NONE) {
+                    CHECK(h.yaw == 0 && std::fabs(h.eye.x - (d.pose.firing.at.x - 440)) < 0.01 && !s.offOn, (who + "as it always was").c_str());
+                } else if (st == PSTYLE_DUEL) {
+                    CHECK(h.yaw < -60 && s.turn > 60, (who + "side on, the face turned to look along the arm").c_str());
+                    CHECK(s.shortBy[0] > -25, (who + "the firing arm held out straight (" + std::to_string((int)s.shortBy[0]) + " mm)").c_str());
+                    CHECK(s.lean <= 2 && !d.pose.support.on && s.offOn, (who + "standing tall, one hand on the gun").c_str());
+                    CHECK(s.off[1] < sh[1][1] - 200 && dist(s.off, sh[1]) < armS, (who + "the free fist down on the hip, within the arm's reach").c_str());
+                    CHECK(spreadX > 200 && toeX > 100, (who + "the feet along the line of fire, the leading toes toward the mark").c_str());
+                } else if (st == PSTYLE_DEFENCE) {
+                    CHECK(h.yaw < -10 && h.yaw > -40 && s.lean > 8 && kneeAhead > 40, (who + "turned a little, leaning in over bent knees").c_str());
+                    CHECK(!d.pose.support.on && s.offOn && s.off[1] > sh[1][1] - 260 && s.off[1] < sh[1][1] - 40 && s.off[0] > sh[1][0] + 40 && dist(s.off, sh[1]) < armS,
+                          (who + "the free fist held up in front of the chest").c_str());
+                } else {
+                    CHECK(h.yaw == 0 && s.lean > 12 && kneeAhead > 50, (who + "square on, leaning in over flexed knees").c_str());
+                    CHECK(d.pose.support.on && s.shortBy[1] < 30 && !s.offOn, (who + "both hands on the gun, both arms out").c_str());
+                    CHECK(spreadX > 230 && spreadX < 520, (who + "feet about shoulder width (" + std::to_string((int)spreadX) + " mm)").c_str());
+                }
+            }
+        }
+        CHECK(eyeH[PSTYLE_TACTICAL] < eyeH[PSTYLE_NONE] - 30 && eyeH[PSTYLE_DUEL] > eyeH[PSTYLE_DEFENCE] + 25,
+              (std::string(body) + ": crouched lower with two hands, tallest duelling").c_str());
+        (void)armF;
+    }
+    {   // a gun with a stock has no pistol stance; an older blueprint none
+        Design r = loadPreset("boltaction");
+        CHECK(!applyPistolStyle(r, PSTYLE_DUEL) && pistolStyle(r) == PSTYLE_NONE, "a shouldered gun has no pistol stance");
+        r.pose.style = "duel";
+        CHECK(pistolStyle(r) == PSTYLE_NONE, "even marked, a stocked gun stands as it did");
+        Design p = loadPreset("blowback");
+        const std::string old = designToJson(p);
+        CHECK(old.find("\"style\"") == std::string::npos, "no stance chosen, nothing new saved");
+        applyPistolStyle(p, PSTYLE_DEFENCE);
+        Design q; designFromJson(designToJson(p), q);
+        CHECK(pistolStyle(q) == PSTYLE_DEFENCE && holdOf(q, HOLD_AIM).yaw == -20, "the stance is saved with the gun");
+        Design o; designFromJson(old, o);
+        CHECK(pistolStyle(o) == PSTYLE_NONE && o.pose.style.empty(), "an older gun loads standing as it did");
+        double rest[3];
+        CHECK(pistolRestSpot(q, -1, rest) && !pistolRestSpot(q, 1, rest) && !pistolRestSpot(o, -1, rest), "only the free hand of a one-handed stance rests somewhere");
+        // the moves still change the magazine with the free hand, coming from the chest
+        applyPistolStyle(p, PSTYLE_DUEL);
+        auto S = sim::build(p); sim::run(*S, 0.3);
+        sim::Body* M = sim::seatedMag(*S);
+        if (M) M->rounds = 2;
+        const bool played = sim::playAnim(*S, "reload");
+        for (int k = 0; k < 1600 && sim::animPlaying(*S); k++) sim::run(*S, 0.005);
+        sim::Body* N = sim::seatedMag(*S);
+        std::printf("  duelling reload: played %d, a fresh magazine %d with %d rounds\n", (int)played, N && N != M, N ? N->rounds : -1);
+        CHECK(played && N && N != M && N->rounds >= 6, "duelling, the free hand comes off the hip and changes the magazine");
+    }
+}
 int main() {
     if (const char* only = std::getenv("GUNSMITH_TESTONLY")) {   // (one quick group while working on it)
         std::string o = only;
+        if (o == "pistolstance") pistolStanceTest(); else
         if (o == "springs") controlsAndSprings(); else
         if (o == "npcs") { mapsCarryNpcs(); clothesLayers(); apronHangs(); } else
         if (o == "across") acrossTest(); else
@@ -6311,6 +6418,7 @@ int main() {
     cradleHoldTest();
     gripHoldTest();
     stanceTest();
+    pistolStanceTest();
     fittingAttachments();
     attachmentsData();
     railsAndMounts();

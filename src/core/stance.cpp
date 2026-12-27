@@ -1,5 +1,6 @@
 // Gunsmith3D - how a person's body takes up a gun (see stance.hpp).
 #include "stance.hpp"
+#include "design.hpp"   // (PSTYLE_*)
 
 #include <algorithm>
 #include <cmath>
@@ -67,8 +68,8 @@ const char* stanceName(int kind) {
     return N[std::clamp(kind, 0, STANCE_COUNT - 1)];
 }
 
-void stanceLegs(NpcDef& m, int kind, double kneeFix, double toeFix) {
-    if (kind == STANCE_STAND) return;
+void stanceLegs(NpcDef& m, int kind, double kneeFix, double toeFix, int style) {
+    if (kind == STANCE_STAND && (style <= PSTYLE_NONE || style >= PSTYLE_COUNT)) return;
     const double rs = stanceSide(m);
     // (the character maker's skeleton: a thigh's bend + swings it forward, a shin's bend - folds the knee, a foot's
     // bend + lifts the toes; a thigh's turn tips it toward -x, out for the left leg and in for the right; its twist
@@ -83,6 +84,30 @@ void stanceLegs(NpcDef& m, int kind, double kneeFix, double toeFix) {
     const char* FR = rs > 0 ? "Foot (right)" : "Foot (left)";
     NpcBone *tl = bone(TL), *tr = bone(TR), *sl = bone(SL), *sr = bone(SR), *fl = bone(FL), *fr = bone(FR);
     auto set = [](NpcBone* b, double bend, double turn, double twist) { if (b) { b->bend += bend; b->turn += turn; b->twist += twist; } };
+    if (kind == STANCE_STAND) {
+        // (0.10.37) a pistol's stances. The legs as the character's own: a thigh's turn of -rs swings the right leg out
+        // to its side (+x), +rs the left; a knee bent forward by the thigh and the shin folded back twice as far keeps
+        // the foot under the hip, the foot turned back up by the difference so its sole stays flat.
+        auto knee = [&](NpcBone* t, NpcBone* s, NpcBone* f, double k, double out, double fwd, double twist) {
+            set(t, k + fwd, out, twist); set(s, -2 * k, 0, 0); set(f, k - fwd, 0, 0);
+        };
+        if (style == PSTYLE_DUEL) {
+            // the old target and duelling stance: side on, upright, the legs almost straight; the firing foot toward
+            // the mark (the right leg out to the side, turned so its knee and toes point along the line of fire), the
+            // other foot behind it on the same line, at right angles
+            knee(tr, sr, fr, 3, -rs * 9, 0, -rs * 70);
+            knee(tl, sl, fl, 3, rs * 8, 0, 0);
+        } else if (style == PSTYLE_DEFENCE) {
+            // one hand, ready to move: knees bent, the feet a little apart, the firing side a half step forward
+            knee(tr, sr, fr, 16, -rs * 6, 8, -rs * 10);
+            knee(tl, sl, fl, 16, rs * 6, -6, 0);
+        } else if (style == PSTYLE_TACTICAL) {
+            // square to the target, feet about shoulder width, knees flexed, the support foot a little forward
+            knee(tr, sr, fr, 20, -rs * 11, -3, -rs * 8);
+            knee(tl, sl, fl, 20, rs * 11, 5, rs * 4);
+        }
+        return;
+    }
     if (kind == STANCE_KNEEL) {
         // on the firing-side knee, sitting back toward its heel, the shin along the ground and the toes tucked under;
         // the support foot planted well forward, its knee up under the support elbow
@@ -199,7 +224,7 @@ void stancePocket(const NpcDef& n, const std::vector<NpcBoneAt>& P, double out[3
 NpcDef npcStanced(const NpcDef& n, const Stance& s) {
     NpcDef m = n;
     const double rs = stanceSide(n);
-    stanceLegs(m, s.kind, s.kneeFix, s.toeFix);
+    stanceLegs(m, s.kind, s.kneeFix, s.toeFix, s.style);
     int ch = boneNamed(m, "Chest"), nk = boneNamed(m, "Neck"), hd = boneNamed(m, "Head");
     int ur = boneNamed(m, "Upper arm (right)"), ul = boneNamed(m, "Upper arm (left)");
     if (ch >= 0) { m.bones[ch].bend += s.lean; m.bones[ch].twist += rs * s.twist; }   // (a twist swings its front toward +x)
@@ -244,6 +269,35 @@ void stancePocketFromEye(const NpcDef& n, const Stance& s, double out[3]) {
 void stanceShouldersFromEye(const NpcDef& n, const Stance& s, double out[2][3]) {
     double p[3];
     evalStance(n, s, p, out);
+}
+
+void stanceOffHand(const NpcDef& n, Stance& s) {
+    s.offOn = false;
+    if (s.style != PSTYLE_DUEL && s.style != PSTYLE_DEFENCE) return;
+    NpcDef m = npcStanced(n, s);
+    const auto P = npcPose(m);
+    const int pv = boneNamed(m, "Pelvis"), ch = boneNamed(m, "Chest");
+    if (pv < 0 || ch < 0 || pv >= (int)P.size() || ch >= (int)P.size()) return;
+    const double rs = stanceSide(m);
+    double e[3], q[3];
+    stanceEye(m, P, e);
+    const NpcBone &B = m.bones[pv], &C = m.bones[ch];
+    const NpcBoneAt &bp = P[pv], &cp = P[ch];
+    if (s.style == PSTYLE_DUEL) {
+        // the free hand on the hip: a fist, its knuckles on the side of the waist, the wrist out from it along the
+        // forearm, the elbow out to the side and back
+        const double half = B.r1 * B.width;
+        for (int k = 0; k < 3; k++) q[k] = bp.b[k] - bp.x[k] * rs * (half + 78) + bp.y[k] * 30 - bp.z[k] * 15;
+        s.offPole[0] = -0.4; s.offPole[1] = 0.05; s.offPole[2] = -1;
+    } else {
+        // a fist held against the chest, a little to the support side of the breastbone, the elbow down by the ribs
+        // (the wrist well out in front: the fist carries on from the forearm, up and in toward the breastbone)
+        const double t = 0.7, r = (C.r0 + (C.r1 - C.r0) * t) * C.depth;
+        for (int k = 0; k < 3; k++) q[k] = cp.a[k] + (cp.b[k] - cp.a[k]) * t + cp.z[k] * (r + 85) - cp.x[k] * rs * 85;
+        s.offPole[0] = 0.35; s.offPole[1] = -1; s.offPole[2] = -0.55;
+    }
+    toBodyFrame(m, q, e, s.off);
+    s.offOn = true;
 }
 
 Stance solveStance(const NpcDef& n, const StanceAim& aim) {
@@ -291,9 +345,22 @@ Stance solveStance(const NpcDef& n, const StanceAim& aim) {
         // the cheek laid right over onto the stock, the firing shoulder hunched up into the butt, the butt high on it
         hi[3] = 36; hi[5] = 42; hi[7] = 55;
     }
+    // (0.10.37) a pistol's stance: the body as the style holds it (the face kept about level), only the shoulders solved
+    const int ps = aim.butt || aim.style <= PSTYLE_NONE || aim.style >= PSTYLE_COUNT ? PSTYLE_NONE : aim.style;
+    if (ps && aim.kind == STANCE_STAND) {
+        // lean, neck, head, roll, twist, shrug: duelling stands tall (the firing shoulder up behind the raised arm);
+        // one hand leans in over bent knees; two hands lean in further, nose over the toes
+        static const double SX[PSTYLE_COUNT][6] = {{0}, {-2, 1, 2, 0, 0, 10}, {11, -5, -4, 0, 0, 4}, {15, -7, -6, 0, 0, 0}};
+        for (int k = 0; k < 6; k++) x0[k] = SX[ps][k];
+        lo[8] = lo[9] = -45; hi[8] = hi[9] = 45;   // (the shoulders may also draw back, to straighten an arm the style holds out straight)
+    }
+    // the arms the style holds out (both with two hands), as straight as it holds them: duelling straight, one hand
+    // nearly, two hands extended but not locked
+    static const double STRAIGHT[PSTYLE_COUNT] = {0, 0.985, 0.965, 0.95};
     bool act[NV];
     for (int k = 0; k < NV; k++) act[k] = bed || k >= 8;   // (standing easy: only the shoulders come forward)
     s.kind = aim.kind;
+    s.style = ps;
     stanceFitLegs(n, s.kind, s.kneeFix, s.toeFix);
     auto stanceOf = [&](const double x[NV]) {
         Stance t = s;
@@ -313,6 +380,7 @@ Stance solveStance(const NpcDef& n, const StanceAim& aim) {
         for (int k = 0; k < 2; k++) {              // a hand past easy reach (the arm bent under about 30 degrees)
             const double over = aim.hand[k] && L[k] > 0 ? dist3(sh[k], aim.wrist[k]) - 0.96 * L[k] : 0;
             r[3 + NV + 1 + k] = over > 0 ? 0.6 * over : 0;
+            if (ps && aim.hand[k] && L[k] > 0) r[3 + NV + 1 + k] = 1.4 * (dist3(sh[k], aim.wrist[k]) - STRAIGHT[ps] * L[k]);
         }
     };
     auto cost = [&](const double r[NR]) { double t = 0; for (int k = 0; k < NR; k++) t += r[k] * r[k]; return t; };
@@ -364,5 +432,6 @@ Stance solveStance(const NpcDef& n, const StanceAim& aim) {
     evalStance(c, s, p, sh);
     if (aim.butt) { double q[3]; nearestOn(aim.buttA, aim.buttB, p, q); s.miss = dist3(p, q); }
     for (int k = 0; k < 2; k++) s.shortBy[k] = aim.hand[k] && L[k] > 0 ? dist3(sh[k], aim.wrist[k]) - L[k] : 0;
+    stanceOffHand(c, s);
     return s;
 }
