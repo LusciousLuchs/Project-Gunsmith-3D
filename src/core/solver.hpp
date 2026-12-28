@@ -24,6 +24,7 @@ struct Body {
     const BodyDef* d = nullptr;
     std::string id;
     bool fixed = true;
+    bool asleep = false;                 // (0.10.40) lying still on the bench: see `still` below
     double x = 0, y = 0, a = 0, x0 = 0, y0 = 0;
     double vx = 0, vy = 0, w = 0, roll = 0, wr = 0;
     double m = 0, I = 0, invM = 0, invI = 0, Ir = 0, invIr = 0, rmin = 0, rmax = 0;
@@ -108,6 +109,12 @@ struct Body {
                                          // actions are built only as wide as a single stack (a wider action would make this real)
     double idle = 0;                     // seconds (real time) lying untouched: spent cases and dropped magazines are tidied away
     int born = 0;                        // spawned copies: the order they came in (the oldest goes first when there are too many)
+    // (0.10.40) sleeping (`asleep`, kept beside `fixed`: every loop reads it): a loose round, case or dropped magazine
+    // lying still on the bench isn't moved or tested against the bench until a hand takes it, something moves it or the
+    // gun's frame turns (nothing else touches them)
+    int still = 0;                       // substeps it has lain still
+    double sx = 0, sy = 0, sa = 0;       // where it fell asleep
+    double sgx = 0, sgy = 0;             // ...and the frame's acceleration then (a change wakes it: the range turns the gun)
 };
 
 enum class JT { Pin, Weld, Track, Spring, Cam, Lug, Latch, Magwell, AutoLug };   // (AutoLug: a turning bolt's own lock, see finishBuild)
@@ -281,6 +288,7 @@ struct Sim {
     // whatever the magazine and feed path are like) and brute force (an action that didn't cycle, or jammed, is
     // worked by an unseen strong hand straight away)
     bool cheatFeed = false, cheatForce = false;
+    bool sleeping = true;                // (0.10.40) loose things lying still on the bench may sleep (env GUNSMITH_NOSLEEP: never)
     bool fcgOk = true;                   // it has fire control (hasFireControl): without, the trigger does nothing
     double cheatShot = -1e9, cheatOpen = 0, cheatT = -1e9;
     bool cheatDone = true;

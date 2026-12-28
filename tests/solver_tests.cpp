@@ -1649,6 +1649,59 @@ static void severalChambers() {
 // opens it, strips a clip in and closes on the top round
 // The physics failsafe (0.9.13): over its time budget the physics stops early; held over it for a second, the
 // costliest thing goes (spare rounds first, else the costliest pair of parts stops colliding); runaways are calmed
+// (0.10.40) loose things lying still on the bench sleep: they stay exactly put, and wake when taken or the gun tips.
+// Nothing in the gun touches them, so firing gives the very same results with or without sleeping.
+static void sleepingBodies() {
+    std::printf("\n== loose things sleep on the bench\n");
+    auto S = sim::build(loadPreset("blowback"));
+    sim::run(*S, 0.1);
+    sim::Body* r = sim::spawnRound(*S, {-40, -40}, 0, 0);
+    CHECK(r != nullptr, "a loose round put out on the bench");
+    if (!r) return;
+    sim::run(*S, 1.0);
+    bool slept = r->asleep; double x = r->x, y = r->y, a = r->a;
+    sim::run(*S, 1.0);
+    std::printf("  asleep after 1 s: %d, moved in the next second: %.3g mm\n", (int)slept, std::hypot(r->x - x, r->y - y) * 1000);
+    CHECK(slept && r->asleep && r->x == x && r->y == y && r->a == a, "a round dropped on the bench lands, falls asleep and stays exactly where it is");
+    S->hand = {true, r, {0, 0}, {r->x, r->y - 0.03}};
+    sim::run(*S, 0.1);
+    CHECK(!r->asleep && r->y < y - 0.01, "a hand takes it: it wakes and comes up");
+    S->hand.on = false;
+    sim::run(*S, 1.0);
+    CHECK(r->asleep, "let go, it falls back and sleeps again");
+    x = r->x;
+    S->frameAccel = {4, 8.9};   // (on the range, the gun turned)
+    sim::run(*S, 0.1);
+    CHECK(!r->asleep && r->x != x, "the gun's frame tips: it wakes and slides");
+    S->frameAccel = {0, 9.81};
+    sim::dropMagazine(*S);
+    sim::run(*S, 1.5);
+    sim::Body* M = nullptr;
+    for (auto& b : S->bodies) if (b.isMag && b.loose && !b.gone) M = &b;
+    CHECK(M && M->asleep, "a dropped magazine lands and sleeps");
+    // the same gun fired with and without sleeping: the very same shots
+    auto fire = [](bool sleeping) {
+        auto T = sim::build(loadPreset("blowback"));
+        T->sleeping = sleeping;
+        sim::run(*T, 0.1);
+        for (int i = 0; i < 6; i++) sim::spawnRound(*T, {-60.0 + i * 8, -40}, 0, 0);
+        sim::quickReload(*T); T->chambered = true;   // a full magazine, a round in the chamber
+        sim::run(*T, 0.5);
+        std::string trace;
+        for (int i = 0; i < 6; i++) {
+            sim::setKey(*T, "fire", true); T->pressed = T->trigger = true; sim::run(*T, 0.06);
+            sim::setKey(*T, "fire", false); T->pressed = T->trigger = false; sim::run(*T, 0.4);
+            char buf[96]; std::snprintf(buf, sizeof buf, "%d %.17g %.17g|", T->shots, T->BR ? T->BR->x : 0.0, T->BR ? T->BR->y : 0.0);
+            trace += buf;
+        }
+        int asleep = 0; for (auto& b : T->bodies) if (b.asleep) asleep++;
+        return std::make_pair(trace, asleep);
+    };
+    auto on = fire(true), off = fire(false);
+    std::printf("  %d things asleep (sleeping on), %d (off); %s\n", on.second, off.second, on.first.substr(0, 60).c_str());
+    CHECK(on.first == off.first && on.second > 0 && off.second == 0 && on.first.find("6 ") != std::string::npos,
+          "fired six times with and without sleeping: the same shots, the slide in the very same places");
+}
 static void physicsFailsafe() {
     std::printf("\n== physics failsafe\n");
     {   // loose rounds piled on the bench, and an impossible budget: they're cleared, the gun's parts stay
@@ -1951,6 +2004,7 @@ static void beltsAndClips() {
     stripperClipLoad();
     stripperClipBench();
     physicsFailsafe();
+    sleepingBodies();
 }
 
 static void grips() {
@@ -6481,7 +6535,8 @@ int main() {
         else if (o == "furniture") furnitureTest();
         else if (o == "feedmeasure") feedMeasure();
         else if (o == "feedtravel") { multiPin(); feedTravel(); }
-        else if (o == "failsafe") physicsFailsafe();
+        else if (o == "failsafe") { physicsFailsafe(); sleepingBodies(); }
+        else if (o == "sleep") sleepingBodies();
         else if (o == "clips") { stripperClipAnim(); stripperClipLoad(); stripperClipBench(); }
         else if (o == "boltlock") { plainBoltLocks(); turnBolt(); physicalLugs(); boltRifle(); }
         else if (o == "bolts") boltDesigner();

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <set>
 #include <map>
 #include <functional>
@@ -329,6 +330,7 @@ double holdPoint(const BreechDef& br) {
 std::unique_ptr<Sim> build(const Design& design) {
     auto S = std::make_unique<Sim>();
     S->cheatFeed = cheats().autoFeed; S->cheatForce = cheats().bruteForce;
+    S->sleeping = !std::getenv("GUNSMITH_NOSLEEP");
     if (S->cheatForce) S->handStrength = 3000;   // (the unseen hand doesn't give up)
     S->design = design;
     syncBarrels(S->design);  // barrels drawn with the Barrel tool set the chambers and muzzles
@@ -1499,6 +1501,7 @@ static void swingHold(Sim& S) {   // swung out: held where it was in the side vi
 static void acrossStep(Sim& S) {
     for (auto& R : S.bodies) {
         if (R.fixed || R.root || R.gone || R.isRound || R.staged) continue;
+        if (R.asleep) continue;   // (lying still on the bench, not sliding)
         bool looseMag = R.isMag && R.loose;
         if (!R.zFree && !looseMag) { if (R.isMag && !sideOf(R)) R.vz = 0; continue; }
         const BodyDef* def = R.d;
@@ -1546,12 +1549,28 @@ static void acrossStep(Sim& S) {
     }
 }
 
+// (0.10.40) what may sleep: a loose round or case, or a magazine out of the gun, that no hand holds and that isn't
+// sliding across. Nothing in the gun touches them (rounds collide only inside the action, magazines only through their
+// well), so one lying still on the bench stays exactly where it is: it needn't be moved or tested against the bench.
+static bool sleeper(const Sim& S, const Body& b, const Joint* MW) {
+    if (b.gone || b.fixed || b.staged || b.root || !b.pieces.empty() || b.vz != 0) return false;
+    if (b.isRound) { if (b.rs != RS::Loose) return false; }
+    else if (!(b.isMag && b.loose && !(MW && MW->A == &b) && !b.top)) return false;
+    for (const Sim::Hand* h : {&S.hand, &S.animHand[0], &S.animHand[1]})
+        if (h->on && h->b == &b) return false;
+    return !(S.rollHand.on && S.rollHand.b == &b);
+}
+static constexpr int SLEEP_STEPS = 800;   // lying still this long (0.1 s) puts it to sleep
+
 void substep(Sim& S) {
     const BreechDef& br = S.design.breech;
     cylinderStep(S);
     if (S.hasEmptyKey) { Body* M = seatedMag(S); setKey(S, "empty", M && M->rounds == 0); }   // a drawn hold-open catch, lifted by the follower
     for (auto& b : S.bodies) { b.fx = b.fy = b.tq = b.tr = 0; b.rfx = b.rfy = 0; }
     Joint* MW = magwell(S);
+    for (auto& b : S.bodies)   // sleepers wake when a hand takes them, something moved them, or the gun's frame turns
+        if (b.asleep && (!sleeper(S, b, MW) || b.x != b.sx || b.y != b.sy || b.a != b.sa ||
+                         std::fabs(S.frameAccel.x - b.sgx) + std::fabs(S.frameAccel.y - b.sgy) > 0.3)) { b.asleep = false; b.still = 0; }
     V2 acc = S.frameAccel;
     if (S.limp > 0 && S.t > S.fireT && S.CH) {  // a loose hold: the frame is driven back by the shot, so in its frame
         // everything that moves is thrown forward for a few milliseconds, robbing the slide of travel
@@ -1562,7 +1581,7 @@ void substep(Sim& S) {
         acc.x += std::cos(S.CH->a) * a; acc.y += std::sin(S.CH->a) * a;
     }
     for (auto& b : S.bodies) {  // gravity (and the shooter's motion) acts on every moving part
-        if (b.fixed || b.staged) continue;
+        if (b.fixed || b.staged || b.asleep) continue;
         // a seated magazine and the round under its lips are held by the frame: they get gravity only
         bool held = (b.isMag && !b.loose) || (b.isRound && (b.rs == RS::Presented || b.rs == RS::Tube));
         V2 a = held ? S.frameAccel : acc;
@@ -1660,6 +1679,7 @@ void substep(Sim& S) {
     }
     for (auto& b : S.bodies) {
         if (b.fixed || b.staged || b.root) continue;
+        if (b.asleep) { b.px = b.x; b.py = b.y; b.pa = b.a; b.pr = b.roll; continue; }
         double dmp = std::exp(-b.damp * H);
         b.vx = (b.vx + b.fx * b.invM * H) * dmp;
         b.vy = (b.vy + b.fy * b.invM * H) * dmp;
@@ -1830,6 +1850,7 @@ void substep(Sim& S) {
     // loose parts rest on the baseplate
     for (auto& b : S.bodies) {
         b.grounded = false;
+        if (b.asleep) { b.grounded = true; continue; }
         if (b.fixed || !(b.loose || (b.isMag && !(MW && MW->A == &b)))) continue;
         for (auto& l : b.lp) {
             V2 w = wpt(b, l);
@@ -1895,6 +1916,10 @@ void substep(Sim& S) {
             b.vx = r.vx - r.w * (b.y - r.y); b.vy = r.vy + r.w * (b.x - r.x); b.w = r.w;
             continue;
         }
+        if (b.asleep) {
+            if (b.x == b.px && b.y == b.py && b.a == b.pa) { b.vx = b.vy = b.w = b.wr = 0; continue; }
+            b.asleep = false; b.still = 0;   // something pushed it: awake again
+        }
         b.vx = (b.x - b.px) / H; b.vy = (b.y - b.py) / H; b.w = (b.a - b.pa) / H; b.wr = (b.roll - b.pr) / H;
         // nothing in a gun moves this fast; a bad step must not snowball into an explosion
         b.w = std::clamp(b.w, -2000.0, 2000.0); b.wr = std::clamp(b.wr, -2000.0, 2000.0);
@@ -1908,6 +1933,12 @@ void substep(Sim& S) {
             b.vx *= 0.995; b.w *= 0.98;
         }
         if (S.hand.on && S.hand.b == &b) { b.vx *= 0.9985; b.vy *= 0.9985; b.w *= 0.995; }
+        if (b.grounded && std::fabs(b.vx) < 0.005 && std::fabs(b.vy) < 0.005 && std::fabs(b.w) < 0.3 && sleeper(S, b, MW)) {
+            if (++b.still >= SLEEP_STEPS && S.sleeping) {
+                b.asleep = true; b.vx = b.vy = b.w = b.wr = 0;
+                b.sx = b.x; b.sy = b.y; b.sa = b.a; b.sgx = S.frameAccel.x; b.sgy = S.frameAccel.y;
+            }
+        } else b.still = 0;
     }
     // the frame's side of every spring, contact and joint: the recoil you would feel
     S.frameForce = {0, 0};

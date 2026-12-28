@@ -8,6 +8,12 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.40-alpha
+
+### Faster test firing
+
+- **Loose rounds, empty cases and dropped magazines now settle and rest** once they've landed on the bench: the physics stops working them out until you pick one up or the gun moves. Every gun fires, feeds and jams exactly as before. Reliability tests of guns worked by hand get the most from it (a bolt action's 30-round test takes about 31 seconds instead of 38).
+
 ## 0.10.39-alpha
 
 ### Faster everywhere
