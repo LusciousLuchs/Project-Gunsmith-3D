@@ -6,6 +6,7 @@
 // swings more slowly, and one held in one hand kicks more than one in the shoulder.
 #include "moves.hpp"
 #include "app/range.hpp"
+#include "app/filelist.hpp"
 #include "heat.hpp"
 #include "muzzle.hpp"
 #include "ammo.hpp"
@@ -878,7 +879,7 @@ void stepBullets(double dt) {
                     if (act.dead && act.deadT > 30) continue;
                     V3 c = act.body.feet + V3{0, npcai::height(act) / 2, 0};   // (only near ones are looked at bone by bone)
                     if (gmap::len(c - b.p) > L + npcai::height(act) + 3) continue;
-                    for (auto& nb : npcai::bones(act)) {
+                    for (auto& nb : npcai::bonesOf(act)) {
                         double sAlong;
                         if (segSeg(b.p, b.p + step, nb.a, nb.b, &sAlong) < nb.r && sAlong < bestS) { bestS = sAlong; ha = (int)ai; hb = nb.bone; }
                     }
@@ -941,7 +942,7 @@ void stepBullets(double dt) {
                     int mat = R.map.brushes[hit.brush].faces[hit.face].mat;
                     const std::string& mn = gmap::materialNames()[std::clamp(mat, 0, (int)gmap::materialNames().size() - 1)];
                     bool steel = mn == "steel" || mn == "paint_orange" || mn == "corrugated";
-                    R.impacts.push_back({at, hit.n, steel, std::max(0.004, b.k > 0 ? 0.0 : 0.0) + 0.005});
+                    R.impacts.push_back({at, hit.n, steel, 0.009});
                     if (R.impacts.size() > 600) R.impacts.erase(R.impacts.begin());
                     double dist = b.travelled + hit.t;
                     if (std::getenv("GUNSMITH_RANGEDBG")) std::printf("impact %s at %.2f %.2f %.2f\n", mn.c_str(), at.x, at.y, at.z);
@@ -1032,7 +1033,7 @@ static void countAmmo(sim::Sim& S) {
     for (auto& b : S.bodies) if (b.builtInMag && !b.gone) built += b.rounds;
     if (built > gBuiltIn) {
         int over = built - gBuiltIn;
-        for (auto& b : S.bodies) if (over > 0 && b.builtInMag && !b.gone) { int k = std::min(over, b.rounds); int before = b.rounds; take(k, b.rounds); over -= k; (void)before; }
+        for (auto& b : S.bodies) if (over > 0 && b.builtInMag && !b.gone) { int k = std::min(over, b.rounds); take(k, b.rounds); over -= k; }
     }
     if (sim::hasCylinder(S) && sim::cylinderLive(S) > gCyl) {   // a revolving cylinder filled: paid for, and short of rounds some chambers stay empty
         int want = sim::cylinderLive(S) - gCyl, k = std::min(want, R.reserve), cut = want - k;
@@ -1234,8 +1235,7 @@ static void dropGun() {
     R.inv.erase(R.inv.begin() + R.cur);
     A.design = Design(); A.S.reset();
     R.cur = -1;
-    holdSlot(R.inv.empty() ? -1 : 0);
-    if (R.cur >= 0) {}   // (holdSlot put the first one in your hands)
+    holdSlot(R.inv.empty() ? -1 : 0);   // (the first one left in your hands)
 }
 
 // NPCs on the map: standing at their spawn points (they don't move or fight yet), their bones ready to be hit
@@ -1498,7 +1498,6 @@ void enterRange(const Design& gun, const gmap::Map& map) {
     R.lastYaw = R.pl.yaw; R.lastPitch = R.pl.pitch;
     DisableCursor();
 }
-bool rangeSpawnerOpen() { return inRange() && R.spawnerOpen; }
 // an attachment crate: the gun in your hands on the fitting bench (the designer's view, the gun itself locked)
 static bool gForceAim = false, gForceFree = false, gForcePoint = false;
 void rangeShotExtras(const std::string& loadout, bool aim) {   // (screenshots) a loadout on the gun in hand; aiming held
@@ -1584,18 +1583,13 @@ void rangeSpawnerWindow() {
         for (auto& f : tripodFiles()) if (ImGui::Selectable((f + "##tr").c_str())) { takeT(f); break; }
     }
     ImGui::SeparatorText("Your blueprints");
-    std::error_code ec;
-    std::vector<std::string> files;
-    for (const char* dir : {GUNS_DIR})
-        for (auto& e : std::filesystem::directory_iterator(dir, ec)) if (e.path().extension() == ".json") files.push_back(e.path().string());
-    std::sort(files.begin(), files.end());
-    for (auto& f : files) {
-        std::ifstream in(f); std::stringstream ss; ss << in.rdbuf();
+    for (auto& f : listFiles(GUNS_DIR, ".json")) {   // (0.10.39: each file read once per change, not every frame)
+        int kind = blueprintKind(f.path);
+        if (kind == 0) continue;
+        if (kind == 2) { ImGui::TextDisabled("%s  (made for NPCs)", f.stem.c_str()); continue; }
+        if (!ImGui::Selectable(f.stem.c_str())) continue;
         Design d;
-        if (!designFromJson(ss.str(), d)) continue;
-        std::string label = std::filesystem::path(f).stem().string();
-        if (d.npcGun.on) { ImGui::TextDisabled("%s  (made for NPCs)", label.c_str()); continue; }
-        if (ImGui::Selectable(label.c_str())) { take(d); break; }
+        if (designFromJson(readWholeFile(f.path), d)) { take(d); break; }
     }
     ImGui::EndChild();
     if (ImGui::Button("Close (Esc)", {-1, 0}) || IsKeyPressed(KEY_ESCAPE)) R.spawnerOpen = false;
@@ -1644,7 +1638,7 @@ static void stepStab(float dt) {
     int ha = -1, hb = -1; double bestS = 1e9;
     for (size_t ai = 0; ai < R.actors.size(); ai++) {
         if (R.actors[ai].dead) continue;
-        for (auto& nb : npcai::bones(R.actors[ai])) {
+        for (auto& nb : npcai::bonesOf(R.actors[ai])) {
             double sAlong;
             if (segSeg(from, to, nb.a, nb.b, &sAlong) < nb.r + 0.02 && sAlong < bestS) { bestS = sAlong; ha = (int)ai; hb = nb.bone; }
         }
@@ -1841,7 +1835,7 @@ void rangeUpdate(float dt, bool modal) {
                     int mx = std::max(10, 10 * magCapacity(&c == &R.inv[std::max(0, R.cur)] && R.cur >= 0 ? A.design : c.d));
                     if (c.reserve < mx) { got += mx - std::max(0, c.reserve); c.reserve = mx; }
                 }
-                if (R.cur >= 0) { got += 0; R.reserve = R.inv[R.cur].reserve; R.reserveMax = std::max(10, 10 * magCapacity(A.design)); }
+                if (R.cur >= 0) { R.reserve = R.inv[R.cur].reserve; R.reserveMax = std::max(10, 10 * magCapacity(A.design)); }
                 if (got > 0) { R.feed = TextFormat("Ammunition: +%d rounds", got); R.feedT = 2.5f; playAction(0.3, 1.5); }
             } else if (spawner >= 0) { R.spawnerOpen = true; EnableCursor(); return; }
             else if (crate >= 0 && R.cur >= 0) { openRangeFitting(); return; }
@@ -2460,6 +2454,7 @@ static void drawRangeThings() {
     doors::draw(R.map);
     drawCases();
     // paper targets: rings on a white sheet
+    const std::vector<Lamp> lampsNow = gunLamps();   // (0.10.39: once, not again for every target)
     for (auto& t : R.targets) {
         V3 side = gmap::norm(gmap::cross(t.n, {0, 1, 0})), tu = gmap::cross(side, t.n);
         auto disc = [&](double rad, Color c, double lift) {
@@ -2474,7 +2469,7 @@ static void drawRangeThings() {
         double h = t.size / 2;
         V3 o = t.c + t.n * 0.002;
         double lit[3]; gmap::lightAt(R.map, t.c, t.n, lit);   // (drawn without the shader: lit by hand, with the gun's light)
-        for (auto& gl : gunLamps()) {
+        for (auto& gl : lampsNow) {
             V3 lp{gl.pos[0], gl.pos[1], gl.pos[2]}, ld = lp - t.c;
             double dl = gmap::len(ld); if (dl > gl.range || dl < 1e-6) continue;
             V3 l = ld * (1 / dl);
@@ -2698,7 +2693,7 @@ static void drawBeams() {
             if (ac.dead) continue;
             V3 c = ac.body.feet;
             if (gmap::len(c - b) > dist + 3) continue;
-            for (auto& nb : npcai::bones(ac)) {
+            for (auto& nb : npcai::bonesOf(ac)) {
                 double sAlong;
                 if (segSeg(b, b + d * dist, nb.a, nb.b, &sAlong) < nb.r && sAlong * dist < dist) { dist = sAlong * dist; n = d * -1; }
             }
@@ -2727,9 +2722,7 @@ static void drawBeams() {
             }
             DrawLine3D(rv(b), rv(hit), Color{c.r, c.g, c.b, 60});   // (faint: a beam shows only a little in daylight)
         } else {
-            double half = std::tan(bm.deg * DEG2RAD / 2), r = std::max(0.03, dist * half);
-            double k = std::clamp(bm.lumens / 60 / (1 + dist * dist * 0.15), 0.0, 1.0);   // brighter close up and for a stronger light
-            (void)r; (void)k;   // (the lit spot itself: the light's lamp in the shader, gunLamps)
+            double half = std::tan(bm.deg * DEG2RAD / 2);   // (the lit spot itself: the light's lamp in the shader, gunLamps)
             double len = std::min(dist, 4.0);   // a faint cone of light in the air
             V3 cs = gmap::norm(gmap::cross(d, std::fabs(d.y) > 0.9 ? V3{1, 0, 0} : V3{0, 1, 0})), ct = gmap::cross(d, cs);
             const int N = 16;

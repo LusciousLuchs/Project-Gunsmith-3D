@@ -7,7 +7,6 @@
 namespace defaults {
 // (developer build) the folder whose maps/<kind>.gsmap and settings.json come before the built-in ones ("" none)
 void setOverrideDir(const std::string& dir);
-std::string overrideDir();
 // a built-in map's text ("garage", "shack", "retail", "warehouse", "range"), or "" for the one made in code
 std::string mapText(const std::string& kind);
 // a new player's settings (settings.json's text), or ""

@@ -4,6 +4,7 @@
 #include "app/app.hpp"
 #include "app/gfx.hpp"
 #include "app/paths.hpp"
+#include "app/perf.hpp"
 #include "app/settings.hpp"
 #include "app/usertex.hpp"
 #include "raymath.h"
@@ -21,6 +22,7 @@
 #include <fstream>
 #include <sstream>
 #include <map>
+#include <cstdint>
 #include <unordered_map>
 
 namespace fs = std::filesystem;
@@ -424,15 +426,26 @@ Mesh buildBoneMesh(const NpcBone& b) {
     return m;
 }
 struct CachedMesh { Mesh mesh; double used; };
-std::unordered_map<std::string, CachedMesh> gBoneMeshes;
+std::unordered_map<uint64_t, CachedMesh> gBoneMeshes;
+// (0.10.39) the piece's shape as a number (it was written out as text for every piece of every person drawn), to the
+// same steps as before: lengths and radii to 0.01 mm, the stretches and bulge to 0.001, the picture's size to 0.1
+uint64_t boneKey(const NpcBone& b) {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) { const unsigned char* c = (const unsigned char*)p; for (size_t i = 0; i < n; i++) { h ^= c[i]; h *= 1099511628211ull; } };
+    mix(b.shape.data(), b.shape.size());
+    const long long q[7] = {std::llround(b.len * 100), std::llround(b.r0 * 100), std::llround(b.r1 * 100), std::llround(b.width * 1000),
+                            std::llround(b.depth * 1000), std::llround(b.bulge * 1000), std::llround(b.texScale * 10)};
+    mix(q, sizeof q);
+    return h;
+}
 const Mesh& boneMesh(const NpcBone& b) {
-    char key[200];
-    std::snprintf(key, sizeof key, "%s|%.2f|%.2f|%.2f|%.3f|%.3f|%.3f|%.1f", b.shape.c_str(), b.len, b.r0, b.r1, b.width, b.depth, b.bulge, b.texScale);
+    const uint64_t key = boneKey(b);
     auto it = gBoneMeshes.find(key);
     if (it == gBoneMeshes.end()) {
-        if (gBoneMeshes.size() > 400)   // (sizes tried while editing, long gone: let them go)
+        if (gBoneMeshes.size() > 400) {   // (sizes tried while editing, long gone: let them go)
             for (auto e = gBoneMeshes.begin(); e != gBoneMeshes.end();)
                 if (GetTime() - e->second.used > 3) { UnloadMesh(e->second.mesh); e = gBoneMeshes.erase(e); } else ++e;
+        }
         it = gBoneMeshes.emplace(key, CachedMesh{buildBoneMesh(b), 0}).first;
     }
     it->second.used = GetTime();
@@ -737,6 +750,23 @@ struct LookCache {
     double used = 0;
 };
 std::map<std::string, LookCache> gLooks;
+// (0.10.39) a person posed once a frame: the corner-shading pass and the picture each skinned every body, its clothes
+// and hair again. What was skinned is kept until the frame ends, by who it is and where every bone is.
+namespace {
+struct Skinned { const charmesh::Mesh* m; std::vector<float> pos, nrm; const Texture2D* tex; };
+struct SkinnedFrame { unsigned long long frame = ~0ull; std::unordered_map<unsigned long long, std::vector<Skinned>> people; };
+SkinnedFrame gSkinned;
+unsigned long long skinKey(const NpcDef& n, const std::vector<Matrix>& M, const Color* tint) {
+    unsigned long long h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t len) { const unsigned char* c = (const unsigned char*)p; for (size_t i = 0; i < len; i++) { h ^= c[i]; h *= 1099511628211ull; } };
+    const NpcDef* who = &n;
+    mix(&who, sizeof who);
+    mix(M.data(), sizeof(Matrix) * n.bones.size());
+    if (tint) mix(tint, sizeof *tint);
+    return h;
+}
+}  // namespace
+
 LookCache& lookCache(const NpcDef& n, int hed) {
     const CharLook& L = n.look;
     const std::string body = charmesh::bodyOf(n);
@@ -751,6 +781,7 @@ LookCache& lookCache(const NpcDef& n, int hed) {
         UnloadTexture(old->second.body); UnloadTexture(old->second.head);
         for (auto& [k, t] : old->second.pieces) UnloadTexture(t);
         gLooks.erase(old);
+        gSkinned.people.clear();   // (what was kept this frame points into the looks)
     }
     LookCache c; c.used = GetTime();
     if (const charmesh::Mesh* bm = charmesh::mesh(body + "_body")) {
@@ -805,10 +836,9 @@ void drawSkinned(const charmesh::Mesh& m, std::vector<float>& pos, std::vector<f
     Mesh mm{};
     mm.vertexCount = m.corners(); mm.triangleCount = (int)m.idx.size() / 3;
     mm.vertices = pos.data(); mm.normals = nrm.data();
-    std::vector<float> uv = m.uv;
-    mm.texcoords = uv.data();
-    std::vector<unsigned short> idx = m.idx;
-    mm.indices = idx.data();
+    // (0.10.39) the mesh's own texture coordinates and triangles, not copies: the upload only reads them
+    mm.texcoords = const_cast<float*>(m.uv.data());
+    mm.indices = const_cast<unsigned short*>(m.idx.data());
     UploadMesh(&mm, false);
     if (tex && tex->id) drawMeshTex(mm, MatrixIdentity(), c, *tex);
     else drawMesh(mm, MatrixIdentity(), c);
@@ -840,6 +870,7 @@ void drawHandModel(const charmesh::Xf& handToWorld, const DigitPose* digits, HV 
     rlEnableBackfaceCulling();
 }
 
+
 void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Color* tint, bool hands) {
     if (!n.look.on || M.size() < n.bones.size()) return;
     const std::string body = charmesh::bodyOf(n);
@@ -847,9 +878,22 @@ void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Colo
     if (!bm) return;
     const int hed = boneNamed(n, "Head");
     LookCache& lc = lookCache(n, hed);
+    if (gSkinned.frame != perf::frameNo()) { gSkinned.frame = perf::frameNo(); gSkinned.people.clear(); }
+    const unsigned long long key = skinKey(n, M, tint);
+    const Color W = tint ? *tint : WHITE;
+    auto again = gSkinned.people.find(key);
+    if (again != gSkinned.people.end()) {   // (posed already this frame: drawn as it was)
+        rlDisableBackfaceCulling();
+        for (auto& s : again->second) drawSkinned(*s.m, s.pos, s.nrm, W, s.tex);
+        rlEnableBackfaceCulling();
+    } else {
+    std::vector<Skinned>& kept = gSkinned.people[key];
+    auto drawKept = [&](const charmesh::Mesh& m, std::vector<float>& pos, std::vector<float>& nrm, const Texture2D* tex) {
+        drawSkinned(m, pos, nrm, W, tex);
+        kept.push_back({&m, pos, nrm, tex});
+    };
     std::vector<charmesh::Xf> frames(n.bones.size());
     for (size_t i = 0; i < n.bones.size(); i++) frames[i] = xfOf(M[i]);
-    const Color W = tint ? *tint : WHITE;
     std::vector<float> pos, nrm;
     rlDisableBackfaceCulling();   // (a mirrored frame turns the winding round: the shader lights either side)
     std::vector<float> legPts;   // (the legs as drawn: an apron is kept in front of them)
@@ -864,11 +908,11 @@ void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Colo
         const charmesh::Mesh& src = lc.puffed.corners() ? lc.puffed : *bm;
         charmesh::skin(src, charmesh::bodyBones(n, src, frames), pos, nrm);
         keepLegs("", src);
-        drawSkinned(src, pos, nrm, W, &lc.body);
+        drawKept(src, pos, nrm, &lc.body);
     }
     if (const charmesh::Mesh* hm = charmesh::mesh(body + "_head")) {
         charmesh::skin(*hm, charmesh::bodyBones(n, *hm, frames), pos, nrm);
-        drawSkinned(*hm, pos, nrm, W, &lc.head);
+        drawKept(*hm, pos, nrm, &lc.head);
     }
     for (int pass = 0; pass < 2; pass++)   // (aprons last: they're kept in front of the legs drawn before them)
     for (auto& [pc, tex] : lc.pieces) {
@@ -884,13 +928,17 @@ void drawCharacterBody(const NpcDef& n, const std::vector<Matrix>& M, const Colo
             if (const charmesh::Skeleton* sk = charmesh::skeleton(body)) charmesh::clearLegs(pm, *sk, bx, pos, legPts, nb->second);
         } else if (pc == "trousers" || pc == "boots" || pc == "wellies" || pc == "shoes")
             keepLegs(pc, pm);
-        drawSkinned(pm, pos, nrm, W, &tex);
+        drawKept(pm, pos, nrm, &tex);
     }
     rlEnableBackfaceCulling();
-    if (hands)
+    }
+    if (hands) {
+        std::vector<charmesh::Xf> frames(n.bones.size());
+        for (size_t i = 0; i < n.bones.size(); i++) frames[i] = xfOf(M[i]);
         for (int side : {-1, 1}) {
             const int hb = boneNamed(n, side > 0 ? "Hand (right)" : "Hand (left)");
             if (hb < 0) continue;
             drawCharacterHand(n, side, charmesh::handXf(n, side, frames[hb]), nullptr, HV{-1, 0, 0}, tint);
         }
+    }
 }

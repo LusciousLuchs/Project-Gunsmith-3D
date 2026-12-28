@@ -95,6 +95,14 @@ Grip gripOf(const Design& D) {
 }  // namespace
 
 static void build(const Design& D, float py) {
+    // (0.10.39) the room is the same while the designer's gun hasn't changed: its outline and grip aren't worked out
+    // again every frame (the shadow, shading and picture passes each asked)
+    static const Design* lastD = nullptr;
+    static unsigned long long lastRev = 0;
+    static size_t lastN = 0;
+    static float lastPy = 0;
+    if (&D == &A.design && lastD == &D && lastRev == designRev() && lastN == D.bodies.size() && lastPy == py && gB.key != 0) return;
+    lastD = &D; lastRev = designRev(); lastN = D.bodies.size(); lastPy = py;
     double x0 = 1e9, x1 = -1e9, ytop = 1e9;
     for (auto& b : D.bodies) for (auto& p : outlineOf(b)) { x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); ytop = std::min(ytop, p.y); }
     if (x0 > x1) { x0 = 0; x1 = 200; ytop = 0; }
@@ -124,7 +132,7 @@ static void build(const Design& D, float py) {
         else gmap::rotateAxis(b, {1, 0, 0}, 1.5707963, c);
         put(b, col, 1);
     };
-    const unsigned C_CONC = 0xC9C4BAFFu, C_BAND = 0x5E6670FFu, C_STEEL = 0x8C9299FFu, C_DARK = 0x2A2C30FFu, C_BLUE = 0x3F5B78FFu,
+    const unsigned C_CONC = 0xC9C4BAFFu, C_BAND = 0x5E6670FFu, C_DARK = 0x2A2C30FFu, C_BLUE = 0x3F5B78FFu,
                    C_OLIVE = 0x4E5638FFu, C_YELLOW = 0xE2B12AFFu, C_BLACK = 0x1B1C1EFFu, C_RED = 0xB8342CFFu, C_WHITE = 0xF0EEE8FFu, C_PLY = 0xC9A878FFu;
 
     // ---- the room: a closed concrete box (0.9.10: the front wall too; the camera is kept inside it, bunkerClampCamera).

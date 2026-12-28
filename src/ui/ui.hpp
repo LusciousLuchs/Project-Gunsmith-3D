@@ -18,7 +18,6 @@ void setGameIcon();
 void drawCover(ImDrawList* dl, Texture2D t, ImVec2 a, ImVec2 b, float alignX, ImU32 tint = IM_COL32_WHITE);
 bool inputText(const char* label, std::string& s);
 bool bodyCombo(const char* label, std::string& id, bool withWorld);
-void numField(const char* label, double& v, double step, const char* fmt = "%.1f");
 bool numFieldU(const char* label, double& v, double step, Q q, int decimals = -1, double lo = 0);  // shown in the player's units
 void typeable();
 bool unitsSwitch(float height);   // mm | in buttons for the toolbars
@@ -44,7 +43,6 @@ bool pNumU(const char* label, double& v, double step, Q q, int dec = -1, const c
 constexpr double SIGNED = -1e9;  // lo for offsets and positions, which can be negative
 bool pNum(const char* label, double& v, double step, const char* fmt, const char* tip = nullptr);
 bool pCheck(const char* label, bool& v, const char* tip = nullptr);
-bool pText(const char* label, std::string& s);
 bool pBody(const char* label, std::string& id, bool withWorld);
 bool section(const char* name, bool open);   // a fold-away heading (a bar with an accent edge)
 bool tileButton(const char* icon, const char* label, float w, bool on = false);   // a big option tile (icon + name)

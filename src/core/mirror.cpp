@@ -103,8 +103,8 @@ int syncMirrors(Design& d, const Design* prev, int prefer) {
         } else if (inPair) src = prefer;
         if (src < 0) continue;
         int dst = src == a ? b : a;
-        if (mirrorMatches(d.bodies[src], d.bodies[dst])) continue;
-        BodyDef img = mirrorImage(d.bodies[src]);
+        BodyDef img = mirrorImage(d.bodies[src]);   // (0.10.39: made once; mirrorMatches made it a second time)
+        if (sameLook(img, d.bodies[dst])) continue;
         BodyDef& t = d.bodies[dst];
         copyLook(img, t);
         if (img.ctrl != "none" && t.ctrl != "none") { t.ctrlPt = img.ctrlPt; t.ctrlDir = img.ctrlDir; }

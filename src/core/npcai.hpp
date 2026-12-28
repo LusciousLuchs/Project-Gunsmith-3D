@@ -17,6 +17,8 @@ namespace npcai {
 constexpr int NPC_LIMIT = 64;
 int npcCount(const gmap::Map& m);   // how many its NPC spawn points ask for
 
+// Its bones in the world right now (metres; the falling and the legs' swing applied): start, end, radius
+struct BoneAt { gmap::V3 a, b; double r; int bone; };
 struct Actor {
     NpcDef def;
     gmap::Player body;               // where it is and how it moves (feet, velocity, yaw)
@@ -48,6 +50,14 @@ struct Actor {
     NpcGunDef gun;
     Cartridge cart;
     int spawner = -1;                // (0.10.34) which spawner sent it (an entity index), -1 placed at the start
+    // (0.10.39) its bones as last worked out (bonesOf), and what they were worked out from; a copy starts afresh
+    struct BonesKept {
+        bool ok = false; double key[12] = {}; size_t parts = 0; std::vector<BoneAt> at;
+        BonesKept() = default;
+        BonesKept(const BonesKept&) {}
+        BonesKept& operator=(const BonesKept&) { ok = false; at.clear(); return *this; }
+    };
+    mutable BonesKept kept;
 };
 
 // What happened this step, for the game to act on
@@ -73,9 +83,9 @@ double bulletDamage(double massKg, double speed, bool vital, double armor);
 void hear(std::vector<Actor>& actors, gmap::V3 at, double radius);
 // A bone was hit: true if that killed it
 bool hurt(Actor& a, double damage, gmap::V3 dir);
-// Its bones in the world right now (metres; the falling and the legs' swing applied): start, end, radius
-struct BoneAt { gmap::V3 a, b; double r; int bone; };
-std::vector<BoneAt> bones(const Actor& a);
+std::vector<BoneAt> bones(const Actor& a);   // (BoneAt: above)
+// the same, kept until it moves, turns, steps or falls further (a bullet checks every NPC near it each step)
+const std::vector<BoneAt>& bonesOf(const Actor& a);
 NpcDef posed(const Actor& a);
 // any NPC walking at `speed` m/s, its legs swung by `walkPhase` (radians; advance it 2 pi per stride, about 0.8 m for a person)
 NpcDef walking(const NpcDef& n, double walkPhase, double speed, bool armsFree = true);   // its NPC with this moment's gait applied (for drawing);

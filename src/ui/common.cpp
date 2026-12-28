@@ -39,10 +39,6 @@ bool bodyCombo(const char* label, std::string& id, bool withWorld) {
     if (ch) editedAny = true;
     return ch;
 }
-void numField(const char* label, double& v, double step, const char* fmt) {
-    ImGui::InputDouble(label, &v, step, step * 10, fmt);
-    markEdit();
-}
 // Typing into a unit field: the field being typed in, and what's typed so far
 static ImGuiID gTypingId = 0;
 static char gTyped[96];
@@ -168,8 +164,9 @@ bool finishTiles(std::string& file, unsigned int tint, const char* prefer) {
                 Texture2D tex = userTexture(t.file);
                 bool own = t.file == "builtin:black_polymer";   // (a coloured picture: shown as it is; 0.10.15: the wood and blued steel are tinted now)
                 std::string oc = ownFinishColour(t.file);   // (and shown in their own colour, which picking them gives the part)
-                if (!oc.empty() && tint == IM_COL32(255, 255, 255, 255)) { Color c = hexColor(oc); tint = IM_COL32(c.r, c.g, c.b, 255); }
-                dl->AddImageRounded(ImTextureID(tex.id), p0, p1, {0, 0}, {1, 1}, own ? IM_COL32_WHITE : tint, 4 * sc);
+                unsigned int shown = tint;   // (0.10.39: its own copy: setting the caller's tint coloured every tile after it)
+                if (!oc.empty() && tint == IM_COL32(255, 255, 255, 255)) { Color c = hexColor(oc); shown = IM_COL32(c.r, c.g, c.b, 255); }
+                dl->AddImageRounded(ImTextureID(tex.id), p0, p1, {0, 0}, {1, 1}, own ? IM_COL32_WHITE : shown, 4 * sc);
             }
             dl->AddRect(p0, p1, on ? accent : hov ? IM_COL32(255, 255, 255, 200) : IM_COL32(0, 0, 0, 120), 4 * sc, 0, on ? 3 * sc : 1.5f * sc);
             std::string lab = t.label;   // the name under it, cut to fit
@@ -252,8 +249,10 @@ bool unitsSwitch(float h) {
 }
 
 const char* JT_LABEL(const std::string& t) {
-    if (t == "pin") return "Pin"; if (t == "weld") return "Weld"; if (t == "track") return "Track / cam slot"; if (t == "spring") return "Spring";
-    if (t == "cam") return "Helical cam"; if (t == "lug") return "Locking lugs"; if (t == "latch") return "Catch"; if (t == "magwell") return "Magazine well"; return "?";
+    static const std::pair<const char*, const char*> names[] = {{"pin", "Pin"}, {"weld", "Weld"}, {"track", "Track / cam slot"}, {"spring", "Spring"},
+                                                                {"cam", "Helical cam"}, {"lug", "Locking lugs"}, {"latch", "Catch"}, {"magwell", "Magazine well"}};
+    for (auto& [k, v] : names) if (t == k) return v;
+    return "?";
 }
 std::string jointDesc(const JointDef& j) {
     if (j.type == "track") return bname(j.a) + " rides on " + bname(j.b);
@@ -320,7 +319,6 @@ bool pCheck(const char* label, bool& v, const char* tip) {
     if (tip && tipHover()) ImGui::SetTooltip("%s", tip);
     return r;
 }
-bool pText(const char* label, std::string& s) { prop(label); return inputText(pid(label).c_str(), s); }
 bool pBody(const char* label, std::string& id, bool withWorld) { prop(label); return bodyCombo(pid(label).c_str(), id, withWorld); }
 // (0.10.9, the owner's friend: "buttons and settings that all look the same") a section's heading is a bar of its
 // own: a tinted strip with an accent edge on the left and a bigger bold name, with room above it, so the panel reads

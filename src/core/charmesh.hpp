@@ -21,7 +21,6 @@ struct Mesh {   // as Blender made it: mm (hair: units of the head's size), corn
     int corners() const { return (int)pos.size() / 3; }
 };
 const Mesh* mesh(const std::string& name);   // nullptr when there's no such model
-std::vector<std::string> meshNames();
 
 // a body's bones as Blender rigged them (mm: y up from the ground, z forward, x to the figure's left), and its head's
 // measured size (the game's head bone is sized from it)

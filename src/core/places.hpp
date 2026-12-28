@@ -9,7 +9,6 @@ namespace places {
 
 struct City { const char* name; const char* state; const char* zip; double lat, lon; };
 const std::vector<City>& cities();
-int nearestCity(double lat, double lon);
 int cityByName(const std::string& name, const std::string& state);   // -1 if not listed
 
 struct StateTax { const char* state; double sales, business; };   // percent: sales tax, tax on business profit

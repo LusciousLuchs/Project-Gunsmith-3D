@@ -12,6 +12,7 @@
 #include "heat.hpp"
 #include "app/careermode.hpp"
 #include "app/app.hpp"
+#include "app/filelist.hpp"
 #include "app/overlay.hpp"
 #include "app/scaletool.hpp"
 #include "app/meshtool.hpp"
@@ -853,19 +854,30 @@ static int holderOf(const Design& D, int me) {
         }
     return best;
 }
+// (0.10.39) the mechanism check from the drawing, worked out again only when the design changes (and every half
+// second while something is being edited live): on a 100-part gun it took over 10 ms, and it ran every frame
+static const std::vector<MechProblem>& mechProblemsNow(const Design& D) {
+    static std::vector<MechProblem> last;
+    static unsigned long long rev = 0;
+    static double at = -1;
+    static const Design* of = nullptr;
+    const unsigned long long r = designRev();
+    if (&D != of || r != rev || GetTime() - at > 0.5) { last = mechanismProblems(D); rev = r; at = GetTime(); of = &D; }
+    return last;
+}
 // (0.10.17, Alpha 10) "why is it unstable" from the running physics: the gun run untouched for a moment and what
 // its parts did, in plain words (core liveProblems), with a button to each part or joint
 int gLiveChecks = 0;   // (the tutorial watches for a run)
 void liveCheckCard() {
     static std::vector<MechProblem> found;
-    static size_t ranAt = (size_t)-1;   // the history length it was run at (the design changed since: run it again)
+    static unsigned long long ranAt = 0;   // the design it was run on (the design changed since: run it again)
     static bool ran = false;
-    bool stale = ran && ranAt != A.hist.size();
+    bool stale = ran && ranAt != designRev();
     static bool autoRun = std::getenv("GUNSMITH_LIVECHECK") != nullptr;   // (screenshots) run it at once
-    if (autoRun) { autoRun = false; found = liveProblems(A.design); ranAt = A.hist.size(); ran = true; stale = false; }
+    if (autoRun) { autoRun = false; found = liveProblems(A.design); ranAt = designRev(); ran = true; stale = false; }
     if (ImGui::Button(ran && !stale ? ICON_FA_ROTATE "  Run it again" : ICON_FA_PLAY "  Run it and see what's unstable", {-1, 0})) {
         found = liveProblems(A.design);
-        ranAt = A.hist.size(); ran = true; stale = false; gLiveChecks++;
+        ranAt = designRev(); ran = true; stale = false; gLiveChecks++;
     }
     if (tipHover()) ImGui::SetTooltip("Runs the gun for a moment, untouched (nothing fired, nobody holding it), and tells you what its\n"
                                       "parts actually did: what shakes and against what, what falls or drifts away, which pins and\n"
@@ -928,7 +940,7 @@ static void motionSection(BodyDef& b) {
     if (b.fixed) { ImGui::TextDisabled(ICON_FA_LOCK "  Fixed: part of the frame, it doesn't move."); any = true; }
     // (0.9.38, the owner's: "tell me why it's unstable") problems with how this piece is joined, from the drawing
     {
-        auto probs = mechanismProblems(D);
+        const auto& probs = mechProblemsNow(D);
         int shown = 0;
         for (auto& pr : probs) {
             bool mineP = pr.part >= 0 && std::find(piece.begin(), piece.end(), pr.part) != piece.end();
@@ -1723,7 +1735,7 @@ static void pickedCard() {
     if (tipHover()) ImGui::SetTooltip("Keep only %s picked.", first.name.c_str());
     ImGui::Separator();
     ImGui::Dummy({0, 4 * S()});
-    muted(("The settings below are " + first.name + "'s.").c_str());
+    muted("The settings below are %s's.", first.name.c_str());
 }
 // (0.10.34) what lights the charge: a cap on a nipple, or a pan lit by a flint, a wheel or a match (muzzle loaders, paper
 // cartridges and cap-and-ball cylinders)
@@ -1908,7 +1920,7 @@ static void inspectPart(BodyDef& b) {
                     prop("Shots per burst");
                     if (ImGui::SliderInt("##fcgburst", &n, 2, 10)) { br.burst = n; editedAny = true; }
                 }
-                muted((std::string("On the bench and range, ") + keyName(keyOf(Act::Selector)) + " turns the selector. To draw a real selector lever instead, make it a control pressed by Selector.").c_str());
+                muted("On the bench and range, %s turns the selector. To draw a real selector lever instead, make it a control pressed by Selector.", keyName(keyOf(Act::Selector)));
             }
             }
         }
@@ -1976,20 +1988,10 @@ static void inspectPart(BodyDef& b) {
             if (tipHover()) ImGui::SetTooltip("Open the Look tab: colour, material, finish, rust and grime, see-through, smooth shading and glow.");
         }
         if (all && !b.fixed) {
-            double autoMass;
-            {   // (carved volume takes a moment to work out: only when the shape changes)
-                static std::string key; static double vol = 0;
-                std::string k = std::to_string(b.thick) + b.id;
-                for (auto& p : b.pts) k += std::to_string(p.x) + "," + std::to_string(p.y) + ";";
-                for (double r : b.rad) k += std::to_string(r) + "r";
-                for (double q : b.bulge) k += std::to_string(q) + "b";
-                for (auto& c : b.carves) k += c.shape + std::to_string(c.at.x) + std::to_string(c.at.y) + std::to_string(c.atZ) + std::to_string(c.dx) + std::to_string(c.dy) + std::to_string(c.dz) + std::to_string(c.spin) + std::to_string(c.w) + std::to_string(c.h) + std::to_string(c.depth);
-                if (k != key) { key = k; vol = carve::volume(b); }
-                autoMass = vol * materialOf(b.material).density * 1e-3;
-            }
             pNumU("Mass", b.mass, 10, Q::PartMass, -1, "0 works it out from the shape and its material.");
             tutAnchor("part:mass");
-            if (b.mass <= 0) muted("Worked out from the shape: %s.", fmtQ(Q::PartMass, autoMass).c_str());
+            // (0.10.39) the weight the physics gives it (hollow walls and 3D shapes counted; worked out once per shape)
+            if (b.mass <= 0) muted("Worked out from the shape: %s.", fmtQ(Q::PartMass, partMassKgOf(b) * 1000).c_str());
         }
         // (where it is: Size and place, at the top)
         ImGui::Dummy({0, 4 * S()});
@@ -2458,7 +2460,7 @@ static void inspectJoint(JointDef& j) {
     muted("%s", jointDesc(j).c_str());
     {   // (0.9.38) what the mechanism check says about this joint
         int ji = (int)(&j - D.joints.data());
-        for (auto& pr : mechanismProblems(D)) if (pr.joint == ji) {
+        for (auto& pr : mechProblemsNow(D)) if (pr.joint == ji) {
             ImGui::PushStyleColor(ImGuiCol_Text, pr.serious ? ImVec4(1.f, 0.45f, 0.35f, 1) : ImVec4(1.f, 0.72f, 0.3f, 1));
             ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  %s", pr.text.c_str());
             ImGui::PopStyleColor();
@@ -3324,7 +3326,6 @@ static void firingTab() {
                     double full = ventShot(c, 0).push;
                     muted("Recoil %s of %s shut; speed %.0f%%; back-blast %s", fmtQ(Q::Impulse, v.push).c_str(), fmtQ(Q::Impulse, full).c_str(), v.velK * 100, fmtQ(Q::Energy, v.blastJ).c_str());
                 }
-                if (br.cartImpulse) applyCartridge(br);
             }
         }
         pCheck("Recoil from it", br.cartImpulse, "Works the recoil impulse out from the bullet and powder gas.");
@@ -3444,7 +3445,7 @@ static void firingTab() {
                     ImGui::TextColored(ImVec4{1.f, 0.62f, 0.3f, 1.f}, "That's past the end of its track (%s): it never comes back that far, so it's never caught.", fmtQ(Q::Length, travel).c_str());
             }
             pCheck("A loaded magazine lets it go", br.holdReleaseMag, "Seating a magazine with rounds in it sends the bolt home (an auto-forward catch).");
-            muted(TextFormat("Slide release: %s on the bench and the range.", keyName(keyOf(Act::SlideRelease))));
+            muted("Slide release: %s on the bench and the range.", keyName(keyOf(Act::SlideRelease)));
         }
     }
     if (section("Revolving cylinder", br.cylinder.on)) {
@@ -3473,7 +3474,7 @@ static void firingTab() {
                 double t = (br.face.x - ax.o.x) * ax.dir.x + (br.face.y - ax.o.y) * ax.dir.y;
                 double r = std::hypot(br.face.x - ax.o.x - ax.dir.x * t, br.face.y - ax.o.y - ax.dir.y * t);
                 if (r < 1) warn("The breech face sits on the cylinder's middle line: the chambers go round it, so put the face where the top chamber is.");
-                else muted(TextFormat("Chambers %.1f mm from its middle line.", r));
+                else muted("Chambers %.1f mm from its middle line.", r);
             }
             // (0.10.34) cap and ball: loaded from the front, a cap on each chamber
             if (pCheck("Loaded from the front (cap and ball)", br.cylinder.frontLoad,
@@ -3706,11 +3707,23 @@ static void blueprintWindow() {
     ImGui::PushFont(gFontBold, 20.0f); ImGui::TextUnformatted("Open a blueprint"); ImGui::PopFont();
     ImGui::TextDisabled("Your saved guns are in your Blueprints folder (Settings > Files shows where).");
     ImGui::Dummy({0, 4 * S()});
+    if (ImGui::IsWindowAppearing()) listFilesChanged();   // (0.10.39) the folders read when it opens and every 1.5 s, not every frame
     std::vector<fs::path> files;
-    if (fs::exists(GUNS_DIR))
-        for (auto& e : fs::directory_iterator(GUNS_DIR)) if (e.path().extension() == ".json") files.push_back(e.path());
-    std::sort(files.begin(), files.end(), [](const fs::path& x, const fs::path& y) {
-        std::error_code e1, e2; return fs::last_write_time(x, e1) > fs::last_write_time(y, e2); });   // newest first
+    {
+        static std::vector<fs::path> sorted;
+        static const std::vector<ListedFile>* from = nullptr;
+        static size_t was = (size_t)-1;
+        const auto& listed = listFiles(GUNS_DIR, ".json");
+        if (&listed != from || listed.size() != was || ImGui::IsWindowAppearing() || (int)ImGui::GetFrameCount() % 90 == 0) {   // newest first
+            std::vector<std::pair<fs::file_time_type, fs::path>> t;
+            for (auto& l : listed) { std::error_code ec; t.push_back({fs::last_write_time(l.path, ec), l.path}); }
+            std::stable_sort(t.begin(), t.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+            sorted.clear();
+            for (auto& [w, p] : t) sorted.push_back(p);
+            from = &listed; was = listed.size();
+        }
+        files = sorted;
+    }
     float listW = w * 0.46f, foot = ImGui::GetFrameHeightWithSpacing() + 12 * S();
     // the list
     ImGui::BeginChild("##bplist", {listW, -foot}, ImGuiChildFlags_Borders);
@@ -3730,9 +3743,7 @@ static void blueprintWindow() {
         }
     }
     std::vector<fs::path> atts;
-    if (fs::exists(ATTACH_DIR))
-        for (auto& e : fs::directory_iterator(ATTACH_DIR)) if (e.path().extension() == ".json") atts.push_back(e.path());
-    std::sort(atts.begin(), atts.end());
+    for (auto& l : listFiles(ATTACH_DIR, ".json")) atts.push_back(l.path);
     ImGui::SeparatorText("Your attachments");
     if (atts.empty()) muted("None yet: New > A new attachment.");
     for (auto& p : atts) {
@@ -3782,6 +3793,7 @@ static void blueprintWindow() {
                 else if (fs::exists(to) && to != p) toast("There's already a blueprint called " + nn + ".");
                 else {
                     fs::rename(p, to, ec);
+                    listFilesChanged();
                     if (ec) toast("Couldn't rename it.");
                     else {
                         if (std::string(A.saveName) == p.stem().string()) std::snprintf(A.saveName, sizeof A.saveName, "%s", nn.c_str());
@@ -3801,6 +3813,7 @@ static void blueprintWindow() {
             if (dangerButton("Delete it", {140 * S(), 0})) {
                 std::error_code ec;
                 fs::remove(p, ec);
+                listFilesChanged();
                 if (ec) toast("Couldn't delete it.");
                 else { toast("Deleted " + p.stem().string() + "."); if (std::string(A.saveName) == p.stem().string()) A.saveName[0] = 0; picked.clear(); }
                 ImGui::CloseCurrentPopup();
@@ -4105,7 +4118,7 @@ static void boltTab() {
         double un = boltUnlockDeg(b);
         if (un > std::fabs(b.rollMax - b.rollMin) + 1e-6)
             ImGui::TextColored(colBad(), "Its lugs need %.0f\xc2\xb0 to clear their seats, more than it turns: it will never open.", un);
-        else muted(TextFormat("It's free to draw back once it has turned %.0f\xc2\xb0.", un));
+        else muted("It's free to draw back once it has turned %.0f\xc2\xb0.", un);
     }
     // ---- lugs
     if (b.rollOn && section("Locking lugs", true)) {
@@ -4129,8 +4142,8 @@ static void boltTab() {
             if (k >= 2) ImGui::TextColored(colGood(), "Holds %.1fx the shot's push.", k);
             else if (k >= 1) ImGui::TextColored(ImVec4{1.f, 0.62f, 0.3f, 1.f}, "Holds %.1fx the shot's push: little to spare.", k);
             else ImGui::TextColored(colBad(), "Holds only %.2fx the shot's push: they'll shear on the first shot.", k);
-            muted(why.c_str());
-            muted(TextFormat("Made of %s (the bolt's material).", materialOf(b.material).name));
+            muted("%s", why.c_str());
+            muted("Made of %s (the bolt's material).", materialOf(b.material).name);
         }
     }
     // ---- the handle
@@ -4139,7 +4152,7 @@ static void boltTab() {
         for (int i = 0; i < (int)D.bodies.size(); i++) if (D.bodies[i].ctrl == "handle" && (D.bodies[i].name == "Bolt body" || D.bodies[i].name == "Operating handle")) hi = i;
     BodyDef& h = D.bodies[hi];
     if ((h.rollOn || h.ctrl == "handle") && section("Handle", true)) {
-        if (hi != pick) muted(TextFormat("On the %s.", h.name.c_str()));
+        if (hi != pick) muted("On the %s.", h.name.c_str());
         pNumU("Length", h.handle, 1, Q::Length, -1, "How far it reaches out from the bolt. 0: no handle.", 0);
         if (h.handle > 0) {
             ImGui::TextUnformatted("Shape");
@@ -4241,7 +4254,7 @@ static void layersTab() {
             changed = true;
         }
         ImGui::EndDisabled();
-        if (tipHover()) ImGui::SetTooltip(haveSel ? ("Move " + D.bodies[A.sel.idx].name + " (and anything welded to it) into " + l.name).c_str() : "Select a part, then click here to move it into this layer");
+        if (tipHover()) ImGui::SetTooltip("%s", haveSel ? ("Move " + D.bodies[A.sel.idx].name + " (and anything welded to it) into " + l.name).c_str() : "Select a part, then click here to move it into this layer");
         if (isOpen) {
             ImGui::Indent(22 * S());
             if (parts.empty()) ImGui::TextDisabled("(no parts)");
@@ -4487,18 +4500,17 @@ static void lookTab() {
         pCheck("It glows", b.glows, "Tritium, glow paint: it shines by itself in its own colour, day or night: tritium sight dots, glow paint, lit strips.\n"
                                     "It also casts a little light round it in the dark (on the range).");
         if (b.glows) {
-                    if (colorRow("Glow colour", "##glowcol", b.glowColor)) editedAny = true;
-                    const struct { const char* name; unsigned c; } kinds[] = {{"Tritium green", 0x46FF6EFF}, {"Yellow-green", 0xC8FF3CFF}, {"Orange", 0xFF8C28FF}, {"Ice blue", 0x5AC8FFFF}, {"Red", 0xFF3C3CFF}};
-                    for (int i = 0; i < 5; i++) {
-                        if (i) ImGui::SameLine(0, 2 * S());
-                        ImVec4 cv{((kinds[i].c >> 24) & 255) / 255.f, ((kinds[i].c >> 16) & 255) / 255.f, ((kinds[i].c >> 8) & 255) / 255.f, 1};
-                        if (ImGui::ColorButton(TextFormat("%s##gk%d", kinds[i].name, i), cv, 0, {18 * S(), 18 * S()})) { b.glowColor = kinds[i].c; editedAny = true; }
-                    }
-                    float lt = (float)(b.glowLight * 100);
-                    prop("Light it gives", "How much it lights what's round it in the dark. 0: it only glows itself.");
-                    ImGui::SetNextItemWidth(-1);
-                    if (ImGui::SliderFloat("##glowlight", &lt, 0, 100, "%.0f%%")) { b.glowLight = lt / 100.0; editedAny = true; }
-                    ImGui::Unindent(8 * S());
+            if (colorRow("Glow colour", "##glowcol", b.glowColor)) editedAny = true;
+            const struct { const char* name; unsigned c; } kinds[] = {{"Tritium green", 0x46FF6EFF}, {"Yellow-green", 0xC8FF3CFF}, {"Orange", 0xFF8C28FF}, {"Ice blue", 0x5AC8FFFF}, {"Red", 0xFF3C3CFF}};
+            for (int i = 0; i < 5; i++) {
+                if (i) ImGui::SameLine(0, 2 * S());
+                ImVec4 cv{((kinds[i].c >> 24) & 255) / 255.f, ((kinds[i].c >> 16) & 255) / 255.f, ((kinds[i].c >> 8) & 255) / 255.f, 1};
+                if (ImGui::ColorButton(TextFormat("%s##gk%d", kinds[i].name, i), cv, 0, {18 * S(), 18 * S()})) { b.glowColor = kinds[i].c; editedAny = true; }
+            }
+            float lt = (float)(b.glowLight * 100);
+            prop("Light it gives", "How much it lights what's round it in the dark. 0: it only glows itself.");
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::SliderFloat("##glowlight", &lt, 0, 100, "%.0f%%")) { b.glowLight = lt / 100.0; editedAny = true; }
         }
     }
 }

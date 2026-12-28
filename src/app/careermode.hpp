@@ -10,11 +10,9 @@
 #include <vector>
 
 extern career::Career CAREER;
-bool careerExists();                 // a career saved in the user folder
 // several careers, each a folder in the user folder's Career/ (its career.json, its workshop, its saved workshop copies)
 struct CareerSlot { std::string name; int day = 1; double money = 0, reputation = 0; long long when = 0; };
 std::vector<CareerSlot> careerSlots();   // the newest played first
-std::string careerName();                // the one being played
 void careerContinue(const std::string& name);   // load it and go to your shop
 void careerBegin(const std::string& name, int city = 0);      // a new career under this name (made unique) and go to your shop
 bool careerDelete(const std::string& name);
@@ -28,7 +26,6 @@ void enterCareer();                  // the office (Screen::Career), loading or 
 bool inCareer();                     // in career mode (the office, or the designer opened from it)
 void careerBackToOffice();           // from the designer
 void careerOpenWorkshop(bool walk);  // your workshop in the level editor (walk: straight in, on foot)
-void careerWorkshopToOffice();       // back from it: its workstations counted
 void careerCountStations();          // every property's stations, store rating and displayed guns, from their map files
 void careerNoteMap(const gmap::Map& m, int propertyId);   // ...one property's, from its map as it is now
 void careerGoTo(int propertyId);     // travel to another of your properties (on foot there)

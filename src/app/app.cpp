@@ -1,6 +1,7 @@
 // Gunsmith3D - Shared app state, small helpers, undo, modes.
 #include "muzzle.hpp"
 #include "app/app.hpp"
+#include "app/perf.hpp"
 #include "app/fitbench.hpp"
 #include "app/paths.hpp"
 #include "app/npcedit.hpp"
@@ -58,9 +59,13 @@ void autosaveTick() {
 }
 // what a step did, in words, from the design before it and after (for the History list when nothing named it)
 static std::string partWord(const BodyDef& b) { return b.name.empty() ? std::string("a part") : b.name; }
+static std::string stepLabelFrom(const Design& was, const Design& now);
 std::string stepLabel(const std::string& beforeJson, const Design& now) {
     Design was;
     if (!designFromJson(beforeJson, was)) return "Changed the gun";
+    return stepLabelFrom(was, now);
+}
+static std::string stepLabelFrom(const Design& was, const Design& now) {
     auto& P = was.bodies; auto& N = now.bodies;
     if (N.size() > P.size()) {
         for (auto& b : N) { bool old = false; for (auto& o : P) if (o.id == b.id) { old = true; break; } if (!old) return "Added " + partWord(b) + (N.size() - P.size() > 1 ? " (and more)" : ""); }
@@ -111,10 +116,10 @@ void commit() {
     for (auto& b : A.design.bodies) followMarks(b);   // engravings go with a part that moved as a whole   // shaped in depth: follow added or removed corners
     bool mirrored = false;
     for (auto& b : A.design.bodies) if (!b.mirror.empty()) { mirrored = true; break; }
-    if (mirrored) {   // live mirrors: whichever side changed, the other follows
-        Design prev;
-        if (designFromJson(A.lastSnap, prev)) syncMirrors(A.design, &prev, A.sel.kind == 1 ? A.sel.idx : -1);
-    }
+    Design prev;   // (the design as it was: read once, for the mirrors and the history's words)
+    int havePrev = -1;   // -1 not read yet, 0 unreadable, 1 read
+    auto readPrev = [&]() { if (havePrev < 0) havePrev = designFromJson(A.lastSnap, prev) ? 1 : 0; return havePrev == 1; };
+    if (mirrored && readPrev()) syncMirrors(A.design, &prev, A.sel.kind == 1 ? A.sel.idx : -1);   // live mirrors: whichever side changed, the other follows
     syncBarrels(A.design);  // barrels set the firing system's chambers and muzzles
     autoNameParts(A.design);   // (0.10.14) bolts, magazines and barrels named from what they do, unless you named them
     autoAttach(A.design);   // an attachment: where it mounts and its lenses, unless set by hand
@@ -126,15 +131,31 @@ void commit() {
     }
     std::string label = A.nextLabel;
     A.nextLabel.clear();
-    if (label.empty()) label = stepLabel(A.lastSnap, A.design);
+    if (label.empty()) label = readPrev() ? stepLabelFrom(prev, A.design) : "Changed the gun";
     A.hist.push_back(A.lastSnap);
     A.histLabel.resize(A.hist.size() - 1);
     A.histLabel.push_back(label);
     if (A.hist.size() > 120) { A.hist.erase(A.hist.begin()); A.histLabel.erase(A.histLabel.begin()); }
     A.future.clear(); A.futureLabel.clear();
     A.lastSnap = designToJson(A.design);
+    designChanged();
     A.saveDue = true;
     autosaveTick();
+}
+// (0.10.39) A number that changes whenever the committed design does, by any route (commit, undo, redo, loading,
+// leaving the bench): caches of things worked out from the design key on it instead of the design's whole text.
+// The text is hashed at most once a frame; designChanged() makes the next call look again at once.
+static unsigned long long gRevFrame = ~0ull, gRev = 0;
+static size_t gRevHash = 0;
+void designChanged() { gRevFrame = ~0ull; }
+unsigned long long designRev() {
+    const unsigned long long f = perf::frameNo();
+    if (f != gRevFrame) {
+        gRevFrame = f;
+        size_t h = std::hash<std::string>{}(A.lastSnap) ^ (A.design.bodies.size() * 0x9e3779b97f4a7c15ull);
+        if (h != gRevHash || gRev == 0) { gRevHash = h; gRev++; }
+    }
+    return gRev;
 }
 void undo() {
     if (A.hist.empty()) return;
@@ -145,6 +166,7 @@ void undo() {
     designFromJson(A.hist.back(), A.design);
     A.hist.pop_back();
     A.lastSnap = designToJson(A.design);
+    designChanged();
     A.sel = {};
     save();
 }
@@ -157,6 +179,7 @@ void redo() {
     designFromJson(A.future.back(), A.design);
     A.future.pop_back();
     A.lastSnap = designToJson(A.design);
+    designChanged();
     A.sel = {};
     save();
 }

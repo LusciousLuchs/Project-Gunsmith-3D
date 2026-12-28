@@ -173,13 +173,6 @@ HV bodyToWorld(const Design& d, const double p[3]) {
     return {F.o.x + F.f.x * p[0] + F.u.x * p[1] + F.r.x * p[2], F.o.y + F.f.y * p[0] + F.u.y * p[1] + F.r.y * p[2],
             F.o.z + F.f.z * p[0] + F.u.z * p[1] + F.r.z * p[2]};
 }
-void worldToBody(const Design& d, HV w, double p[3]) {
-    BodyFrame F = bodyFrame(d);
-    HV v{w.x - F.o.x, w.y - F.o.y, w.z - F.o.z};
-    p[0] = v.x * F.f.x + v.y * F.f.y + v.z * F.f.z;
-    p[1] = v.x * F.u.x + v.y * F.u.y + v.z * F.u.z;
-    p[2] = v.x * F.r.x + v.y * F.r.y + v.z * F.r.z;
-}
 HV wristWorld(const Design& d, const HandHold& h, int side) {
     if (h.on) {
         HandFrame f = handFrame(d, h, side);

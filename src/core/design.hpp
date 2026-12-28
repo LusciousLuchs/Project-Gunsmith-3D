@@ -1,6 +1,7 @@
 // Gunsmith3D - design data (what the user draws). Units: millimetres, side elevation, y points down.
 #pragma once
 #include <array>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -202,6 +203,7 @@ struct BodyDef;
 double densityOf(const BodyDef& b);                      // kg per mm^3
 double boreVolume(const BodyDef& b);                     // (0.10.17) mm^3 of bore and chamber a weighed barrel loses (else 0)
 double roughMassKg(const BodyDef& b);                    // its weight (kg): partMassKgOf
+uint64_t shapeHash(const BodyDef& b);                    // (0.10.39) a fingerprint of everything that shapes its solid (outline, depth, round, lean, mesh, cuts, hollow)
 double solidVolume(const BodyDef& b);                    // (0.10.33) its material in mm3 as the physics builds it: cuts, hollow walls, turned shapes, meshes
 double partMassKgOf(const BodyDef& b);                   // its weight in kg: typed mass, else solidVolume x its material, less a weighed barrel's bore
 int wearKind(const std::string& material);   // how it wears: 0 rusts (steel, iron), 1 turns green (copper, brass, bronze), 2 dulls white
@@ -803,7 +805,7 @@ struct Design {
 // design that doesn't need one. `why` says what's missing.
 bool hasFireControl(const Design& d, std::string* why = nullptr);
 // editor layers: the one with this id (Main if there's none), whether a part is shown / can be picked
-EdLayer layerOf(const Design& d, int id);
+const EdLayer& layerOf(const Design& d, int id);
 bool partShown(const Design& d, const BodyDef& b);
 bool partLocked(const Design& d, const BodyDef& b);
 bool partFaint(const Design& d, const BodyDef& b);      // its layer is shown faint (see-through, not pickable)

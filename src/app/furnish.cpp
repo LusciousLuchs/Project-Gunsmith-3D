@@ -19,8 +19,14 @@ using gmap::V3;
 
 static std::string readFile(const fs::path& p) { std::ifstream in(p); std::stringstream ss; ss << in.rdbuf(); return ss.str(); }
 
-std::vector<FurnChoice> furnitureChoices(bool props) {
-    std::vector<FurnChoice> out;
+std::vector<FurnChoice> furnitureChoices(bool props) {   // (0.10.39) worked out again at most every 1.5 s, not every frame
+    static std::vector<FurnChoice> made[2];
+    static double at[2] = {-1e9, -1e9};
+    const double t = GetTime();
+    if (t - at[props] < 1.5) return made[props];
+    at[props] = t;
+    std::vector<FurnChoice>& out = made[props];
+    out.clear();
     for (auto& f : props ? gmap::builtinProps() : gmap::builtinFurniture()) out.push_back({"builtin:" + f.key, f.label});
     std::error_code ec;
     std::vector<FurnChoice> mine;

@@ -1025,7 +1025,6 @@ bool careerThingWindow(int thing) {
             heading("Go to another of your places");
             for (auto& p : C.props) {
                 if (p.id == C.here) continue;
-                const career::PropertyKind& k = career::propertyKind(p.kind);
                 if (ImGui::Button(TextFormat("%s  (%s)##go%d", p.name.empty() ? career::placeName(p.kind) : p.name.c_str(), p.role.c_str(), p.id))) { int id = p.id; ImGui::End(); shopCloseThing(); careerGoTo(id); return false; }
             }
         }

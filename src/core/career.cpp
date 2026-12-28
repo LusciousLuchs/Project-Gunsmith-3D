@@ -23,7 +23,6 @@ int rndInt(Career& c, int lo, int hi) { return lo + (int)(rnd(c) * (hi - lo + 1)
 template <class T> const T& pick(Career& c, const std::vector<T>& v) { return v[std::min(v.size() - 1, (size_t)(rnd(c) * v.size()))]; }
 std::string money(double v) { char b[32]; std::snprintf(b, sizeof b, "$%.0f", v); return b; }
 // what a gun of a round this strong sells for, before its quality (pistols a few hundred, rifles about a thousand)
-std::string TextLine(const char* fmt, double v) { char b[64]; std::snprintf(b, sizeof b, fmt, v); return b; }
 double baseValue(double energy, bool twoHands, int capacity) {
     return 250 + 120 * std::log2(1 + std::max(0.0, energy) / 100) + (twoHands ? 250 : 0) + 4 * std::min(capacity, 30);
 }
@@ -385,8 +384,6 @@ Contract offer(Career& c) {
 
 // ---------------------------------------------------------------- stage 2: your shop and your people
 int shopStations(int tier) { static const int n[] = {3, 6, 10, 16}; return n[std::max(0, std::min(3, tier))]; }
-double shopUpgradeCost(int tier) { static const double m[] = {12000, 35000, 90000, 0}; return m[std::max(0, std::min(3, tier))]; }
-const char* shopName(int tier) { static const char* n[] = {"A garage", "A small shop", "A workshop", "A factory floor"}; return n[std::max(0, std::min(3, tier))]; }
 const std::vector<PropertyKind>& propertyKinds() {
     static const std::vector<PropertyKind> k = {
         {"garage", "Home garage", "Your own garage at home: a bench or two and a table by the door to sell from. No room for staff.", 0, 0, 3, 0},

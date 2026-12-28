@@ -2,6 +2,7 @@
 #include "app/app.hpp"
 #include "app/gfx.hpp"
 #include "app/render.hpp"
+#include "app/perf.hpp"
 #include "app/pose.hpp"
 #include "ammo.hpp"
 #include "app/editor.hpp"
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <map>
+#include <unordered_map>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -124,6 +126,23 @@ static bool magSwapped(int t) {   // the physics has an extended magazine in thi
     for (auto& it : A.fitItems) if (swappedMagPart(it) == t) return true;
     return false;
 }
+// (0.10.39) the design's part index by id, worked out once a frame: renderList looked every physics body's part up
+// by name, a search through every part, several times a frame
+static int partIndexOf(const std::string& id) {
+    static std::unordered_map<std::string, int> index;
+    static unsigned long long frame = ~0ull;
+    static const BodyDef* data = nullptr;
+    static size_t n = 0;
+    const auto& B = A.design.bodies;
+    if (frame != perf::frameNo() || data != B.data() || n != B.size()) {
+        frame = perf::frameNo(); data = B.data(); n = B.size();
+        index.clear();
+        for (size_t i = 0; i < B.size(); i++) index.emplace(B[i].id, (int)i);   // (the first with an id, as bodyIndex)
+    }
+    auto it = index.find(id);
+    if (it == index.end() || it->second >= (int)B.size() || B[it->second].id != id) return A.design.bodyIndex(id);   // (renamed meanwhile)
+    return it->second;
+}
 std::vector<RB> renderList() {
     std::vector<RB> out;
     if (!A.S) {
@@ -139,7 +158,7 @@ std::vector<RB> renderList() {
     double shown = cg.ok ? cylShown(cg.n) : 0;
     for (auto& b : A.S->bodies) {
         if (b.gone) continue;   // tidied away, or a round that went into the chamber
-        int t = A.design.bodyIndex(b.tmpl.empty() ? b.id : b.tmpl);
+        int t = partIndexOf(b.tmpl.empty() ? b.id : b.tmpl);
         if (t < 0) continue;
         if (magSwapped(t)) continue;   // (an extended magazine in its place: drawAttachments draws it)
         Matrix M = poseMatrix(t, b.x * 1000, b.y * 1000, b.a, b.roll);
@@ -507,6 +526,13 @@ static bool cutJob(int i, const BodyDef& dIn, const std::string& key, const std:
 static bool gSyncCuts = std::getenv("GUNSMITH_SYNCCUTS") != nullptr;   // (screenshots and tests: cut at once)
 static void ensureMeshes() {
     auto& D = A.design;
+    // (0.10.39) once a frame: the shadow pass, the corner-shading pass and the picture each asked, and every part's shape
+    // was written out as text three times a frame (another design swapped in, or parts added, still counts as new)
+    static unsigned long long doneFrame = ~0ull;
+    static const BodyDef* doneData = nullptr;
+    static size_t doneN = 0;
+    if (doneFrame == perf::frameNo() && doneData == D.bodies.data() && doneN == D.bodies.size() && A.meshes.size() == D.bodies.size()) return;
+    doneFrame = perf::frameNo(); doneData = D.bodies.data(); doneN = D.bodies.size();
     dropFinishedStale();
     A.meshes.resize(D.bodies.size());
     for (size_t i = 0; i < D.bodies.size(); i++) {
@@ -1474,9 +1500,9 @@ static void drawWorkbench() {
         double h = k % big == 0 ? 9 : k % mid == 0 ? 6 : (imp && k % 4 == 0) ? 4.5 : 3;
         drawBox(P(x, rtop + h / 2, rz + 0.7), {0.35f * U, (float)h * U, 0.2f * U}, ink);
     }
-    // dressing (Smiffy's layout; 0.9.7: no gun mount, the gun lies on the bench): ammo boxes, loose cases and a magazine rack on the left,
+    // dressing (a player's layout; 0.9.7: no gun mount, the gun lies on the bench): ammo boxes, loose cases and a magazine rack on the left,
     // oil cans on the right; past the gun's ends so the side view stays clear
-    double ty = L.top, gx0 = L.x0 + 320, gx1 = L.x1 - 320, gl = gx1 - gx0, zm = (L.zFront + L.zBack) / 2;
+    double ty = L.top, gx0 = L.x0 + 320, gx1 = L.x1 - 320, zm = (L.zFront + L.zBack) / 2;
     const Color maroon{122, 34, 34, 255}, brass{214, 168, 78, 255}, grey{150, 154, 160, 255};
     // ammo boxes
     drawBox(P(gx0 - 210, ty - 30, L.zBack + 230), {130 * U, 60 * U, 90 * U}, maroon);
@@ -1499,11 +1525,16 @@ static void drawWorkbench() {
     drawCyl(P(gx1 + 230, ty - 90, zm + 20), P(gx1 + 230, ty - 100, zm + 20), 9 * U, grey);
 }
 // ---------------------------------------------------------------- attachments on the gun
-struct AttMeshes { std::string key; std::vector<Mesh> m; };
+struct AttMeshes { std::string key; std::vector<Mesh> m; const Design* from = nullptr; size_t parts = 0; double checked = -1e9; };
 static std::map<std::string, AttMeshes> gAttMeshes;
 static const std::vector<Mesh>& attMeshes(const std::string& file, const Design& att) {
-    std::string key = att.name + "#" + std::to_string(att.bodies.size()) + "#" + std::to_string(std::hash<std::string>()(designToJson(att)));
     auto& e = gAttMeshes[file];
+    // (0.10.39) the whole attachment written out and hashed only when it may have changed: another design, another part
+    // count, or once a second (it was every draw, three passes a frame, for every attachment on the gun)
+    const double now = GetTime();
+    if (e.from == &att && e.parts == att.bodies.size() && now - e.checked < 1.0 && !e.key.empty()) return e.m;
+    e.from = &att; e.parts = att.bodies.size(); e.checked = now;
+    std::string key = att.name + "#" + std::to_string(att.bodies.size()) + "#" + std::to_string(std::hash<std::string>()(designToJson(att)));
     if (e.key != key) {
         for (auto& m : e.m) UnloadMesh(m);
         e.m.clear();
@@ -1691,8 +1722,7 @@ void benchShadowPass() {
     const auto& D = A.design;
     double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (auto& b : D.bodies) for (auto& p : b.pts) { x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); }
-    Vector3 focus{(float)((x0 + x1) / 2) * U, -(float)((y0 + y1) / 2) * U + plateY() * 0, 0};
-    focus.y = -(float)((y0 + y1) / 2) * U;
+    Vector3 focus{(float)((x0 + x1) / 2) * U, -(float)((y0 + y1) / 2) * U, 0};
     float span = (float)std::max(x1 - x0, y1 - y0) * U * 1.7f + 25;   // (the gun and the table round it)
     // toward the main light: the bunker's (bunker.cpp) on the test bench, the workshop's (gfx.hpp Lighting) in the designer
     Vector3 dir = A.mode == Mode::Test ? Vector3Normalize(Vector3{-0.2f, 0.9f, 0.38f}) : Vector3Normalize(Vector3{-0.42f, 0.85f, 0.55f});
@@ -1734,7 +1764,6 @@ static void drawSceneImpl(bool gunOnly) {
         if (building && CFG.workbench) drawWorkbench();
         else if (!A.posing || !building) { float fy = py; bool under = A.posing && poseFloorY(fy); drawFloor(fy, under ? 260.f : 90.f); }   // (Pose: under your character's feet, knee or seat)
     }
-    (void)look;
     // drafting board behind the part plane
     if (building && !gunOnly) {
         float back = 0;
@@ -2139,7 +2168,7 @@ static void drawSceneImpl(bool gunOnly) {
     if (A.flash > 0 && br.on && fh && !gDepthPrepass && !(A.S && A.S->squibShot)) {   // (0.10.31: a squib only pops)
         Vector3 m = W3(curMM(fc, fm), 0);
         Vector3 ax = Vector3Normalize(Vector3Subtract(W3(curMM(fc, {fm.x + 1, fm.y}), 0), m));
-        float k = A.flash / 0.12f;
+        float k;
         {   // (0.9.28, the owner's "more glow"): added light, not paint: a white-hot core, a flame cone, petals of fire
             // round it at a new angle each shot, and a wide soft halo; bigger for a stronger round
             k = std::min(1.f, A.flash / 0.08f);

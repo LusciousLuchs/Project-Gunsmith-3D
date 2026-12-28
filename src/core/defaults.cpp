@@ -19,7 +19,6 @@ std::string readFile(const std::string& p) {
 }
 }  // namespace
 void setOverrideDir(const std::string& dir) { gDir = dir; }
-std::string overrideDir() { return gDir; }
 std::string mapText(const std::string& kind) {
     if (!gDir.empty()) { std::string t = readFile(gDir + "/maps/" + kind + ".gsmap"); if (!t.empty()) return t; }
     for (const BuiltinDefault* b = BUILTIN_MAPS; b->kind; b++)

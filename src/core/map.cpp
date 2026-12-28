@@ -422,7 +422,7 @@ static void nearBlocks(const Map& m, V3 mn, V3 mx, std::vector<int>& out) {
 Hit sweepBox(const Map& m, V3 a, V3 b, V3 half) {
     static constexpr double SKIN = 0.001;  // stop a millimetre short of surfaces so the next move starts outside
     Hit best;
-    std::vector<Face> planes;
+    thread_local std::vector<Face> planes;   // (0.10.39: kept, not made again for every move)
     V3 smn{std::min(a.x, b.x) - half.x, std::min(a.y, b.y) - half.y, std::min(a.z, b.z) - half.z};
     V3 smx{std::max(a.x, b.x) + half.x, std::max(a.y, b.y) + half.y, std::max(a.z, b.z) + half.z};
     thread_local std::vector<int> near;
@@ -467,7 +467,7 @@ Hit sweepBox(const Map& m, V3 a, V3 b, V3 half) {
 }
 
 bool boxFree(const Map& m, V3 c, V3 half) {
-    std::vector<Face> planes;
+    thread_local std::vector<Face> planes;
     thread_local std::vector<int> near;
     nearBlocks(m, c - half, c + half, near);
     for (int bi : near) {

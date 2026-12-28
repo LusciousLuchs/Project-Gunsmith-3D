@@ -1,6 +1,7 @@
 // Gunsmith3D - NPCs alive on a map (see npcai.hpp).
 #include "spawn.hpp"
 #include "npcai.hpp"
+#include <cstring>
 #include "armor.hpp"
 #include "doors.hpp"
 
@@ -120,7 +121,6 @@ NpcDef walking(const NpcDef& def, double walkPhase, double speed, bool armsFree)
     // ankle pushes off the toes, the pelvis turns and dips, and free arms swing against the legs with soft elbows.
     if (find("Thigh (left)") && find("Shin (left)") && find("Thigh (right)") && find("Shin (right)")) {
         const double k = std::clamp(speed / 1.25, 0.25, 1.3), TAU = 2 * PI_A;
-        auto bump = [](double p, double at, double w) { double d = std::remainder(p - at, 1.0); return std::exp(-d * d / (2 * w * w)); };
         double pelvisTurn = 0;
         for (int side = 0; side < 2; side++) {
             const char* sd = side == 0 ? " (left)" : " (right)";
@@ -208,6 +208,19 @@ std::vector<BoneAt> bones(const Actor& a) {
     };
     for (size_t i = 0; i < P.size(); i++) out.push_back({place(P[i].a), place(P[i].b), npcBoneReach(n.bones[i]) / 1000, (int)i});
     return out;
+}
+
+const std::vector<BoneAt>& bonesOf(const Actor& a) {
+    // everything bones() reads from the actor (its NpcDef aside, which stays as it was spawned)
+    const double key[12] = {a.dead ? 1.0 : 0.0, a.walkPhase, gmap::len(flat(a.body.vel)), a.body.yaw, a.body.feet.x, a.body.feet.y, a.body.feet.z,
+                            a.deadT, a.fallDir.x, a.fallDir.y, a.fallDir.z, a.def.gun.empty() ? 1.0 : 0.0};
+    Actor::BonesKept& K = a.kept;
+    if (K.ok && K.parts == a.def.bones.size() && std::memcmp(K.key, key, sizeof key) == 0) return K.at;
+    K.at = bones(a);
+    std::memcpy(K.key, key, sizeof key);
+    K.parts = a.def.bones.size();
+    K.ok = true;
+    return K.at;
 }
 
 void think(std::vector<Actor>& actors, const gmap::Map& map, V3 eye, V3 feet, bool alive, double dt, std::vector<Event>& out, unsigned& rng, nav::Cache* navs) {

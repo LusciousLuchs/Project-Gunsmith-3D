@@ -33,27 +33,42 @@ V2 polyCentroid(const std::vector<V2>& p) {
     a /= 2;
     return {cx / (6 * a), cy / (6 * a)};
 }
-bool inPoly(double x, double y, const std::vector<V2>& p) {
+// (0.10.39) inPoly through the bands: only the edges that span the point's height, each crossing worked out exactly
+// as inPoly does (from the edge's later corner), so the answer is the same
+static bool insideB(const Body& A, double x, double y) {
+    if (A.ibn == 0) return inPoly(x, y, A.lp);
+    if (!(y >= A.ib0 && y <= A.ib1)) return false;   // (above or below every corner: no edge crosses; broken numbers too)
+    const size_t n = A.lp.size();
+    int k = std::clamp((int)std::floor((y - A.ib0) / A.ibw), 0, A.ibn - 1);
     bool c = false;
-    for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++) {
-        double xi = p[i].x, yi = p[i].y, xj = p[j].x, yj = p[j].y;
+    for (int e : A.ib[k]) {
+        const V2& P = A.lp[e + 1 < (int)n ? e + 1 : 0]; const V2& Q = A.lp[e];
+        double xi = P.x, yi = P.y, xj = Q.x, yj = Q.y;
         if (((yi > y) != (yj > y)) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
     }
     return c;
 }
-V2 closestOnSeg(V2 p, V2 a, V2 b, double* d2) {
-    double dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
-    if (l < 1e-18) l = 1e-18;
-    double t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l;
-    t = std::clamp(t, 0.0, 1.0);
-    V2 q{a.x + t * dx, a.y + t * dy};
-    if (d2) *d2 = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y);
-    return q;
+static void buildBands(Body& b) {
+    b.ib.clear(); b.ibn = 0;
+    const size_t n = b.lp.size();
+    if (n < 8) return;
+    double y0 = 1e9, y1 = -1e9;
+    for (auto& p : b.lp) { y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); }
+    b.ibn = std::clamp((int)n / 3, 4, 1024);
+    b.ibw = std::max(1e-9, (y1 - y0) / b.ibn); b.ib0 = y0; b.ib1 = y1;
+    b.ib.assign(b.ibn, {});
+    for (size_t i = 0; i < n; i++) {
+        V2 p = b.lp[i], q = b.lp[(i + 1) % n];
+        int k0 = std::clamp((int)std::floor((std::min(p.y, q.y) - y0) / b.ibw), 0, b.ibn - 1);
+        int k1 = std::clamp((int)std::floor((std::max(p.y, q.y) - y0) / b.ibw), 0, b.ibn - 1);
+        for (int k = k0; k <= k1; k++) b.ib[k].push_back((int)i);
+    }
 }
 void interpTable(const std::vector<V2>& tab0, double u, double& val, double& slope) {
     val = 0; slope = 0;
     if (tab0.empty()) return;
-    std::vector<V2> t = tab0;
+    thread_local std::vector<V2> t;   // (0.10.39: kept, not made again every step; sorted the same way as before)
+    t.assign(tab0.begin(), tab0.end());
     std::sort(t.begin(), t.end(), [](const V2& a, const V2& b) { return a.x < b.x; });
     if (u <= t.front().x) { val = t.front().y; return; }
     if (u >= t.back().x) { val = t.back().y; return; }
@@ -67,19 +82,6 @@ void interpTable(const std::vector<V2>& tab0, double u, double& val, double& slo
     }
 }
 
-static inline void trigOf(const Body& b) {   // (cos and sin of the body's angle, worked out again only when it turns)
-    if (b.trigA != b.a) { b.trigA = b.a; b.trigC = std::cos(b.a); b.trigS = std::sin(b.a); }
-}
-V2 wpt(const Body& b, V2 l) {
-    trigOf(b);
-    double c = b.trigC, s = b.trigS;
-    return {b.x + c * l.x - s * l.y, b.y + s * l.x + c * l.y};
-}
-V2 lpt(const Body& b, V2 w) {
-    trigOf(b);
-    double c = b.trigC, s = b.trigS, dx = w.x - b.x, dy = w.y - b.y;
-    return {c * dx + s * dy, -s * dx + c * dy};
-}
 // A carved slice's cuts: only those that reach its outline (a cut beside it changes nothing), each with its box
 void setCavs(Body& x, std::vector<std::vector<V2>> cav) {
     double ox0 = 1e9, oy0 = 1e9, ox1 = -1e9, oy1 = -1e9;
@@ -146,9 +148,9 @@ void solve(Body& A0, Body& B0, V2 pA, V2 pB, double nx, double ny, double c) {
     if (!A.pieces.empty()) placePieces(A);
     if (!B.pieces.empty()) placePieces(B);
 }
-// Contacts use a capped version: a tiny part struck by a heavy fast one (a sear hit by a recoiling slide) would
-// otherwise be spun further in one step than its stops can catch. Nothing real turns more than ~0.04 rad per
-// contact correction in 1/8000 s; anything left over is resolved over the next steps.
+// Contacts: solve, unless neither part can be moved at that point. (Capping how far a correction may turn a part,
+// so a sear struck by a fast slide isn't spun past its stops in one step, was tried and made stops too soft for
+// fast light parts: there is no cap.)
 static void solveContact(Body& A0, Body& B0, V2 pA, V2 pB, double nx, double ny, double c) {
     Body& A = A0.root ? *A0.root : A0;
     Body& B = B0.root ? *B0.root : B0;
@@ -157,8 +159,6 @@ static void solveContact(Body& A0, Body& B0, V2 pA, V2 pB, double nx, double ny,
     double ca = rax * ny - ray * nx, cb = rbx * ny - rby * nx;
     double w = A.invM + A.invI * ca * ca + B.invM + B.invI * cb * cb;
     if (w <= 0) return;
-    double l = c / w, rot = std::max(std::fabs(A.invI * ca * l), std::fabs(B.invI * cb * l));
-    (void)rot;  // (a cap on the rotation here made stops too soft for fast light parts)
     solve(A0, B0, pA, pB, nx, ny, c);
 }
 void solveAng(Body& A0, Body& B0, double target) {
@@ -241,10 +241,6 @@ int cylinderReload(Sim& S) {
     S.chambered = true; S.spent = false; S.gripped = false; S.inTransit = false;
     useChamber(S, was);
     return added;
-}
-double cylinderAngle(const Sim& S) {
-    if (!hasCylinder(S)) return 0;
-    return (S.cylAt + S.cylFrac) * 360.0 / (double)S.cyl.size();
 }
 // the part that turns it: one chamber each time it has moved its stroke (it turns as the hammer comes back), ready
 // again once it has come most of the way home
@@ -798,6 +794,7 @@ static void buildAccel(Body& b) {
 }
 void resample(Body& b) {
     buildAccel(b);
+    buildBands(b); b.bbX = 1e300;
     double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (auto& p : b.lp) { x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); }
     double step = std::clamp(std::max(x1 - x0, y1 - y0) / 20, 0.0004, 0.0025);
@@ -869,6 +866,8 @@ static void reshapeRolled(Body& b) {
 
 // ---------- contacts ----------
 void bbox(Body& b) {
+    if (b.x == b.bbX && b.y == b.bbY && b.a == b.bbA) return;   // (0.10.39) not moved since: the same box
+    b.bbX = b.x; b.bbY = b.y; b.bbA = b.a;
     double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, c = std::cos(b.a), s = std::sin(b.a);
     if (b.acc.n && b.acc.n == b.lp.size()) {   // many corners: the turned box round the outline (a little larger, which is fine)
         const double* L = b.acc.lb;
@@ -886,7 +885,7 @@ void bbox(Body& b) {
     b.bb[0] = x0; b.bb[1] = y0; b.bb[2] = x1; b.bb[3] = y1;
 }
 bool solidPoint(const Body& A, V2 l, V2& bq, double& d) {
-    if (!inPoly(l.x, l.y, A.lp)) return false;
+    if (!insideB(A, l.x, l.y)) return false;
     if (inCavity(A, l)) return false;   // in a cut: empty space
     double best = 1e18;
     const size_t n = A.lp.size();
@@ -899,7 +898,7 @@ bool solidPoint(const Body& A, V2 l, V2& bq, double& d) {
         if (boxDist2(A.cavBox[ci], l) >= best) continue;   // (no edge of this cut can be nearer)
         for (size_t i = 0; i < c.size(); i++) {
             double d2; V2 q = closestOnSeg(l, c[i], c[(i + 1) % c.size()], &d2);
-            if (d2 < best && inPoly(q.x, q.y, A.lp)) { best = d2; bq = q; }
+            if (d2 < best && insideB(A, q.x, q.y)) { best = d2; bq = q; }
         }
     }
     if (best > 1e17) return false;
@@ -935,7 +934,7 @@ void contacts(Body& A, Body& B, double mu) {  // push B's boundary samples out o
                 if (((pi.y > l.y) != (pj.y > l.y)) && l.x < (pj.x - pi.x) * (l.y - pi.y) / (pj.y - pi.y) + pi.x) in = !in;
             }
             if (!in) continue;
-        } else if (!inPoly(l.x, l.y, A.lp)) continue;
+        } else if (!insideB(A, l.x, l.y)) continue;
         double best = 1e18; V2 bq;
         auto eachEdge = [&](auto&& f) {
             if (cand) for (int i : *cand) f((size_t)i);
@@ -970,7 +969,7 @@ void contacts(Body& A, Body& B, double mu) {  // push B's boundary samples out o
                 if (boxDist2(A.cavBox[ci], l) >= best) continue;   // (no edge of this cut can be nearer)
                 for (size_t i = 0; i < c.size(); i++) {
                     double d2; V2 q = closestOnSeg(l, c[i], c[(i + 1) % c.size()], &d2);
-                    if (d2 < best && inPoly(q.x, q.y, A.lp)) { best = d2; bq = q; }
+                    if (d2 < best && insideB(A, q.x, q.y)) { best = d2; bq = q; }
                 }
             }
         }
@@ -1482,7 +1481,7 @@ static void swingStep(Sim& S) {
         if (nth < lo) { nth = lo; R.swv = 0; }
         if (nth > hi) { nth = hi; R.swv = 0; }
         if (std::fabs(nth - th) < 1e-9) continue;
-        for (Body* q : std::initializer_list<Body*>{&R}) bbox(*q);
+        bbox(R);
         if (swingHits(S, R, f, nth) && !swingHits(S, R, f, th)) { R.swv = 0; continue; }   // it would run into a part: it stops
         bool wasOut = R.swOut;
         R.sw = nth;
@@ -1817,7 +1816,9 @@ void substep(Sim& S) {
             if (std::fabs(a.z - b.z) >= a.zh + b.zh - 1e-5) continue;  // passing each other in depth
             if ((a.root ? a.root : &a)->swOut || (b.root ? b.root : &b)->swOut) continue;   // (0.10.17) swung out of the side view
             // friction between their materials: steel on steel is the design's own; rubber grips, polymer and brass slip
-            double mu = it == 0 ? S.design.friction * std::sqrt((a.d ? materialOf(a.d->material).friction * wearFriction(*a.d) : 1.0) * (b.d ? materialOf(b.d->material).friction * wearFriction(*b.d) : 1.0)) : 0;
+            if (S.pairMu.size() != S.pairs.size()) S.pairMu.assign(S.pairs.size(), -1.0);
+            if (it == 0 && S.pairMu[pi] < 0) S.pairMu[pi] = S.design.friction * std::sqrt((a.d ? materialOf(a.d->material).friction * wearFriction(*a.d) : 1.0) * (b.d ? materialOf(b.d->material).friction * wearFriction(*b.d) : 1.0));
+            double mu = it == 0 ? S.pairMu[pi] : 0;
             if (S.fouling > 0) mu *= 1 + 0.012 * std::min(S.fouling, 80.0);   // (0.10.31) black powder fouling: the action drags
             if (sample) {
                 auto t0 = std::chrono::steady_clock::now();
@@ -1960,7 +1961,6 @@ void substep(Sim& S) {
             // (with several chambers: whichever primer it comes down on)
             Body& st = *S.STR;
             V2 tip = wpt(st, S.strTip);
-            double rx = tip.x - st.x, ry = tip.y - st.y;
             double d = 1e9; int hit = 0;
             for (int k = 0; k < chamberCount(S); k++) {
                 useChamber(S, k);
@@ -1985,7 +1985,6 @@ void substep(Sim& S) {
             const Body& ref = stR == brR ? *S.CH : *S.BR;
             double sx = tip.x - stR->x, sy = tip.y - stR->y;   // (a welded-on piece moves as its assembly does)
             double vx = stR->vx - stR->w * sy - ref.vx, vy = stR->vy + stR->w * sx - ref.vy;
-            (void)rx; (void)ry;
             if (d > 0.004) S.primed = true;
             if (S.primed && d < 0.0012 && std::hypot(vx, vy) > br.igniteSpeed && S.t > S.fireT + dur * 2) {
                 S.primed = false;

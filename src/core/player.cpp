@@ -8,7 +8,6 @@ namespace gmap {
 
 static double stanceH(Stance s, const PlayerTuning& T) { return s == Stance::Stand ? T.standH : s == Stance::Crouch ? T.crouchH : T.proneH; }
 static double stanceEye(Stance s, const PlayerTuning& T) { return s == Stance::Stand ? T.standEye : s == Stance::Crouch ? T.crouchEye : T.proneEye; }
-double playerHeight(const Player& p, const PlayerTuning& T) { return stanceH(p.stance, T); }
 
 static V3 halfOf(const Player& p, const PlayerTuning& T) { return {T.halfWidth, stanceH(p.stance, T) / 2, T.halfWidth}; }
 static V3 centreOf(const Player& p, const PlayerTuning& T) { return p.feet + V3{0, stanceH(p.stance, T) / 2, 0}; }

@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace perf {
 namespace {
@@ -24,6 +25,9 @@ Frame hist[N];
 int head = 0, filled = 0;
 Frame cur;                   // the frame being measured
 double frameT0 = -1, workEnd = -1;
+// (GUNSMITH_PERFLOG=n: every frame from the nth summed, printed by report() when the game closes; for measuring)
+struct Sum { double total = 0, work = 0, slot[SlotCount] = {0, 0, 0}, worst = 0; long steps = 0; int n = 0; } gSum;
+int gLogFrom = -1;
 float plotFrame[N], plotFps[N];
 }  // namespace
 
@@ -37,6 +41,12 @@ void frameStart() {
         cur.work = (float)((workEnd > frameT0 ? workEnd : t) - frameT0);
         hist[head] = cur;
         head = (head + 1) % N;
+        if (gLogFrom < 0) { const char* e = std::getenv("GUNSMITH_PERFLOG"); gLogFrom = e ? std::max(1, std::atoi(e)) : 0; }
+        if (gLogFrom > 0 && gFrameNo > (unsigned long long)gLogFrom) {
+            gSum.total += cur.total; gSum.work += cur.work; gSum.worst = std::max(gSum.worst, (double)cur.total);
+            for (int k = 0; k < SlotCount; k++) gSum.slot[k] += cur.slot[k];
+            gSum.steps += cur.steps; gSum.n++;
+        }
         filled = std::min(filled + 1, N);
     }
     cur = Frame();
@@ -46,6 +56,13 @@ void frameStart() {
 Scope::Scope(Slot s_) : s(s_), t0(now()) {}
 Scope::~Scope() { cur.slot[s] += (float)(now() - t0); }
 void substeps(int n) { cur.steps += n; }
+void report() {
+    if (gSum.n <= 0) return;
+    const double n = gSum.n;
+    std::printf("PERF %d frames: total %.2f ms (worst %.1f), work %.2f, physics %.2f (%.0f steps), npcs %.2f, scene %.2f\n",
+                gSum.n, gSum.total / n, gSum.worst, gSum.work / n, gSum.slot[Physics] / n, gSum.steps / n, gSum.slot[Npcs] / n, gSum.slot[Scene] / n);
+    std::fflush(stdout);
+}
 void toggle() { CFG.perfOverlay = (CFG.perfOverlay + 1) % 3; saveSettings(); }
 
 namespace {

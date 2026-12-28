@@ -1001,7 +1001,8 @@ void drawHoverHelp() {
         auto hits = bodiesUnderMouse();
         if (!hits.empty()) {
             int i = hits[0].body;
-            bool sel = A.sel.kind == 1 && weldedWith(A.design, A.sel.idx).size() && std::find(weldedWith(A.design, A.sel.idx).begin(), weldedWith(A.design, A.sel.idx).end(), i) != weldedWith(A.design, A.sel.idx).end();
+            bool sel = false;
+            if (A.sel.kind == 1) { auto piece = weldedWith(A.design, A.sel.idx); sel = std::find(piece.begin(), piece.end(), i) != piece.end(); }
             t = sel ? "Drag: move " + nm(i) + " (and what's welded to it). It snaps to other parts' edges and middles (Alt: free). Type a number while dragging for an exact distance"
                     : "Click to select " + nm(i) + ", then drag to move it";
         }

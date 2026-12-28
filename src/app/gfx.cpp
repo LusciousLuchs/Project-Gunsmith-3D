@@ -531,10 +531,6 @@ Mesh uploadTris(const CarvedTris& t) {
     UploadMesh(&m, false);
     return m;
 }
-Mesh carveMesh(const Mesh& base, const std::vector<std::vector<csg::Poly>>& cutters) {
-    std::vector<float> v(base.vertices, base.vertices + base.vertexCount * 3), n(base.normals, base.normals + base.vertexCount * 3);
-    return uploadTris(carveTris(v, n, cutters));
-}
 
 void initGfx() {
     G.lit = LoadShaderFromMemory(VS, FS);
@@ -563,34 +559,6 @@ void initGfx() {
     G.cyl = GenMeshCylinder(1, 1, 14);
     G.cone = GenMeshCone(1, 1, 14);
     G.sphere = GenMeshSphere(1, 10, 14);
-    // studded baseplate tile: one tile = 10 mm
-    Image img = GenImageColor(32, 32, Color{124, 132, 140, 255});
-    ImageDrawRectangle(&img, 0, 0, 32, 1, Color{104, 111, 119, 255});
-    ImageDrawRectangle(&img, 0, 0, 1, 32, Color{104, 111, 119, 255});
-    ImageDrawCircle(&img, 16, 16, 9, Color{134, 142, 150, 255});
-    ImageDrawCircle(&img, 15, 15, 7, Color{142, 150, 158, 255});
-    G.plateTex = LoadTextureFromImage(img);
-    UnloadImage(img);
-    GenTextureMipmaps(&G.plateTex);
-    SetTextureFilter(G.plateTex, TEXTURE_FILTER_TRILINEAR);
-    SetTextureWrap(G.plateTex, TEXTURE_WRAP_REPEAT);
-    const float S = 300.f;
-    Mesh p{};
-    p.vertexCount = 6; p.triangleCount = 2;
-    p.vertices = (float*)MemAlloc(18 * sizeof(float));
-    p.normals = (float*)MemAlloc(18 * sizeof(float));
-    p.texcoords = (float*)MemAlloc(12 * sizeof(float));
-    float V[6][2] = {{-S, -S}, {S, S}, {S, -S}, {-S, -S}, {-S, S}, {S, S}};
-    for (int i = 0; i < 6; i++) {
-        p.vertices[i * 3] = V[i][0]; p.vertices[i * 3 + 1] = 0; p.vertices[i * 3 + 2] = V[i][1];
-        p.normals[i * 3] = 0; p.normals[i * 3 + 1] = 1; p.normals[i * 3 + 2] = 0;
-        p.texcoords[i * 2] = V[i][0]; p.texcoords[i * 2 + 1] = V[i][1];
-    }
-    UploadMesh(&p, false);
-    G.plate = p;
-    G.plateMat = LoadMaterialDefault();
-    G.plateMat.shader = G.lit;
-    G.plateMat.maps[MATERIAL_MAP_DIFFUSE].texture = G.plateTex;
 }
 
 Mesh depthMesh(const BodyDef& d, V2 c) {

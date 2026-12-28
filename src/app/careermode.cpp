@@ -114,8 +114,6 @@ std::vector<CareerSlot> careerSlots() {
     std::sort(out.begin(), out.end(), [](const CareerSlot& a, const CareerSlot& b) { return a.when > b.when; });
     return out;
 }
-std::string careerName() { return gSlot; }
-bool careerExists() { return !careerSlots().empty(); }
 void careerContinue(const std::string& name) {
     useSlot(name);
     enterCareer();
@@ -218,15 +216,6 @@ void careerOpenWorkshop(bool walk) {
     enterCareerWorkshop(careerWorkshopFile(), walk);
     gIn = true;
     shopEnter();
-}
-void careerWorkshopToOffice() {
-    leaveCareerWorkshop();
-    mapRestoreLook();
-    careerCountStations();
-    careerSave();
-    gIn = true;
-    A.screen = Screen::Career;
-    EnableCursor();
 }
 namespace { bool gBackToOffice = false; }
 void careerDemoStart(int id) {

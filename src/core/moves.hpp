@@ -100,6 +100,5 @@ std::string describe(const Design& d, const Gun& g, const std::string& slot);
 HV wristWorld(const Design& d, const HandHold& h, int side);
 HV gunToWorld(V2 p, double z);                      // a point of the gun, as drawn (no gun move)
 HV bodyToWorld(const Design& d, const double pos[3]);   // a point in the body's frame (from the aiming eye)
-void worldToBody(const Design& d, HV w, double pos[3]);
 
 }  // namespace moves

@@ -1,5 +1,6 @@
 // Gunsmith3D - the player's folders (see paths.hpp).
 #include "app/paths.hpp"
+#include "app/filelist.hpp"
 #include "defaults.hpp"
 #include "app/app.hpp"
 #include "design.hpp"
@@ -125,6 +126,8 @@ bool saveBlueprint() {
     std::ofstream f(fs::path(dir) / (name + ".json"));
     if (!f) { toast("Couldn't save " + name + "."); return false; }
     f << designToJson(d, true);
+    f.close();
+    listFilesChanged();   // (the pickers show it at once)
     toast("Saved " + name + (d.attach.on ? " to your Attachments folder." : " to your Blueprints folder."));
     return true;
 }

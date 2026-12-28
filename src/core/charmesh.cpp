@@ -126,12 +126,6 @@ const Mesh* mesh(const std::string& name) {
     auto it = gMeshes.find(name);
     return it == gMeshes.end() ? nullptr : &it->second;
 }
-std::vector<std::string> meshNames() {
-    load();
-    std::vector<std::string> out;
-    for (auto& [k, v] : gMeshes) out.push_back(k);
-    return out;
-}
 const Skeleton* skeleton(const std::string& body) {
     load();
     auto it = gSkels.find(body);

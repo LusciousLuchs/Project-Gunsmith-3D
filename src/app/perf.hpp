@@ -18,6 +18,7 @@ struct Scope {                        // times what runs while it exists, into a
 void substeps(int n);                 // physics steps run this frame (added up)
 void toggle();                        // off -> frame rate -> full details -> off
 void overlay();                       // draws it (inside the ImGui frame, last), when it's on
+void report();                        // (GUNSMITH_PERFLOG) the frames' average times, printed
 }  // namespace perf
 
 // Lines of debug details from the firing range (what's alive, in flight, the map)

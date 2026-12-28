@@ -8,6 +8,24 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.39-alpha
+
+### Faster everywhere
+
+- **The physics runs faster**, with exactly the same results: every gun fires, feeds and jams just as before. A bolt action's 10-round reliability test takes 11 seconds instead of 17, and the test bench and range spend about half the time they did.
+- **The designer** does about 40% less work each frame, and the mechanism check (How it moves) is six times quicker on big guns.
+- **The range** with a dozen enemies does half the work each frame.
+- **The shop** with customers walking about does a third less work each frame.
+- The range and bench pickers, the Open window and the attachment lists no longer re-read every blueprint on disk while they're open.
+
+### Fixes
+
+- A finish's colour (stained wood, blued steel) no longer bleeds onto the other swatches in the picker.
+- The *Is it stable?* card always notices when you change the gun (after a long session it could miss changes).
+- A part's "worked out from the shape" weight now matches the gun's weight readout (cuts and hollows counted the same way).
+- Picking a hollow or 3D-shaped part through its holes notices when you've reshaped it.
+- A layer tooltip could show garbage for a part with a % sign in its name.
+
 ## 0.10.38-alpha
 
 ### Cleaning customers' guns yourself

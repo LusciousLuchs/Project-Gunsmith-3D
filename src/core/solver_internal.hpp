@@ -23,5 +23,4 @@ void resample(Body& b);  // contact points along the outline
 void cartridgeSetup(Sim& S);                 // after build
 void cartridgeForces(Sim& S);                // before integration: magazine followers
 void cartridgeStep(Sim& S);                  // after the main constraints: feeding, chambering, extraction, jams
-void legacyRoundsStep(Sim& S);               // loose and hand-loaded rounds only (simplified feeding)
 }

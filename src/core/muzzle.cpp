@@ -85,7 +85,8 @@ double ballDia(const BarrelDef& b) {
     return b.rifled ? b.bore + 0.05 : std::max(1.0, b.bore - 0.4);        // bare: swaged into a rifle; a loose musket ball
 }
 static double shotLen(const BarrelDef& b, double d) {
-    if (ironShot(b)) return d; return b.shot == "minie" ? 2.2 * d : b.shot == "conical" ? 2.0 * d : d; }
+    if (ironShot(b)) return d;
+    return b.shot == "minie" ? 2.2 * d : b.shot == "conical" ? 2.0 * d : d; }
 double ballMass(const BarrelDef& b) {
     double d = ballDia(b) / 10, r = d / 2;   // cm
     if (b.shot == "minie") return PI * r * r * shotLen(b, d) * 0.52 * LEAD;     // the hollow base and the grooves
@@ -188,7 +189,6 @@ const LockKind& lockOf(const Design& d) {
     return lockKinds()[0];
 }
 bool panLock(const Design& d) { return d.breech.lock == "flint" || d.breech.lock == "match" || d.breech.lock == "wheel"; }
-const char* primeName(const Design& d) { return panLock(d) ? "priming" : "cap"; }
 double lockMisfire(const Design& d, int uses) {
     if (!panLock(d)) return capFor(d).misfire;
     double m = lockOf(d).misfire;
@@ -314,7 +314,6 @@ double hangTime(Sim& S) {
     }
     return L.hang * (0.8 + 0.4 * v);
 }
-int cylinderLoaded(const Sim& S) { return cylinderLive(S); }
 void cylinderShot(Sim& S) {
     if (!frontCylinder(S.design) || !hasCylinder(S)) return;
     double p = cylinderFit(S.design).chainChance;

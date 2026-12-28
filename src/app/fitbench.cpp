@@ -1,5 +1,6 @@
 // Gunsmith3D - The fitting bench (see fitbench.hpp).
 #include "app/fitbench.hpp"
+#include "app/filelist.hpp"
 #include "app/paths.hpp"
 #include "app/view.hpp"
 #include "app/fonts.hpp"
@@ -16,11 +17,9 @@
 
 namespace fs = std::filesystem;
 
-std::vector<std::string> attachmentFiles() {
+std::vector<std::string> attachmentFiles() {   // (0.10.39: the folder read again at most every 1.5 s)
     std::vector<std::string> out;
-    std::error_code ec;
-    if (fs::exists(ATTACH_DIR, ec))
-        for (auto& e : fs::directory_iterator(ATTACH_DIR, ec)) if (e.path().extension() == ".json") out.push_back(e.path().stem().string());
+    for (auto& f : listFiles(ATTACH_DIR, ".json")) out.push_back(f.stem);
     std::sort(out.begin(), out.end());
     return out;
 }
@@ -35,9 +34,23 @@ bool loadAttachment(const std::string& file, Design& out) {
     out = d;
     return true;
 }
+const Design* attachmentInfo(const std::string& file) {   // (0.10.39) read once per change of the file, not every frame
+    struct Got { fs::file_time_type when{}; std::uintmax_t size = 0; bool ok = false; Design d; };
+    static std::map<std::string, Got> cache;
+    std::error_code ec;
+    fs::path p = fs::path(ATTACH_DIR) / (file + ".json");
+    auto when = fs::last_write_time(p, ec);
+    auto size = fs::file_size(p, ec);
+    auto it = cache.find(p.string());
+    if (it == cache.end() || it->second.when != when || it->second.size != size) {
+        Got g; g.when = when; g.size = size; g.ok = loadAttachment(file, g.d);
+        it = cache.insert_or_assign(p.string(), std::move(g)).first;
+    }
+    return it->second.ok ? &it->second.d : nullptr;
+}
 std::vector<std::string> tripodFiles() {
     std::vector<std::string> out;
-    for (auto& f : attachmentFiles()) { Design d; if (loadAttachment(f, d) && d.attach.job == "tripod") out.push_back(f); }
+    for (auto& f : attachmentFiles()) if (const Design* d = attachmentInfo(f); d && d->attach.job == "tripod") out.push_back(f);
     return out;
 }
 const Design& tripodDesign(const std::string& ref) {

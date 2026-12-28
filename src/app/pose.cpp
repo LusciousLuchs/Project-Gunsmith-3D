@@ -34,16 +34,15 @@ struct ViewHands { Pose P; HandHold from[2], to[2]; double u[2] = {-1, -1}; };
 // committed), and the move for the slot shown in Pose (made again when the design or its changes to the move change)
 const moves::Gun& movesGun() {
     static moves::Gun g;
-    static size_t key = 0;
-    static bool have = false;
-    size_t k = std::hash<std::string>{}(A.lastSnap) ^ (A.design.bodies.size() * 0x9e3779b97f4a7c15ull);
-    if (!have || k != key) { g = moves::read(A.design); key = k; have = true; }
+    static unsigned long long key = 0;
+    const unsigned long long k = designRev();
+    if (k != key) { g = moves::read(A.design); key = k; }
     return g;
 }
 const Animation& moveShownAnim() {
     static Animation a;
     static std::string key;
-    std::string k = A.moveSlot + "|" + std::to_string(std::hash<std::string>{}(A.lastSnap));
+    std::string k = A.moveSlot + "|" + std::to_string(designRev());
     auto it = A.design.moves.find(A.moveSlot);
     if (it != A.design.moves.end()) {
         k += "|" + it->second.kind;
@@ -732,7 +731,6 @@ void drawPoseBody() {
     Shapes& SH = shapes();
     // the body's own frame (mm): forward, up, right from the aiming eye; the middle of the body is 32 mm left of it
     Matrix BM{F.f.x * U, F.u.x * U, F.r.x * U, F.o.x, F.f.y * U, F.u.y * U, F.r.y * U, F.o.y, F.f.z * U, F.u.z * U, F.r.z * U, F.o.z, 0, 0, 0, 1};
-    auto at = [&](float f, float u, float r) { return MatrixMultiply(MatrixTranslate(f, u, r), BM); };
     CharFit CF = charFit();
     gPoseFloorOn = CF.ok;
     if (CF.ok) {
@@ -1004,7 +1002,6 @@ Vector3 spotWorld(const moves::Spot& sp) {
     return bp(bodyFrame(), sp.at.x, sp.at.y, sp.at.z);
 }
 }  // namespace
-int poseMoveSpot() { return A.moveSpot; }
 void drawMoveSpots() {
     auto S = spotsNow();
     Vector2 m = GetMousePosition();
@@ -1469,7 +1466,6 @@ void poseInput(bool overUI) {
     if (A.moveShow) { if (!(A.S && sim::animPlaying(*A.S))) moveSpotsInput(overUI); return; }   // (0.10.36) a move shown: its spots
     if (!(A.S && sim::animPlaying(*A.S)) && poseArrowsInput(overUI)) return;
     if (!(A.S && sim::animPlaying(*A.S)) && poseRingsInput(overUI)) return;
-    auto& P = A.design.pose;
     if (A.S && sim::animPlaying(*A.S)) return;   // playing on the gun
     if (A.poseDrag < 0) {
         if (overUI || !IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return;

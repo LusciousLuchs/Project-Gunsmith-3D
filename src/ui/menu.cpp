@@ -2,6 +2,7 @@
 #include "app/paths.hpp"
 #include "extras/IconsFontAwesome6.h"
 #include "app/app.hpp"
+#include "app/filelist.hpp"
 #include "app/npcedit.hpp"
 #include "app/careermode.hpp"
 #include "app/sysinfo.hpp"
@@ -422,6 +423,7 @@ void rangePicker() {
     dimBackground(0.35f);
     centerNext(520 * S(), 560 * S());
     ImGui::Begin("##range", nullptr, PLAIN);
+    if (ImGui::IsWindowAppearing()) listFilesChanged();   // (the folders read fresh when it opens)
     ImGui::PushFont(gFontBold, 20.0f);
     ImGui::TextUnformatted("Firing range");
     ImGui::PopFont();
@@ -429,13 +431,9 @@ void rangePicker() {
     ImGui::Dummy({0, 4 * S()});
     // the map: the practice range, the one in the map editor, or a saved map
     static int mapPick = 0;
-    std::vector<fs::path> maps;
-    if (fs::exists(MAPS_DIR))
-        for (auto& e : fs::directory_iterator(MAPS_DIR))
-            if (e.path().extension() == ".gsmap" && e.path().filename().string()[0] != '.') maps.push_back(e.path());
-    std::sort(maps.begin(), maps.end());
+    const auto& maps = listFiles(MAPS_DIR, ".gsmap");
     std::vector<std::string> names = {"Practice range", "Your map (in the map editor)"};
-    for (auto& m : maps) names.push_back(m.stem().string());
+    for (auto& m : maps) names.push_back(m.stem);
     mapPick = std::clamp(mapPick, 0, (int)names.size() - 1);
     ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted("Where"); ImGui::SameLine(90 * S()); ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##map", names[mapPick].c_str())) {
@@ -460,7 +458,7 @@ void rangePicker() {
             return false;
         };
         if (mapPick == 1 && !readMap(std::string(MAPS_DIR) + "/.autosave.gsmap")) toast("No map in the map editor yet: off to the practice range.");
-        if (mapPick >= 2 && !readMap(maps[mapPick - 2].string())) toast("That map couldn't be read: off to the practice range.");
+        if (mapPick >= 2 && !readMap(maps[mapPick - 2].path.string())) toast("That map couldn't be read: off to the practice range.");
         uiTick();
         enterRange(d, m);
         int light = mapPick == 0 ? lightPick + 1 : lightPick;   // 0 as the map has it, 1 day, 2 night
@@ -470,21 +468,15 @@ void rangePicker() {
     ImGui::BeginChild("##list", {0, -44 * S()});
     ImGui::SeparatorText("Your sandbox design");
     if (ImGui::Selectable((A.design.name + "##cur").c_str())) go(A.design);
-    std::vector<fs::path> files;
-    for (const char* dir : {GUNS_DIR})
-        if (fs::exists(dir))
-            for (auto& e : fs::directory_iterator(dir)) if (e.path().extension() == ".json") files.push_back(e.path());
-    std::sort(files.begin(), files.end());
+    const auto& files = listFiles(GUNS_DIR, ".json");
     ImGui::SeparatorText("Your blueprints");
     if (files.empty()) ImGui::TextDisabled("None saved yet. Save one from the Sandbox.");
     for (auto& f : files) {
-        std::ifstream in(f); std::stringstream ss; ss << in.rdbuf();
+        if (blueprintKind(f.path) == 2) { ImGui::TextDisabled("%s  (made for NPCs)", f.stem.c_str()); continue; }
+        if (!ImGui::Selectable(f.stem.c_str())) continue;
         Design d;
-        bool ok = designFromJson(ss.str(), d);
-        if (ok && d.npcGun.on) { ImGui::TextDisabled("%s  (made for NPCs)", f.stem().string().c_str()); continue; }
-        if (!ImGui::Selectable(f.stem().string().c_str())) continue;
-        if (ok) go(d);
-        else toast("That blueprint couldn't be read.");
+        if (designFromJson(readWholeFile(f.path), d)) { go(d); break; }
+        toast("That blueprint couldn't be read.");
     }
     ImGui::EndChild();
     if (ImGui::Button("Back", {120 * S(), 32 * S()}) || IsKeyPressed(KEY_ESCAPE)) { uiTick(); A.showRangePicker = false; }
@@ -551,6 +543,7 @@ void benchPicker() {
     dimBackground(0.35f);
     centerNext(520 * S(), 520 * S());
     ImGui::Begin("##bench", nullptr, PLAIN);
+    if (ImGui::IsWindowAppearing()) listFilesChanged();
     ImGui::PushFont(gFontBold, 20.0f);
     ImGui::TextUnformatted("Test bench");
     ImGui::PopFont();
@@ -559,19 +552,14 @@ void benchPicker() {
     ImGui::BeginChild("##list", {0, -44 * S()});
     ImGui::SeparatorText("Your sandbox design");
     if (ImGui::Selectable((A.design.name + "##cur").c_str())) { uiTick(); enterWorkshop(true); }
-    std::vector<fs::path> files;
-    for (const char* dir : {GUNS_DIR})
-        if (fs::exists(dir))
-            for (auto& e : fs::directory_iterator(dir)) if (e.path().extension() == ".json") files.push_back(e.path());
-    std::sort(files.begin(), files.end());
+    const auto& files = listFiles(GUNS_DIR, ".json");
     ImGui::SeparatorText("Your blueprints");
     if (files.empty()) ImGui::TextDisabled("None saved yet. Save one from the Sandbox.");
     for (auto& f : files) {
-        if (!ImGui::Selectable(f.stem().string().c_str())) continue;
-        std::ifstream in(f); std::stringstream ss; ss << in.rdbuf();
+        if (!ImGui::Selectable(f.stem.c_str())) continue;
         Design d;
-        if (designFromJson(ss.str(), d)) { uiTick(); enterBenchWith(d); }
-        else toast("That blueprint couldn't be read.");
+        if (designFromJson(readWholeFile(f.path), d)) { uiTick(); enterBenchWith(d); break; }
+        toast("That blueprint couldn't be read.");
     }
     ImGui::EndChild();
     if (ImGui::Button("Back", {120 * S(), 32 * S()}) || IsKeyPressed(KEY_ESCAPE)) { uiTick(); A.showBenchPicker = false; }

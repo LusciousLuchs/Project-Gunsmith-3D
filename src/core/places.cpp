@@ -40,15 +40,6 @@ const std::vector<City>& cities() {
     };
     return c;
 }
-int nearestCity(double lat, double lon) {
-    int best = 0; double bd = 1e18;
-    const auto& c = cities();
-    for (int i = 0; i < (int)c.size(); i++) {
-        double dx = (c[i].lon - lon) * std::cos(lat * 3.14159265358979 / 180), dy = c[i].lat - lat, d = dx * dx + dy * dy;
-        if (d < bd) { bd = d; best = i; }
-    }
-    return best;
-}
 int cityByName(const std::string& name, const std::string& state) {
     const auto& c = cities();
     for (int i = 0; i < (int)c.size(); i++) if (name == c[i].name && state == c[i].state) return i;

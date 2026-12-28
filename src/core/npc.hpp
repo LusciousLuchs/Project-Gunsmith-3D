@@ -118,10 +118,7 @@ void npcHeadPoint(const NpcBone& head, double t, double ang, double& x, double& 
 // Where the face's features are on it (t up the head, ax across as a share of its half-width; earA the ear's angle round)
 struct NpcFace { double eyeT, eyeAx, eyeR, mouthT, noseT, browT, earT, earA, eyeIn, eyeOut, eyeBot, eyeTop; };   // (eyeIn..eyeTop: the opening between the lids)
 const NpcFace& npcFace(const NpcBone& head);
-// The head's own grid (the app draws it on these, so every corner is a measured point) and whether the eyeball shows there
-int npcHeadRows();
-int npcHeadCols();
-double npcHeadAngle(int k);              // column k's angle (0 .. cols, the last the first again)
+// Whether the eyeball shows at this point of the face
 double npcHeadFront(const NpcBone& head, double t, double x);
 // The character maker's ears (0.9.3): a curled rim, a hollow bowl and a lobe, standing out from the side of the head
 // behind the jaw, between the brow's and the nose's heights. Triangles in the head bone's frame (x across, y up the
@@ -129,15 +126,4 @@ double npcHeadFront(const NpcBone& head, double t, double x);
 // arms rest there), pushed `out` mm off the skin.
 void npcEar(const NpcBone& head, int side, std::vector<float>& pos, std::vector<float>& nrm);
 void npcEarTop(const NpcBone& head, int side, double out, double& x, double& y, double& z);
-// (0.10.22) The character maker's measured body (tools/make_body_shape.py, the same MakeHuman model as the head):
-// npcTorsoPoint puts a ring's point round the Pelvis or Chest bone at t, toward (cx, cz) in the bone's frame (x
-// across, z the front; a unit direction), in mm in that frame: the measured cross-section at that height (u = 0 at the
-// hip joints .. 1 at the shoulder joints), sized to the character's own torso bones. False above the shoulder joints (u past 1)
-// or without the bones; past 0.75 the sides are the arms', not measured (the app eases into its own round shoulders). npcTorsoU: that height.
-// npcLimbShape: a limb's measured shape at t along its bone and angle phi round it (0 its front, + toward the
-// outside of the body; the forearm's front is the thumb's side), times its bulge along: x the bone's own radius.
-enum { NPC_UPPERARM, NPC_FOREARM, NPC_THIGH, NPC_SHIN, NPC_NECK };
-double npcTorsoU(const NpcDef& n, int bone, double t);
-bool npcTorsoPoint(const NpcDef& n, int bone, double t, double cx, double cz, double& x, double& z);
-double npcLimbShape(bool female, int part, double t, double phi);
 double npcBoneReach(const NpcBone& b);      // the most it sticks out from its middle line anywhere (mm), for hits

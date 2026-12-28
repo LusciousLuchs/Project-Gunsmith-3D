@@ -44,19 +44,14 @@ V2 snapMM(V2 p) { return {snapv(p.x, A.snapOn), snapv(p.y, A.snapOn)}; }
 // ---------------------------------------------------------------- picking
 namespace {
 // A part's slices through its depth (the outline less its cuts at each depth), kept until its shape changes
-struct SliceCache { std::string key; std::vector<carve::Slice> sl; };
+struct SliceCache { uint64_t key = 0; bool ok = false; std::vector<carve::Slice> sl; };
 std::map<std::string, SliceCache> gSlices;
 const std::vector<carve::Slice>& slicesOf(const BodyDef& d) {
-    std::ostringstream k;
-    k << d.z << ' ' << d.thick << ' ' << d.round << d.roundSides << ' ' << d.roundTurn << ' ' << d.roundSweep << ' ' << d.roundAxis << ' ' << d.tiltX << ' ' << d.tiltY;
-    for (auto& p : d.pts) k << ',' << p.x << ' ' << p.y;
-    for (double r : d.rad) k << 'r' << r;
-    for (double b : d.bulge) k << 'b' << b;
-    for (size_t q = 0; q < d.depthZn.size() && q < d.depthZf.size() && q < d.depthOff.size(); q++) k << 'D' << d.depthOff[q].x << ' ' << d.depthOff[q].y << ' ' << d.depthZn[q] << ' ' << d.depthZf[q];
-    for (auto& c : d.carves) k << 'c' << c.shape << c.at.x << ' ' << c.at.y << ' ' << c.atZ << ' ' << c.dx << ' ' << c.dy << ' ' << c.dz << ' ' << c.spin << ' ' << c.w << ' ' << c.h << ' ' << c.depth;
+    // (0.10.39) by the shape's fingerprint: it was written out as text up to 96 times per pick, and missed hollow walls
+    // and 3D meshes, so picking a part through a changed hollow or mesh used its old shape
     SliceCache& c = gSlices[d.id];
-    std::string key = k.str();
-    if (c.key != key) { c.key = key; c.sl = carve::slices(d); }
+    const uint64_t key = shapeHash(d);
+    if (!c.ok || c.key != key) { c.key = key; c.ok = true; c.sl = carve::slices(d); }
     return c.sl;
 }
 }  // namespace

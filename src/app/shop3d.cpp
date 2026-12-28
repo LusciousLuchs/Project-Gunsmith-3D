@@ -346,7 +346,6 @@ void stepWalkers(float dt) {
 // the shop's clock: the business day opens at 8 and the clock runs while you're in the shop; once the day is over it
 // stops at midnight until you close up (the owner's choice). A day takes the map's own day length, else 20 minutes.
 static double gShopHour = 8;
-double shopHour() { return gShopHour; }
 // the hour the shop's light (and its clock) shows
 double shopLightHour() { return gShopHour; }
 void shopClockTick(float dt) {

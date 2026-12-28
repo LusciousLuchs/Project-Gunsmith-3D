@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <vector>
 #include <map>
+#include <unordered_map>
 #include <string>
 #include <atomic>
 #include <thread>
@@ -426,15 +427,19 @@ static void buildBrushMeshes(const std::vector<gmap::Brush>& brushes, std::vecto
 void mapBuildMeshes(const gmap::Map& m) { buildBrushMeshes(m.brushes, MESH); }
 
 // a prop's blocks (round its own origin), cached by a key made from its faces
-static std::string brushesKey(const std::vector<gmap::Brush>& bs) {
-    std::string k;
-    char buf[64];
-    for (auto& b : bs) { for (auto& f : b.faces) { std::snprintf(buf, sizeof buf, "%.4f,%.4f,%.4f,%.4f,%d,%.3f,%08x;", f.n.x, f.n.y, f.n.z, f.d, f.mat, f.scale, f.color); k += buf; } k += '|'; }
-    return k;
+// (0.10.39) the blocks' look as a number: they were written out as text (a dozen numbers a face) three times a frame
+static uint64_t brushesKey(const std::vector<gmap::Brush>& bs) {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) { const unsigned char* c = (const unsigned char*)p; for (size_t i = 0; i < n; i++) { h ^= c[i]; h *= 1099511628211ull; } };
+    for (auto& b : bs) {
+        for (auto& f : b.faces) { mix(&f.n, sizeof f.n); mix(&f.d, sizeof f.d); mix(&f.mat, sizeof f.mat); mix(&f.scale, sizeof f.scale); mix(&f.shiftU, sizeof f.shiftU); mix(&f.shiftV, sizeof f.shiftV); mix(&f.color, sizeof f.color); }
+        const unsigned char sep = '|'; mix(&sep, 1);
+    }
+    return h;
 }
 void mapDrawBrushes(const std::vector<gmap::Brush>& local, Matrix M, Color tint) {
-    static std::map<std::string, std::vector<Mesh>> cache;
-    std::string key = brushesKey(local);
+    static std::unordered_map<uint64_t, std::vector<Mesh>> cache;
+    const uint64_t key = brushesKey(local);
     auto it = cache.find(key);
     if (it == cache.end()) {
         if (cache.size() > 300) { for (auto& [k, v] : cache) for (auto& m : v) if (m.vertexCount > 0) UnloadMesh(m); cache.clear(); }

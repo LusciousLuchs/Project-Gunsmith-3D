@@ -266,21 +266,30 @@ bool findPath(const Grid& g, V3 from, V3 to, std::vector<V3>& out, bool* reached
     if (start < 0) return false;
     int goal = nearestNode(g, to, 0.4 + g.cell);
     size_t N = g.nodes();
-    std::vector<float> cost(N, 1e30f);
-    std::vector<int> from_(N, -1);
-    std::vector<char> done(N, 0);
+    // (0.10.39) the costs, ways back and done marks are kept between calls, stamped with the call's number, instead of
+    // three lists the size of the whole map made and filled for every route (the same search, the same routes)
+    thread_local std::vector<float> costV;
+    thread_local std::vector<int> fromV;
+    thread_local std::vector<unsigned> seenAt, doneAt;
+    thread_local unsigned run = 0;
+    if (seenAt.size() != N) { costV.assign(N, 1e30f); fromV.assign(N, -1); seenAt.assign(N, 0); doneAt.assign(N, 0); run = 0; }
+    if (++run == 0) { std::fill(seenAt.begin(), seenAt.end(), 0u); std::fill(doneAt.begin(), doneAt.end(), 0u); run = 1; }
+    auto costOf = [&](int n) { return seenAt[n] == run ? costV[n] : 1e30f; };
+    auto fromOf = [&](int n) { return seenAt[n] == run ? fromV[n] : -1; };
+    auto isDone = [&](int n) { return doneAt[n] == run; };
+    auto setCost = [&](int n, float c, int f) { seenAt[n] = run; costV[n] = c; fromV[n] = f; };
     auto h = [&](int n) { V3 p = g.at(n); return std::sqrt((p.x - to.x) * (p.x - to.x) + (p.z - to.z) * (p.z - to.z) + (p.y - to.y) * (p.y - to.y)); };
     using QE = std::pair<double, int>;
     std::priority_queue<QE, std::vector<QE>, std::greater<QE>> open;
-    cost[start] = 0;
+    setCost(start, 0, -1);
     open.push({h(start), start});
     int best = start; double bestH = h(start);
     int expanded = 0;
     while (!open.empty() && expanded < 120000) {
         int n = open.top().second;
         open.pop();
-        if (done[n]) continue;
-        done[n] = 1;
+        if (isDone(n)) continue;
+        doneAt[n] = run;
         expanded++;
         double hn = h(n);
         if (hn < bestH) { bestH = hn; best = n; }
@@ -288,15 +297,15 @@ bool findPath(const Grid& g, V3 from, V3 to, std::vector<V3>& out, bool* reached
         V3 p = g.at(n);
         for (int d = 0; d < 8; d++) {
             int m = g.link[(size_t)n * 8 + d];
-            if (m < 0 || done[m]) continue;
+            if (m < 0 || isDone(m)) continue;
             V3 q = g.at(m);
             double step = flatDist(p, q) + std::fabs(q.y - p.y) * (q.y < p.y - g.agent.step ? 0.5 : 1.0);
-            double c = cost[n] + step;
-            if (c < cost[m]) { cost[m] = (float)c; from_[m] = n; open.push({c + h(m), m}); }
+            double c = costOf(n) + step;
+            if (c < costOf(m)) { setCost(m, (float)c, n); open.push({c + h(m), m}); }
         }
     }
     std::vector<V3> pts;
-    for (int n = best; n >= 0; n = from_[n]) pts.push_back(g.at(n));
+    for (int n = best; n >= 0; n = fromOf(n)) pts.push_back(g.at(n));
     std::reverse(pts.begin(), pts.end());
     bool got = best == goal && goal >= 0;
     if (reached) *reached = got;

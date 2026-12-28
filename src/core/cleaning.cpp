@@ -68,7 +68,6 @@ double vnoise(double x, double y, unsigned s) {   // smooth value noise, 0..1
 }
 double fbm(double x, double y, unsigned s) { return 0.55 * vnoise(x, y, s) + 0.3 * vnoise(x * 2.1, y * 2.1, s + 7) + 0.15 * vnoise(x * 4.3, y * 4.3, s + 13); }
 double clamp01(double v) { return std::clamp(v, 0.0, 1.0); }
-bool metalStep(const std::string& s) { return s == "blast"; }
 // how far a cell is from its part's edge (mm), roughly: crevices and edges hold more grime and rust
 double edgeDist(const std::vector<V2>& p, double x, double y) {
     double best = 1e9;

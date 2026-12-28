@@ -296,10 +296,6 @@ static void handRounds(Sim& S, const BoreLine& L) {
     }
 }
 
-void legacyRoundsStep(Sim& S) {
-    BoreLine L = boreLine(S);
-    handRounds(S, L);
-}
 
 // ---------- physical feeding ----------
 // Where the top round's head sits and which way it feeds (toward the muzzle), in the magazine's frame; `liftL` is
@@ -608,8 +604,15 @@ static bool presentedContacts(Sim& S, Body& r, V2 f, V2 n, double stripped) {
         if ((P.isCase || P.thrown) && P.rs == RS::Free) continue;  // a loose case (or a racked-out round) lands on it rather than pushing it down
         if (P.isRound) bbox(P);
         if (P.bb[0] > r.bb[2] || r.bb[0] > P.bb[2] || P.bb[1] > r.bb[3] || r.bb[1] > P.bb[3]) continue;
+        // (0.10.39) the part's own box (in its frame): a point outside it isn't in its outline, so solidPoint would say
+        // no anyway. The margin keeps the answer exactly what the crossing test gives. Measured: the test suite spent
+        // 15% of its time in solidPoint from here.
+        double bx0 = 1e18, by0 = 1e18, bx1 = -1e18, by1 = -1e18;
+        for (auto& q : P.lp) { bx0 = std::min(bx0, q.x); bx1 = std::max(bx1, q.x); by0 = std::min(by0, q.y); by1 = std::max(by1, q.y); }
+        bx0 -= 1e-9; bx1 += 1e-9;
         for (auto& s : r.samples) {
             V2 w = wpt(r, s), lc = lpt(P, w);
+            if (lc.x < bx0 || lc.x > bx1 || lc.y < by0 || lc.y > by1) continue;
             V2 bq; double d;
             if (!solidPoint(P, lc, bq, d)) continue;   // (a cut in the part is empty space: the round passes through it)
             if (d < 1e-7 || d > 0.006) continue;

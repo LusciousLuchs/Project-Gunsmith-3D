@@ -38,7 +38,6 @@ struct PlayerTuning {
 
 void playerSpawn(Player& p, const Map& m);  // at the map's player start (or the origin)
 void playerStep(Player& p, const Map& m, const PlayerInput& in, double dt, const PlayerTuning& T = {});
-double playerHeight(const Player& p, const PlayerTuning& T = {});
 // Where the eye is, with the lean applied (and pulled back if a wall is in the way), and the lean's roll in radians.
 V3 playerEye(const Player& p, const Map& m, double* roll = nullptr, const PlayerTuning& T = {});
 V3 playerForward(const Player& p);

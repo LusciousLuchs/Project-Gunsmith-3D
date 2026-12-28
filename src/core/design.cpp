@@ -1474,8 +1474,26 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
             again = true;
         }
     }
-    auto pieceOf = [&](const std::string& id) { int k = d.bodyIndex(id); return k >= 0 ? piece[k] : -1; };   // -1: the ground
-    auto fixedPiece = [&](int p) { if (p < 0) return true; for (int i = 0; i < n; i++) if (piece[i] == p && d.bodies[i].fixed) return true; return false; };
+    // (0.10.39) each part's outline, middle, box and index worked out once, not again for every pair: on a 100-part
+    // gun this check took over 10 ms. (The box holds the middle too, so ruling a pair out by boxes changes nothing.)
+    std::unordered_map<std::string, int> index;
+    for (int i = 0; i < n; i++) index.emplace(d.bodies[i].id, i);   // (the first part with an id, as bodyIndex)
+    auto bodyAt = [&](const std::string& id) { auto it = index.find(id); return it == index.end() ? -1 : it->second; };
+    std::vector<std::vector<V2>> outl(n);
+    std::vector<V2> cent(n);
+    struct Box { double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18; void add(V2 q) { x0 = std::min(x0, q.x); y0 = std::min(y0, q.y); x1 = std::max(x1, q.x); y1 = std::max(y1, q.y); } };
+    std::vector<Box> box(n);
+    for (int i = 0; i < n; i++) {
+        outl[i] = outlineOf(d.bodies[i]);
+        cent[i] = centroidOf(d.bodies[i]);
+        for (auto& q : outl[i]) box[i].add(q);
+        box[i].add(cent[i]);
+    }
+    auto apart = [&](int i, int k, double gap) { return box[i].x0 > box[k].x1 + gap || box[k].x0 > box[i].x1 + gap || box[i].y0 > box[k].y1 + gap || box[k].y0 > box[i].y1 + gap; };
+    std::vector<char> fixedP(n, 0);
+    for (int i = 0; i < n; i++) if (d.bodies[i].fixed) fixedP[piece[i]] = 1;
+    auto pieceOf = [&](const std::string& id) { int k = bodyAt(id); return k >= 0 ? piece[k] : -1; };   // -1: the ground
+    auto fixedPiece = [&](int p) { return p < 0 || fixedP[p] != 0; };
     auto name = [&](int i) { return d.bodies[i].name.empty() ? d.bodies[i].id : d.bodies[i].name; };
     auto pname = [&](int p) { return p < 0 ? std::string("the ground") : name(p); };
     auto solidOk = [](const BodyDef& b) { return !b.magazine && b.layer != "none" && !b.ghost; };
@@ -1500,12 +1518,12 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
             std::string rests;
             for (int i = 0; i < n && rests.empty(); i++) {
                 if (piece[i] != p || !solidOk(d.bodies[i])) continue;
-                auto oi = outlineOf(d.bodies[i]);
+                const auto& oi = outl[i];
                 for (int k = 0; k < n && rests.empty(); k++) {
                     if (piece[k] == p || !solidOk(d.bodies[k]) || d.bodies[k].layer != d.bodies[i].layer) continue;
-                    auto ok = outlineOf(d.bodies[k]);
-                    if (oi.size() < 3 || ok.size() < 3) continue;
-                    bool touch = mpInPoly(ok, centroidOf(d.bodies[i])) || mpInPoly(oi, centroidOf(d.bodies[k]));
+                    const auto& ok = outl[k];
+                    if (oi.size() < 3 || ok.size() < 3 || apart(i, k, 0.3)) continue;
+                    bool touch = mpInPoly(ok, cent[i]) || mpInPoly(oi, cent[k]);
                     for (auto& q : oi) if (!touch && (mpInPoly(ok, q) || mpEdgeDist(ok, q) < 0.3)) touch = true;
                     for (auto& q : ok) if (!touch && mpInPoly(oi, q)) touch = true;
                     if (touch) rests = name(k);
@@ -1527,9 +1545,9 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
         const JointDef& j = d.joints[ji];
         if (j.type == "pin") {
             for (auto& id : jointParts(j)) {
-                int k = d.bodyIndex(id);
+                int k = bodyAt(id);
                 if (k < 0) continue;
-                const auto o = outlineOf(d.bodies[k]);
+                const auto& o = outl[k];
                 if (o.size() >= 3 && !mpInPoly(o, j.p) && mpEdgeDist(o, j.p) > 0.5) {
                     MechProblem m; m.joint = ji; m.part = k;
                     m.text = "A pin sits outside " + name(k) + " (" + std::to_string((int)std::lround(mpEdgeDist(o, j.p))) +
@@ -1540,7 +1558,7 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
         } else if (j.type == "track" && j.path.size() >= 2) {
             double m0 = 1e18;
             for (size_t k = 1; k < j.path.size(); k++) m0 = std::min(m0, mpSegDist(j.p, j.path[k - 1], j.path[k]));
-            int ka = d.bodyIndex(j.a);
+            int ka = bodyAt(j.a);
             if (m0 > 0.5) {
                 MechProblem m; m.joint = ji; m.part = ka; m.serious = m0 > 3;
                 m.text = (ka >= 0 ? name(ka) : std::string("A part")) + "'s slot doesn't start where it is (" + std::to_string((int)std::lround(m0)) +
@@ -1549,7 +1567,7 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
             }
             int pa = pieceOf(j.a), pb = pieceOf(j.b);
             if (ka >= 0 && fixedPiece(pa) && !fixedPiece(pb)) {
-                MechProblem m; m.joint = ji; m.part = d.bodyIndex(j.b); m.serious = true;
+                MechProblem m; m.joint = ji; m.part = bodyAt(j.b); m.serious = true;
                 m.text = "The frame rides in a slot in " + pname(pb) + ", so " + pname(pb) + " moves the opposite way along it from how it's drawn. Pick the track: Make the moving part the rider.";
                 out.push_back(m);
             }
@@ -1605,8 +1623,8 @@ std::vector<MechProblem> mechanismProblems(const Design& d) {
             if (!solidOk(A) || !solidOk(B) || !plain(A) || !plain(B) || !layersMeet(A.layer, B.layer) || passesThrough(A, B)) continue;
             if (std::fabs(A.z - B.z) >= (A.thick + B.thick) / 2 - 0.05) continue;
             if (joined.count({piece[i], piece[k]})) continue;
-            const auto oa = outlineOf(A), ob = outlineOf(B);
-            if (oa.size() < 3 || ob.size() < 3) continue;
+            const auto &oa = outl[i], &ob = outl[k];
+            if (oa.size() < 3 || ob.size() < 3 || apart(i, k, 0)) continue;
             double deep = 0;
             for (auto& q : oa) if (mpInPoly(ob, q)) deep = std::max(deep, mpEdgeDist(ob, q));
             for (auto& q : ob) if (mpInPoly(oa, q)) deep = std::max(deep, mpEdgeDist(oa, q));
@@ -2998,9 +3016,7 @@ bool needsTripod(const Design& d, double* kgOut, double* mmOut) {
     if (d.attach.on) return false;
     double kg = 0, x0 = 1e9, x1 = -1e9;
     for (auto& b : d.bodies) {
-        double a = 0;
-        for (size_t i = 0; i < b.pts.size(); i++) { const V2& p = b.pts[i]; const V2& q = b.pts[(i + 1) % b.pts.size()]; a += p.x * q.y - q.x * p.y; }
-        (void)a; kg += roughMassKg(b);
+        kg += roughMassKg(b);
         if (!b.magazine) for (auto& p : b.pts) { x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); }
     }
     double mm = x1 > x0 ? x1 - x0 : 0;
@@ -3185,7 +3201,7 @@ double boreVolume(const BodyDef& b) {
 // solid blocks) a part's material in mm3 the way the physics builds it: each depth slice's outline less its cuts (holes,
 // hollow insides, turned shapes, 3D meshes) times the slice's depth; a plain slab is its outline times its thickness.
 // Kept by shape (the Operation tab asks every frame).
-double solidVolume(const BodyDef& b0) {
+uint64_t shapeHash(const BodyDef& b0) {
     uint64_t h = 1469598103934665603ull;
     auto mix = [&](const void* p, size_t n) { auto c = (const unsigned char*)p; for (size_t i = 0; i < n; i++) { h ^= c[i]; h *= 1099511628211ull; } };
     auto num = [&](double v) { mix(&v, sizeof v); };
@@ -3202,6 +3218,10 @@ double solidVolume(const BodyDef& b0) {
     for (auto& f : b0.mesh.f) { num(-7); for (int i : f) num(i); }
     num(-8); for (auto& c : b0.carves) { str(c.shape); num(c.at.x); num(c.at.y); num(c.atZ); num(c.dx); num(c.dy); num(c.dz); num(c.spin); num(c.w); num(c.h); num(c.depth); }
     num(b0.hollow.on); num(b0.hollow.wall); num(b0.hollow.sides); for (double e : b0.hollow.edges) num(e);
+    return h;
+}
+double solidVolume(const BodyDef& b0) {
+    const uint64_t h = shapeHash(b0);
     static std::mutex mu;
     static std::unordered_map<uint64_t, double> cache;
     {
@@ -3280,10 +3300,11 @@ std::string nextSelector(const BreechDef& b) {
     return *it;
 }
 
-EdLayer layerOf(const Design& d, int id) {
+const EdLayer& layerOf(const Design& d, int id) {   // (0.10.39: no copy; it ran for every part drawn and picked)
+    static const EdLayer none;
     for (auto& l : d.layers) if (l.id == id) return l;
     if (id != 0) for (auto& l : d.layers) if (l.id == 0) return l;   // (a layer that's gone: its parts count as Main)
-    return EdLayer();
+    return none;
 }
 bool partShown(const Design& d, const BodyDef& b) { return d.layers.empty() || layerOf(d, std::max(0, b.edLayer)).visible; }
 bool partLocked(const Design& d, const BodyDef& b) { return !d.layers.empty() && layerOf(d, std::max(0, b.edLayer)).locked; }

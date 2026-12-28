@@ -3,6 +3,7 @@
 // solved with XPBD at 8 kHz. Units inside: metres, kg, seconds. Design data stays in mm.
 #pragma once
 #include <array>
+#include <cmath>
 #include "design.hpp"
 #include <deque>
 #include <memory>
@@ -40,6 +41,11 @@ struct Body {
         double tight = 0;
         std::vector<std::vector<int>> bands;
     } acc;
+    // (0.10.39) the inside test's horizontal bands for outlines of 8 corners or more: each band the edges that span it,
+    // so a point is tested against those alone (the same crossings as inPoly, so the same answers), and the pose the
+    // box was last worked out at (bbox: nothing to do while the part hasn't moved). Both made again by resample.
+    std::vector<std::vector<int>> ib; int ibn = 0; double ib0 = 0, ib1 = 0, ibw = 1;
+    double bbX = 1e300, bbY = 0, bbA = 0;
     std::vector<std::vector<V2>> cav;     // carved parts: cuts through this slice (local, m, convex). Empty for most parts
     std::vector<std::array<double, 4>> cavBox;   // each cut's box (x0, y0, x1, y1), to skip the ones nowhere near (setCavs)
     mutable double trigA = 1e300, trigC = 1, trigS = 0;   // cos/sin of `a`, kept while it doesn't change (wpt, lpt)
@@ -188,6 +194,7 @@ struct Sim {
     std::vector<Joint> joints;
     std::vector<std::unique_ptr<JointDef>> autoJoints;   // joints the simulation adds itself (a turning bolt's lock)
     std::vector<std::pair<Body*, Body*>> pairs;
+    std::vector<double> pairMu;   // (0.10.39) each pair's friction, worked out the first time it's needed (their materials don't change)
     // Physics failsafe (0.9.13): what each pair of parts costs (sampled every 32nd substep, seconds, fading), pairs the
     // failsafe stopped colliding, the round handling's cost, how long the physics has been over its budget, and what it
     // did, for the bench and range to show (taken and cleared by the caller)
@@ -343,7 +350,6 @@ bool hasCylinder(const Sim& S);
 void cylinderIndex(Sim& S);              // turn it one chamber (the next comes in line with the bore)
 int cylinderLive(const Sim& S);          // live rounds in it, the one in line included
 int cylinderReload(Sim& S);              // swing it out: empty every chamber, fill them all; rounds put in
-double cylinderAngle(const Sim& S);      // degrees it has turned from where it was drawn (for the eye)
 int chamberCount(const Sim& S);
 bool anyChambered(Sim& S);               // a live round in any chamber
 int chamberedCount(Sim& S);
@@ -361,8 +367,18 @@ std::string cheatsOn(const Sim& S);   // "" or "auto feed, brute force" (what th
 void bruteForceTick(Sim& S);         // (run() calls it)
 bool inBattery(const Sim& S);
 double breechGap(const Sim& S);                // mm
-V2 wpt(const Body& b, V2 l);                   // local (m) -> world (m)
-V2 lpt(const Body& b, V2 w);                   // world (m) -> local (m)
+// (0.10.39) these and inPoly/closestOnSeg are inline: the physics called them about 15 billion times across the test
+// suite (the same sums as before, so every result is the same)
+inline V2 wpt(const Body& b, V2 l) {           // local (m) -> world (m)
+    if (b.trigA != b.a) { b.trigA = b.a; b.trigC = std::cos(b.a); b.trigS = std::sin(b.a); }   // (worked out again only when it turns)
+    double c = b.trigC, s = b.trigS;
+    return {b.x + c * l.x - s * l.y, b.y + s * l.x + c * l.y};
+}
+inline V2 lpt(const Body& b, V2 w) {           // world (m) -> local (m)
+    if (b.trigA != b.a) { b.trigA = b.a; b.trigC = std::cos(b.a); b.trigS = std::sin(b.a); }
+    double c = b.trigC, s = b.trigS, dx = w.x - b.x, dy = w.y - b.y;
+    return {c * dx + s * dy, -s * dx + c * dy};
+}
 double axial(const Body& A, const Body& B, V2 rel0);
 V2 designToWorld(const Sim& S, const std::string& bodyId, V2 pmm);  // design point (mm) carried by body -> current (mm)
 
@@ -412,8 +428,23 @@ bool hasControl(const Sim& S, const std::string& key);
 // geometry helpers shared with the app
 double polyArea(const std::vector<V2>& p);
 V2 polyCentroid(const std::vector<V2>& p);
-bool inPoly(double x, double y, const std::vector<V2>& p);
-V2 closestOnSeg(V2 p, V2 a, V2 b, double* d2);
+inline bool inPoly(double x, double y, const std::vector<V2>& p) {
+    bool c = false;
+    for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++) {
+        double xi = p[i].x, yi = p[i].y, xj = p[j].x, yj = p[j].y;
+        if (((yi > y) != (yj > y)) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+}
+inline V2 closestOnSeg(V2 p, V2 a, V2 b, double* d2) {
+    double dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
+    if (l < 1e-18) l = 1e-18;
+    double t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l;
+    t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);   // (std::clamp's result, written out)
+    V2 q{a.x + t * dx, a.y + t * dy};
+    if (d2) *d2 = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y);
+    return q;
+}
 bool solidPoint(const Body& A, V2 l, V2& bq, double& d);   // is local point l inside A's material (d: how deep, m)
 std::string partName(const Body& b);
 void interpTable(const std::vector<V2>& tab, double u, double& val, double& slope);

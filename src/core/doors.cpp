@@ -48,7 +48,6 @@ int facing(const gmap::Map& m, V3 eye, V3 look) {
     return best;
 }
 bool isOpen(const gmap::Map& m, int i) { return isDoor(m, i) && state(m, i).target > 0.5; }
-double openness(const gmap::Map& m, int i) { return isDoor(m, i) ? state(m, i).open : 0; }
 void toggle(const gmap::Map& m, int i, V3 from) {
     if (!isDoor(m, i)) return;
     State& s = state(m, i);

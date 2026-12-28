@@ -58,6 +58,7 @@ static void glowSightsForShots(Design& d) {
     };
     dot("glow_front", x1 - 8, 0); dot("glow_rear_l", x0 + 12, -3.2); dot("glow_rear_r", x0 + 12, 3.2);
 }
+bool benchClipLoad();   // (app/input.cpp: bench R with stripper clips; the GUNSMITH_CLIPBENCH screenshots)
 int main(int argc, char** argv) {
     installCrashHandler();
     // command-line options for automated screenshots
@@ -697,7 +698,6 @@ int main(int argc, char** argv) {
             }
         }
         if (const char* cb = std::getenv("GUNSMITH_CLIPBENCH"); cb && A.S && frame == std::atoi(cb)) {   // (screenshots) R with stripper clips, the magazine emptied
-            bool benchClipLoad();
             for (auto& b : A.design.bodies) if (b.magazine) b.clip = "stripper";
             for (auto& b : A.S->bodies) if (b.d && b.d->magazine) { const_cast<BodyDef*>(b.d)->clip = "stripper"; b.rounds = 0; }
             A.S->chambered = false; A.running = true;
@@ -844,7 +844,6 @@ int main(int argc, char** argv) {
         }
         handleKeys();
         if (const char* cb = std::getenv("GUNSMITH_CLIPBENCH"); cb && A.S && frame == std::atoi(cb)) {   // (screenshots) R with stripper clips, the magazine emptied
-            bool benchClipLoad();
             for (auto& b : A.design.bodies) if (b.magazine) b.clip = "stripper";
             for (auto& b : A.S->bodies) if (b.d && b.d->magazine) { const_cast<BodyDef*>(b.d)->clip = "stripper"; b.rounds = 0; }
             A.S->chambered = false; A.running = true;
@@ -883,6 +882,7 @@ int main(int argc, char** argv) {
             break;
         }
     }
+    perf::report();
     browserShutdown();
     relShutdown();
     careerShutdown();

@@ -53,7 +53,6 @@ struct LockKind { const char* id; const char* name; const char* blurb; double pr
 const std::vector<LockKind>& lockKinds();                  // percussion, flint, wheel, match
 const LockKind& lockOf(const Design& d);
 bool panLock(const Design& d);                             // flint, match or wheel
-const char* primeName(const Design& d);                    // "cap" / "priming"
 constexpr int FLINT_LIFE = 20;                             // strikes before a flint starts to dull (it's changed when reloading)
 double lockMisfire(const Design& d, int flintUses);        // the chance only the cap or pan goes off
 
@@ -87,7 +86,6 @@ std::string doing(const sim::Sim& S);       // "Ramming it home  1.2 s" ("" when
 void tick(sim::Sim& S, double dt);          // (sim::run calls it)
 double hangTime(sim::Sim& S);               // (0.10.34) this pull: how long the pan's flash takes to reach the charge (s)
 void cylinderShot(sim::Sim& S);             // (0.10.34) a front-loaded cylinder fired: maybe the chamber beside it too
-int cylinderLoaded(const sim::Sim& S);      // its chambers loaded (the one in line included)
 double ramrod(const sim::Sim& S, int& chamber);   // the ramrod's tip down the bore, 0 muzzle .. 1 home (< 0: not in use)
 void loadNow(sim::Sim& S);                  // everything loaded, rammed, capped and cocked at once (the reliability test)
 bool cock(sim::Sim& S);                     // the built-in hammer drawn back by the thumb; false if it isn't cocked that way

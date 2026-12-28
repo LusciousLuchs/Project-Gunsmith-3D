@@ -1658,7 +1658,9 @@ static void physicsFailsafe() {
         int before = sim::looseRounds(*S);
         auto t0 = std::chrono::steady_clock::now();
         int steps = 0;
-        for (int f = 0; f < 120; f++) steps += sim::run(*S, 1.0 / 60, 1200, 0.0005);
+        // (0.10.39) the rounds are made the costliest thing outright: resting rounds became so cheap to work out that on
+        // a fast machine they no longer were, and the test is of what the failsafe does then, not of this machine's timings
+        for (int f = 0; f < 120; f++) { S->roundCost = std::max(S->roundCost, 1.0f); steps += sim::run(*S, 1.0 / 60, 1200, 0.0005); }
         double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         int after = sim::looseRounds(*S);
         std::string said = S->notices.empty() ? "" : S->notices.front();

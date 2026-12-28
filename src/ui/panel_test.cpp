@@ -569,11 +569,12 @@ static void fitPanel() {
                 } else { A.fitPick = f; A.fitPickD = d; }
             }
         }
-        if (ImGui::IsItemHovered() && A.fitPick != f) {
-            Design d;
-            if (loadAttachment(f, d)) ImGui::SetTooltip("%s\nMounts on: %s%s\n%.0f g", attachJobName(d.attach.job), d.attach.mount.c_str(),
-                                                       d.attach.mount == "Picatinny" ? TextFormat(" (%.0f mm of rail)", d.attach.clamp) : "", attachmentMass(d));
-        }
+        if (ImGui::IsItemHovered() && A.fitPick != f)
+            if (const Design* dp = attachmentInfo(f)) {
+                const Design& d = *dp;
+                ImGui::SetTooltip("%s\nMounts on: %s%s\n%.0f g", attachJobName(d.attach.job), d.attach.mount.c_str(),
+                                  d.attach.mount == "Picatinny" ? TextFormat(" (%.0f mm of rail)", d.attach.clamp) : "", attachmentMass(d));
+            }
     }
     ImGui::EndChild();
     heading("On this gun");
@@ -875,7 +876,8 @@ void testPanel() {
             float hd = (float)toDisp(Q::Force, A.handN), lo = (float)toDisp(Q::Force, 20), hi = (float)toDisp(Q::Force, 600);
             char fmt[24]; std::snprintf(fmt, sizeof fmt, "%%.0f %s", unitOf(Q::Force));
             prop("Hand strength", "How hard your hand can push and pull when you work the action. A test condition, like a weak or strong shooter.");
-            if (ImGui::SliderFloat("##hand", &hd, lo, hi, fmt)) A.handN = (float)fromDisp(Q::Force, hd); typeable();
+            if (ImGui::SliderFloat("##hand", &hd, lo, hi, fmt)) A.handN = (float)fromDisp(Q::Force, hd);
+            typeable();
         }
         if (!S.magTmpl && mag) { if (ImGui::Button("Top up the magazine")) topUpMagazines(); }
         if (S.magTmpl) {

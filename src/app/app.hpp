@@ -212,6 +212,8 @@ void enterWorkshop(bool benchOnly);
 void enterBenchWith(const Design& d);  // put another gun on the bench, keeping the sandbox design aside
 void backToMenu();
 void commit();
+unsigned long long designRev();   // (0.10.39) changes whenever the committed design does (for caches)
+void designChanged();             // the committed design just changed: designRev looks again
 std::string stepLabel(const std::string& beforeJson, const Design& now);   // what a step did, in words (History)
 void undo();
 int trackHolderAt(V2 w);     // part a track's slot would be cut in at w (-1 = the ground)

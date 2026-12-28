@@ -741,7 +741,7 @@ bool autoHolds(Design& d) {
     for (V2 K : ks)
         for (double ang = 85; ang <= 170; ang += 5) {
             double a = ang * PI_ / 180;
-            V2 g{std::cos(a), std::sin(a)}, n = wristOff(ang), X{-n.x, -n.y}, toPinky{n.y, -n.x};
+            V2 n = wristOff(ang), X{-n.x, -n.y}, toPinky{n.y, -n.x};
             // K = at + n 12 + X 40 - toPinky 27 (hand space (40, 0, -27), the palm 12 mm behind the line)
             V2 at{K.x - n.x * 12 - X.x * 40 + toPinky.x * 27, K.y - n.y * 12 - X.y * 40 + toPinky.y * 27};
             if (M.at(at.x, at.y) < 0) continue;

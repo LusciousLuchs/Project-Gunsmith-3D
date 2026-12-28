@@ -10,9 +10,7 @@ struct Gfx {
     int locLight = -1, locLightCol = -1, locFill = -1, locFillCol = -1, locAmbSky = -1, locAmbGround = -1, locFogParam = -1, locNLamps = -1, locLampPos = -1, locLampCol = -1, locLampDir = -1;
     int locShadowOn = -1, locLightVP = -1, locShadowMap = -1, locShadowTexel = -1;
     Material mat{};
-    Mesh cube{}, cyl{}, cone{}, sphere{}, plate{};
-    Texture2D plateTex{};
-    Material plateMat{};
+    Mesh cube{}, cyl{}, cone{}, sphere{};
 };
 extern Gfx G;
 
@@ -73,5 +71,4 @@ Mesh uploadTris(const CarvedTris& t);
 void smoothNormals(Mesh& m, double deg);
 // The edges worth drawing on a mesh: where two of its faces meet at more than `deg` degrees (pairs of points)
 std::vector<Vector3> featureEdges(const Mesh& m, double deg);
-Mesh carveMesh(const Mesh& base, const std::vector<std::vector<csg::Poly>>& cutters);  // base minus the cutters (mm, mesh frame)
 void initGfx();

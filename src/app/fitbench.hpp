@@ -6,6 +6,7 @@
 #include <vector>
 
 std::vector<std::string> attachmentFiles();          // names in the Attachments folder
+const Design* attachmentInfo(const std::string& file);   // that attachment as saved (read again only when it changes; nullptr: unreadable)
 bool loadAttachment(const std::string& file, Design& out);
 // (0.10.5) tripods: set down in the world, not fitted. "" = the ready-made one, else a tripod from the Attachments folder
 std::vector<std::string> tripodFiles();              // your tripods (attachments whose job is tripod)
