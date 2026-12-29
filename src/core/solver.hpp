@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include "design.hpp"
+#include "hand.hpp"
 #include <deque>
 #include <memory>
 #include <string>
@@ -288,6 +289,10 @@ struct Sim {
     // whatever the magazine and feed path are like) and brute force (an action that didn't cycle, or jammed, is
     // worked by an unseen strong hand straight away)
     bool cheatFeed = false, cheatForce = false;
+    // (0.10.41) set by the hands' moves each substep: a ramrod's depth down a bore (-1: none), and a revolver's
+    // cylinder swung out of the frame (0 shut .. 1 out: it won't fire while it's out)
+    double animRod = -1; int animRodCh = 0;
+    double cylOpen = 0;
     bool sleeping = true;                // (0.10.40) loose things lying still on the bench may sleep (env GUNSMITH_NOSLEEP: never)
     bool fcgOk = true;                   // it has fire control (hasFireControl): without, the trigger does nothing
     double cheatShot = -1e9, cheatOpen = 0, cheatT = -1e9;
@@ -358,6 +363,20 @@ bool hasCylinder(const Sim& S);
 void cylinderIndex(Sim& S);              // turn it one chamber (the next comes in line with the bore)
 int cylinderLive(const Sim& S);          // live rounds in it, the one in line included
 int cylinderReload(Sim& S);              // swing it out: empty every chamber, fill them all; rounds put in
+// (0.10.41) the hands at work on a cylinder: what chamber j holds (0 empty, 1 live, 2 a fired case) and setting it;
+// the ejector pushed (fired cases out, and the live rounds too with `all`; out they fall as loose rounds); one round
+// into the first empty chamber from the one in line (false: none empty)
+int cylinderState(const Sim& S, int j);
+void setCylinderState(Sim& S, int j, int st);
+int cylinderEject(Sim& S, bool all, int only = -1);   // (only: just that chamber) how many came out
+bool cylinderPut(Sim& S);
+// (0.10.41) a revolving cylinder as drawn: its axis (a point on it level with the breech face, and along the bore), how
+// far its chambers are from it, its outside radius and depth; and the crane it swings out on (an axis along the bore,
+// below the cylinder and a little to the left), turned CRANE_DEG at full swing, the cylinder going out to the left
+struct CylGeo { bool ok = false; V2 foot, u{1, 0}; double r = 0, outR = 0, z = 0, front = 0, back = 0; V2 crane; double craneZ = 0; };
+constexpr double CRANE_DEG = 95;
+CylGeo cylinderGeo(const Design& d);
+HV cylinderSwung(const CylGeo& g, HV p, double out);   // a point of the cylinder (design mm, and its depth) swung out by `out` (0..1)
 int chamberCount(const Sim& S);
 bool anyChambered(Sim& S);               // a live round in any chamber
 int chamberedCount(Sim& S);
@@ -425,6 +444,7 @@ bool handLoad(Sim& S);                                     // drop a round strai
 // loose rounds: physical cartridges. Hold one in the open action, in line with the bore and in front of the
 // breech face, and it drops into place; closing the breech (or pushing it by hand) seats it in the chamber.
 Body* spawnRound(Sim& S, V2 headMM, double vx = 0, double vy = 0);  // head position in mm, velocity m/s
+Body* spawnLoose(Sim& S, V2 headMM, bool isCase, double zmm, double vx = 0, double vy = 0);   // (0.10.41) a loose round or fired case, at that depth
 Body* dropIntoChamber(Sim& S, int k);                             // a round pushed home into chamber k of an open action
 int looseRounds(const Sim& S);                                       // rounds lying about (not chambered)
 struct BoreLine { bool ok = false; V2 face, dir; double faceS = 0, faceLat = 0; };

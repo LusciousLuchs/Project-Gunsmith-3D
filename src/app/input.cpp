@@ -202,10 +202,20 @@ void handleKeys() {
             toast("Wiggle is only for moving parts: the Test bench loads and fires it.");
     } else if (A.mode == Mode::Test) {
         if (actPressed(Act::Reload) && A.S && muzzle::anyMuzzle(*A.S)) {   // (0.10.2) loaded from the muzzle: step by step
-            if (muzzle::busy(*A.S)) toast("Still loading: " + muzzle::doing(*A.S));
-            else if (muzzle::reload(*A.S) >= 0) { A.running = true; toast("Loading: powder, ball, ram, cap. Watch the steps in the Muzzle loading card."); }
+            if (muzzle::busy(*A.S) || sim::animPlaying(*A.S)) toast(muzzle::busy(*A.S) ? "Still loading: " + muzzle::doing(*A.S) : std::string("Still loading."));
+            else if (muzzle::reload(*A.S) >= 0) {
+                // (0.10.41) the hands do it: powder, ball, the ramrod, the cap, the hammer back (each step as the hand does it)
+                auto steps = A.S->loading;
+                A.S->loading.clear(); A.S->loadT = 0;
+                A.S->design.moves = A.design.moves;
+                if (sim::playAnim(*A.S, "reload")) toast("Loading it by hand: watch the powder, the ball and the ramrod.");
+                else { A.S->loading = steps; toast("Loading: powder, ball, ram, cap. Watch the steps in the Muzzle loading card."); }
+                A.running = true;
+            }
             else toast("It's loaded, capped and cocked.");
         } else
+        if (actPressed(Act::Reload) && A.S && sim::hasCylinder(*A.S) && sim::chamberedCount(*A.S) >= (int)A.S->cyl.size()) toast("It's full.");
+        else
         if (actPressed(Act::Reload) && A.S && !sim::animPlaying(*A.S)) {   // the hands' reload move (core moves.hpp), or the plain swap
             sim::Body* m = sim::seatedMag(*A.S);
             bool empty = !A.S->chambered && (!m || m->rounds == 0);

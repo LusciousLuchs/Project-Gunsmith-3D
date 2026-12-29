@@ -176,6 +176,13 @@ Body* spawnRound(Sim& S, V2 head, double vx, double vy) {
     b->vx = vx; b->vy = vy;
     return b;
 }
+Body* spawnLoose(Sim& S, V2 head, bool isCase, double zmm, double vx, double vy) {
+    Body* b = newCartridge(S, head, isCase);
+    if (!b) return nullptr;
+    setState(*b, RS::Loose);
+    b->z = zmm / 1000; b->vx = vx; b->vy = vy;
+    return b;
+}
 Body* dropIntoChamber(Sim& S, int k) {  // a round pushed all the way into chamber k of an open action
     useChamber(S, k);
     BoreLine L = boreLine(S);

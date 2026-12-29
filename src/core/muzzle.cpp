@@ -514,7 +514,22 @@ void tick(Sim& S, double dt) {
     }
     if (S.loading.empty()) S.loadT = 0;
 }
+int stepFromName(const std::string& n) {
+    static const char* N[] = {"powder", "ball", "paper", "ram", "cap", "cock", "pull", "flint"};
+    static const int K[] = {Powder, Ball, Paper, Ram, Cap, Cock, PullBall, Flint};
+    for (int i = 0; i < 8; i++) if (n == N[i]) return K[i];
+    return -1;
+}
+void doStep(Sim& S, const std::string& step, int chamber, int cyl) {
+    int kind = stepFromName(step);
+    if (kind < 0) return;
+    Sim::LoadStep st;
+    st.kind = kind; st.chamber = std::clamp(chamber, 0, std::max(0, nCh(S) - 1)); st.cyl = cyl; st.dur = 0; st.grains = 0;
+    apply(S, st);
+    if (kind == Cap) S.events.push_back({Ev::MagLoaded, S.t});   // (a click: a cap pressed on, the pan primed)
+}
 double ramrod(const Sim& S, int& k) {
+    if (S.animRod >= 0) { k = S.animRodCh; return std::clamp(S.animRod, 0.0, 1.0); }   // (0.10.41) the move's own rod
     if (S.loading.empty()) return -1;
     const auto& st = S.loading.front();
     k = st.chamber;

@@ -24,7 +24,10 @@ namespace sim { struct Sim; }
 
 namespace moves {
 
-enum Kind { RACK, PULL, BOLT, SWING, MAG, CLIP, LOAD, INSPECT, PRESS, KIND_COUNT };
+// (0.10.41) CYL a revolver's cylinder (swung out or through a gate), FRONT cap and ball, MUZZLE powder and ball down
+// the muzzle, BELT a belt laid in, and the drills for a jam: SWEEP (a stovepipe), CLEAR (lock, strip, rack: a double
+// feed), PUSH (an action that stopped short), ROD (a rod down the bore: a squib, a stuck case)
+enum Kind { RACK, PULL, BOLT, SWING, MAG, CLIP, LOAD, INSPECT, PRESS, CYL, FRONT, MUZZLE, BELT, SWEEP, CLEAR, PUSH, ROD, KIND_COUNT };
 struct KindInfo { const char* key; const char* name; const char* blurb; };
 const KindInfo& kindInfo(int k);
 int kindFromKey(const std::string& key);   // -1 if none
@@ -63,6 +66,37 @@ struct Gun {
     V2 port; std::string portPart; // where rounds are pushed in by hand
     bool muzzleLoaded = false, cylinder = false;   // loaded their own way (the powder and ball steps; the cylinder)
     double gunMid = 0;             // the gun's middle across (mm)
+    // (0.10.41) loaded from the muzzle, or a cylinder from the front: what it takes now, step by step (muzzle::Step,
+    // its chamber, a cylinder's chamber or -1, the usual seconds); read from a design, as if it had just been fired
+    struct Step { int kind = 0, chamber = 0, cyl = -1; double dur = 0; };
+    std::vector<Step> loadSteps;
+    std::vector<V2> muzzles, faces;     // each chamber's muzzle and breech face
+    std::vector<std::string> barrels;   // ...the part it's bored through
+    std::vector<V2> nipples;            // ...where its cap (or its pan's priming) goes
+    bool pan = false;                   // primed in a pan (a flint, wheel or match lock)
+    std::string lock;                   // "" percussion, flint, wheel, match
+    bool handCocked = false;            // its hammer is drawn back by the thumb
+    bool longGun = false;               // stocked or long: stood on its butt to be loaded
+    double boreLen = 0;                 // the first bore, face to muzzle (mm)
+    std::vector<double> rodRun, barrelZ;   // ...how far a ramrod goes down each one (to the powder), its depth
+    double boreDia = 10;
+    // a revolving cylinder: its part, chambers, axis (a point on it at the breech face, and along the bore), how far
+    // the chambers are from it, its outside, its front and back along the axis, and what each chamber holds now (0
+    // empty, 1 live, 2 fired) with the one in line
+    std::string cylPart;
+    int cylN = 0, cylAt = 0;
+    V2 cylFoot, cylU{1, 0};
+    double cylR = 0, cylOutR = 0, cylZ = 0, cylFront = 0, cylBack = 0;
+    std::vector<int> cylState;
+    bool frontCyl = false;
+    // a belt: the feed tray's top round, and a cover over it (a part on a pin above the tray), if there is one
+    bool belt = false;
+    std::string cover;
+    V2 coverGrab, coverHinge;
+    // the controls a thumb presses: the magazine catch and the slide stop (drawn parts with those keys)
+    std::string magRelease, slideStop;
+    V2 magReleaseAt, slideStopAt;
+    int malf = 0;                       // the jam it's in now (sim::Malf), 0 none
 };
 Gun read(sim::Sim& S);             // from a simulation of the gun (as drawn: where its parts sit at rest)
 Gun read(const Design& d);         // builds one to read it

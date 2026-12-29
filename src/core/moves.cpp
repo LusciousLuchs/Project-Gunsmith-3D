@@ -3,6 +3,7 @@
 #include "solver.hpp"
 #include "reliability.hpp"
 #include "muzzle.hpp"
+#include "carve.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +31,14 @@ const KindInfo KINDS[KIND_COUNT] = {
     {"load", "Load by hand", "Open the action, push rounds in one at a time, and close it."},
     {"inspect", "Look it over", "Bring the gun in and turn it to look at one side, then the other."},
     {"press", "Press it", "Reach the control and push it the way it works."},
+    {"cylinder", "Reload the cylinder", "Swing the cylinder out (or open the loading gate), punch the fired cases out with the ejector, put fresh rounds in and close it."},
+    {"front", "Load each chamber", "Muzzle up: powder from the flask into each chamber, a ball on top, pressed in with the loading lever; then a cap on every nipple."},
+    {"muzzle", "Load down the muzzle", "Stand the gun up: powder (or a paper cartridge, torn open with the teeth), the ball, the ramrod drawn and the load rammed home, the rod put back; then prime it or cap it and cock it."},
+    {"belt", "Lay in a belt", "Open the cover if it has one, lay the belt in the tray from the ammunition box, close it and charge the action."},
+    {"sweep", "Sweep the case out", "A stovepipe: the hand sweeps back over the top, knocking the case stuck in the port away, and racks the action."},
+    {"clear", "Lock, strip, rack", "A double feed or a case left in the chamber: lock the action open, strip the magazine out, rack it until it's clear, a fresh magazine in and rack."},
+    {"push", "Push it home", "The action stopped short of closing: the heel of the hand pushes it home."},
+    {"rod", "Rod it out", "A bullet stuck in the bore or a case stuck in the chamber: the action opened, a rod run down from the muzzle knocks it out the back."},
 };
 
 V2 add(V2 a, V2 b) { return {a.x + b.x, a.y + b.y}; }
@@ -309,12 +318,97 @@ Gun read(sim::Sim& S) {
             g.portPart = d.bodyIndex(br.chamber) >= 0 ? br.chamber : (d.bodies.empty() ? "" : d.bodies.front().id);
         }
     }
+    // (0.10.41) the chambers: their muzzles, faces, barrels and nipples
+    if (br.hasFace) {
+        for (int k = 0; k <= (int)br.more.size(); k++) {
+            const V2 face = k == 0 ? br.face : br.more[k - 1].face;
+            const bool hm = k == 0 ? br.hasMuzzle : br.more[k - 1].hasMuzzle;
+            V2 mz = k == 0 ? br.muzzle : br.more[k - 1].muzzle;
+            if (!hm) mz = add(face, {100, 0});
+            g.faces.push_back(face); g.muzzles.push_back(mz);
+            g.barrels.push_back(k == 0 ? br.chamber : br.more[k - 1].chamber);
+            g.nipples.push_back(muzzle::nippleAt(d, k));
+        }
+        g.boreLen = len(sub(g.muzzles[0], g.faces[0]));
+        // (as the ramrod is drawn, render.cpp: its head stops on the powder, a ball's width over it)
+        int ci = d.bodyIndex(br.chamber);
+        g.boreDia = ci >= 0 && d.bodies[ci].barrel.muzzle() ? d.bodies[ci].barrel.bore : br.cart.bulletDia;
+        for (size_t k = 0; k < g.faces.size(); k++) {
+            int bi = d.bodyIndex(g.barrels[k]);
+            g.barrelZ.push_back(bi >= 0 ? d.bodies[bi].z : 0);
+            g.rodRun.push_back(std::max(0.0, len(sub(g.muzzles[k], g.faces[k])) - br.cart.caseLen - g.boreDia));
+        }
+    }
+    g.pan = muzzle::panLock(d);
+    g.lock = br.lock;
+    g.handCocked = S.handCocked;
+    {
+        double x0 = 1e18, x1 = -1e18;
+        for (auto& b : d.bodies) if (!b.magazine) for (auto& p : b.pts) { x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); }
+        g.longGun = d.pose.butt.on || x1 - x0 > 550;
+    }
+    // what loading it takes now (the steps the loading queue would take, in its order; the queue is put back as it was)
+    g.frontCyl = muzzle::frontCylinder(d) && g.cylinder;
+    if (g.muzzleLoaded || g.frontCyl) {
+        auto keep = S.loading; double keepT = S.loadT; size_t notes = S.notices.size();
+        S.loading.clear();
+        if (muzzle::reload(S) >= 0 || !S.loading.empty())
+            for (auto& st : S.loading) g.loadSteps.push_back({st.kind, st.chamber, st.cyl, st.dur});
+        S.loading = keep; S.loadT = keepT; S.notices.resize(notes);
+    }
+    // a revolving cylinder
+    if (g.cylinder) {
+        sim::CylGeo cg = sim::cylinderGeo(d);
+        if (cg.ok) {
+            g.cylPart = br.chamber; g.cylU = cg.u; g.cylZ = cg.z; g.cylFoot = cg.foot; g.cylR = cg.r; g.cylOutR = cg.outR;
+            g.cylBack = cg.back; g.cylFront = cg.front;
+        }
+        g.cylN = (int)S.cyl.size(); g.cylAt = S.cylAt;
+        for (int j = 0; j < g.cylN; j++) g.cylState.push_back(sim::cylinderState(S, j));
+    }
+    // a belt, and a cover over its tray: a moving part on a pin to a fixed part, its middle above the tray's top round
+    if (mag && !mag->feedPawl.empty()) {
+        g.belt = true;
+        for (auto& j : d.joints) {
+            if (j.type != "pin") continue;
+            int ia = d.bodyIndex(j.a), ib = d.bodyIndex(j.b);
+            if (ia < 0 || ib < 0) continue;
+            const BodyDef *A = &d.bodies[ia], *B = &d.bodies[ib];
+            if (A->fixed && !B->fixed) std::swap(A, B);
+            if (A->fixed || !B->fixed || A->magazine || A->ctrl == "trigger" || A->id == g.part) continue;
+            V2 c = centroidOf(*A);
+            if (c.y > g.magTop.y || std::fabs(c.x - g.magTop.x) > 90) continue;
+            g.cover = A->id; g.coverHinge = j.p;
+            double far = -1; for (auto& p : A->pts) { double dd = len(sub(p, j.p)); if (dd > far) { far = dd; g.coverGrab = p; } }
+            g.coverGrab = add(mul(g.coverGrab, 0.85), mul(j.p, 0.15));
+            break;
+        }
+    }
+    // the thumb's controls
+    for (auto& b : d.bodies) {
+        if (b.key == "magrelease" && g.magRelease.empty()) { g.magRelease = b.id; g.magReleaseAt = b.ctrlPt; }
+        if (b.key == "sliderelease" && g.slideStop.empty()) { g.slideStop = b.id; g.slideStopAt = b.ctrlPt; }
+    }
+    g.malf = (int)S.malf;
     return g;
 }
 Gun read(const Design& d) {
     auto S = sim::build(d);
     if (!S) return {};
     sim::run(*S, 0.05);
+    // (0.10.41) shown as just fired: every bore and chamber to be loaded again (a fresh one is loaded and capped)
+    for (int k = 0; k < sim::chamberCount(*S); k++) {
+        if (!muzzle::isMuzzle(*S, k)) continue;
+        sim::useChamber(*S, k);
+        S->charge[k] = {}; S->chambered = false; S->spent = false;
+    }
+    sim::useChamber(*S, 0);
+    for (auto& c : S->capped) c = 0;
+    if (S->handCocked) S->cocked = false;
+    if (sim::hasCylinder(*S)) {
+        bool front = muzzle::frontCylinder(S->design);
+        for (int j = 0; j < (int)S->cyl.size(); j++) sim::setCylinderState(*S, j, front ? 0 : 2);
+    }
     return read(*S);
 }
 
@@ -331,12 +425,31 @@ bool isControl(const std::string& slot) { return slot.rfind("control:", 0) == 0;
 std::vector<int> fits(const Design& d, const Gun& g, const std::string& slot) {
     std::vector<int> v;
     int ak = actionKind(g);
-    if (slot == "work_action" || slot == "clear_jam") {
+    auto add = [&](int k) { if (std::find(v.begin(), v.end(), k) == v.end()) v.push_back(k); };
+    if (slot == "work_action") {
         if (ak >= 0) v.push_back(ak);
         if (ak == RACK) v.push_back(PULL);
         if (ak == PULL) v.push_back(RACK);
+    } else if (slot == "clear_jam") {
+        // (0.10.41) the drill for the jam it's in (read from a design: none, so tap and rack), then the others that suit
+        const bool straight = ak == RACK || ak == PULL;
+        const sim::Malf m = (sim::Malf)g.malf;
+        if (m == sim::Malf::Squib && g.boreLen > 0) add(ROD);
+        if ((m == sim::Malf::SplitCase || m == sim::Malf::CaseRupture) && g.boreLen > 0) add(ROD);
+        if ((m == sim::Malf::DoubleFeed || m == sim::Malf::FailureToEject) && g.well && ak >= 0 && ak != SWING) add(CLEAR);
+        if (m == sim::Malf::Stovepipe && straight) add(SWEEP);
+        if (m == sim::Malf::FailureToReturn && ak >= 0 && ak != SWING) add(PUSH);
+        if (ak >= 0) add(ak);
+        if (ak == RACK) add(PULL);
+        if (ak == PULL) add(RACK);
+        if (straight) add(SWEEP);
+        if (g.well && ak >= 0 && ak != SWING) add(CLEAR);
+        if (ak >= 0 && ak != SWING) add(PUSH);
+        if (g.boreLen > 0 && ak >= 0) add(ROD);
     } else if (slot == "reload" || slot == "reload_empty") {
-        if (g.muzzleLoaded || g.cylinder) return v;   // (loaded their own way: the powder-and-ball steps, the cylinder)
+        if (g.cylinder) { v.push_back(g.frontCyl ? FRONT : CYL); return v; }   // (0.10.41) a revolving cylinder
+        if (g.muzzleLoaded) { v.push_back(MUZZLE); return v; }                   // powder and ball down the muzzle
+        if (g.belt && ak >= 0) { v.push_back(BELT); v.push_back(LOAD); return v; }
         // (a magazine marked for stripper clips is filled from them in the gun, as it was meant to be; changing it is the
         // other way)
         if (g.well) { if (g.clip && ak >= 0) v.push_back(CLIP); v.push_back(MAG); }
@@ -453,6 +566,61 @@ Plan plan(const Design& d, const Gun& g, const std::string& slot) {
             set("check", "Checks the chamber", "", g.slide ? 1 : 0, 0, 1, "Pulls the action back a little to look into the chamber.", true);
         }
         break;
+    case CYL:
+        spot("cyl", "Takes the cylinder", "Where the other hand holds the cylinder while it's out.", true, g.cylPart,
+             {g.cylFoot.x + g.cylU.x * (g.cylFront * 0.5), g.cylFoot.y + g.cylU.y * (g.cylFront * 0.5), 0});
+        spot("pouch", "The pouch", "Where the rounds or the speedloader come from (in front of you, mm: forward, up, right).", false, "", {60, -540, 170});
+        set("gate", "Through a loading gate", "", 0, 0, 1, "On: the cylinder stays in the frame and each chamber is turned to the gate, its case punched out and a round put in. Off: it swings out.", true);
+        set("speedloader", "With a speedloader", "", 1, 0, 1, "Swung out: every chamber filled at once from a speedloader. Off: rounds put in two at a time.", true);
+        set("dump", "Dumps the live rounds too", "", 1, 0, 1, "The ejector pushes everything out, live rounds too (they're lost on the range). Off: only the fired cases come out (picked out, slower).", true);
+        set("up", "Muzzle up to eject", "degrees", 70, 20, 90, "How far the muzzle is tipped up for the cases to fall clear.");
+        set("down", "Muzzle down to load", "degrees", 40, 0, 80, "How far the muzzle points down while the rounds go in.");
+        break;
+    case FRONT:
+        spot("pouch", "The flask and balls", "Where the powder flask, balls and caps come from (in front of you, mm: forward, up, right).", false, "", {60, -540, 170});
+        spot("hold", "Holds the gun", "Where the other hand holds the gun while its chambers are loaded.", true, g.barrels.empty() ? g.cylPart : g.barrels[0],
+             {g.cylFoot.x + g.cylU.x * (g.cylFront + 30) - g.cylU.y * 0, g.cylFoot.y + g.cylU.y * (g.cylFront + 30), 0});
+        set("up", "Muzzle up", "degrees", 60, 20, 90, "How far the muzzle is tipped up while the chambers are loaded.");
+        set("in", "Brings the gun in", "mm", 90, 0, 250, "Brings the gun in toward you to load it.");
+        break;
+    case MUZZLE:
+        spot("pouch", g.loadSteps.size() && std::any_of(g.loadSteps.begin(), g.loadSteps.end(), [](const Gun::Step& s) { return s.kind == muzzle::Paper; }) ? "The cartridge box" : "The flask and pouch",
+             "Where the powder, balls and caps come from (in front of you, mm: forward, up, right).", false, "", {40, -520, 175});
+        if (!g.barrels.empty() && !g.muzzles.empty()) {
+            V2 u = unit(sub(g.muzzles[0], g.faces[0]));
+            V2 at = sub(g.muzzles[0], mul(u, std::min(140.0, g.boreLen * 0.25)));
+            spot("barrel", "Holds the barrel", "Where the other hand holds the gun up while it's loaded.", true, g.barrels[0], {at.x, at.y, 0});
+        }
+        spot("muzzleAt", "The muzzle's held here", "Where the muzzle is held while it's loaded (in front of you, mm: forward, up, right).", false, "",
+             g.longGun ? HV{230, -400, -120} : HV{280, -240, -40});   // (a long gun stood close on your left, the muzzle by your chest)
+        set("stand", "Stands it up", "degrees", g.longGun ? 84 : 64, 20, 95, "How far the muzzle is raised to load it (a long gun stands on its butt).");
+        set("stroke", "Ramrod strokes", "mm", 260, 80, 600, "How far each push of the ramrod goes before the hand takes a new hold higher up it.");
+        break;
+    case BELT:
+        actionSpots(actionKind(g));
+        actionSets(actionKind(g));
+        spot("box", "The ammunition box", "Where the belt comes from (in front of you, mm: forward, up, right).", false, "", {120, -540, -200});
+        spot("tray", "Lays it in", "Where the belt's first round is laid in the tray.", true, g.mag, {g.magTop.x, g.magTop.y, 0});
+        set("tip", "Tips the gun", "degrees", 15, -60, 60, "Rolls the gun so the tray faces the hand (+ the top to the right).");
+        break;
+    case SWEEP: case PUSH:
+        actionSpots(RACK);
+        actionSets(P.kind == SWEEP ? RACK : PULL);
+        if (P.kind == SWEEP) set("tip", "Rolls the port down", "degrees", 35, -60, 60, "Rolls the gun so the ejection port faces the ground while it's swept and racked.");
+        break;
+    case CLEAR:
+        actionSpots(actionKind(g));
+        actionSets(actionKind(g));
+        spot("base", "Strips the magazine", "Where the hand takes the magazine to rip it out.", true, g.mag, {g.magBase.x - g.magOut.x * 14, g.magBase.y - g.magOut.y * 14, 0});
+        spot("pouch", "The pouch", "Where the fresh magazine comes from (in front of you, mm: forward, up, right).", false, "", {80, -560, -170});
+        set("times", "Racks it", "times", 3, 1, 5, "How many times the action is racked with the magazine out, to shake everything out of it.");
+        set("tip", "Tips the gun", "degrees", 30, -60, 60, "Rolls the gun so the port faces down while it's racked.");
+        break;
+    case ROD:
+        actionSpots(actionKind(g));
+        actionSets(actionKind(g));
+        spot("pouch", "The rod", "Where the cleaning rod comes from (in front of you, mm: forward, up, right).", false, "", {40, -520, -175});
+        break;
     case PRESS: {
         int i = d.bodyIndex(slot.substr(8));
         const BodyDef& c = d.bodies[i];
@@ -539,6 +707,21 @@ struct Maker {
         HandHold h = H; h.dz += 22; opened(k, h, 0.6);
         moveTo(k, h);
     }
+    // (0.10.41) a hand at a point (gun mm) with its palm at depth z, the grip line at `angle` (the point can be off the
+    // part's outline: in front of a muzzle, beside a nipple)
+    HandHold atPoint(int k, const std::string& part, V2 p, double z, double angle) {
+        double zc, half; gunSpan(d, p, part, zc, half);
+        HandHold h = onGun(k, part, p, angle, 0);
+        h.dz = sideOf(k) * (z - zc) - half - 12;
+        return h;
+    }
+    void holding(int k, const char* what) { cur.hold[k] = what; }
+    void lookAt(V2 p, double z) { cur.look[0] = p.x; cur.look[1] = p.y; cur.look[2] = z; cur.look[3] = 1; }
+    void lookAway() { cur.look[3] = 0; }
+    void thumb(int k, double deg) { cur.thumb[k] = deg; }
+    // waits until `dur` seconds (at speed 1) have gone since t0: a step takes at least as long as the game's loading
+    // step for it (core muzzle.cpp's timings)
+    void padTo(double t0, double dur) { double want = t0 + dur / speed; if (t < want - 0.02) key((want - t) * speed); }
     void gunMove(const double gm[6]) { for (int q = 0; q < 6; q++) cur.gun[q] = gm[q]; }
     void gunBack() { static const double z[6] = {0, 0, 0, 0, 0, 0}; gunMove(z); }
     // ---- the action, opened and closed by hand k (with the plan's "grab", "back", "turn", "lift", "open", "dip", "pause")
@@ -593,6 +776,18 @@ struct Maker {
         if (kind == BOLT) { cur.turn = P.set("turn", g.turnDeg); key(0.16 * std::max(0.4, cur.turn / 90)); }
         hand(k).at = sub(grabAt(), mul(g.dir, g.stroke + P.set("back", 3)));
         key(pullTime(), atOpen);
+        openHold = hand(k); openTurn = cur.turn;
+    }
+    // (0.10.41) the hand back onto an action left open, where it is now (not where it is when shut), to close it
+    HandHold openHold; double openTurn = -1;
+    void retakeOpen(int k, int kind, const char* ev = nullptr) {
+        HandHold h = openHold;
+        if (kind == SWING) { h = onGun(k, g.part, swingPoint(grabAt(), P.set("open", 80)), angleFor(kind), grabDz()); fitted(k, h); }
+        HandHold in = h; in.dz += 15; opened(k, in, 0.3);
+        grip(k) = false; cur.turn = -1;
+        moveTo(k, in);
+        hand(k) = h; grip(k) = true; cur.turn = kind == BOLT ? openTurn : -1;
+        key(0.1, ev);
     }
     // closed again: pushed home (and turned down), or let go for its spring to close it; the hand let go after
     void closeAction(int k, int kind, bool letSpringGo) {
@@ -679,15 +874,20 @@ Animation make(const Design& d, const Gun& g, const std::string& slot) {
         HandHold in = on; in.at = add(in.at, mul(g.magOut, 20)); in.dz += 20; M.opened(loader, in, 0.25);
         M.moveTo(loader, in);
         M.fitted(loader, on);
-        M.hand(loader) = on; M.key(0.12, "dropmag");                    // the magazine let go: it drops out
+        // (0.10.41) the firing thumb presses the magazine catch (a drawn one is pushed in the physics), let go after
+        const bool cat = !g.magRelease.empty() && loader != 0;
+        if (loader != 0) M.thumb(0, 30);
+        M.hand(loader) = on; M.key(0.12, cat ? "press:magrelease;dropmag" : "dropmag");   // the magazine let go: it drops out
+        if (loader != 0) M.thumb(0, 0);
         HandHold out = on; out.at = add(out.at, mul(g.magOut, 60)); M.opened(loader, out, 0.5);
-        M.hand(loader) = out; M.key(0.1);                                // the hand follows it down a little
+        M.hand(loader) = out; M.key(0.1, cat ? "unpress:magrelease" : nullptr);   // the hand follows it down a little
         HandHold fetch = M.offGun(loader, pouch->at);                    // to the pouch: a fresh one, held as it'll go in
         for (int dg = 0; dg < DIGIT_COUNT; dg++) fetch.digits[dg] = on.digits[dg];
         fetch.digitsSet = true;
         M.moveTo(loader, fetch);
         M.key(0.1);
         HandHold lined = on; lined.at = {line->at.x, line->at.y}; lined.dz = line->at.z;
+        M.lookAt({line->at.x, line->at.y}, base->at.z);                 // (0.10.41) eyes on the well as it goes in
         M.moveTo(loader, lined, 0.05);                                   // lined up under the well
         M.hand(loader) = on; M.key(std::clamp(0.06 + std::hypot(line->at.x - base->at.x, line->at.y - base->at.y) / 600, 0.1, 0.3), "freshmag");   // pushed home
         if (P.set("tap", 1) > 0.5) {
@@ -696,9 +896,15 @@ Animation make(const Design& d, const Gun& g, const std::string& slot) {
             M.hand(loader) = on; M.key(0.06);
         }
         HandHold away = on; away.dz += 25; M.opened(loader, away, 0.4);
+        M.lookAway();
         M.hand(loader) = away; M.key(0.1);
         if (slot == "reload_empty" && g.action) {
-            if (g.holdOpen && P.set("release", 1) > 0.5) { M.key(0.12, "release"); M.gunBack(); M.key(0.1); M.backToHold(loader); }
+            if (g.holdOpen && P.set("release", 1) > 0.5) {   // the firing thumb down on the slide stop
+                const bool stop = !g.slideStop.empty();
+                M.thumb(0, 35); M.key(0.12, stop ? "press:sliderelease;release" : "release");
+                M.thumb(0, 0); M.gunBack(); M.key(0.1, stop ? "unpress:sliderelease" : nullptr);
+                M.backToHold(loader);
+            }
             else {
                 if (worker != loader) M.backToHold(loader);
                 M.workAction(worker, ak, false);
@@ -732,10 +938,12 @@ Animation make(const Design& d, const Gun& g, const std::string& slot) {
             HandHold pressed = over; pressed.at = sub(pressed.at, mul(up, P.set("push", 14)));
             M.moveTo(loader, M.offGun(loader, pouch->at), 0, "clipin");   // a clip from the pouch
             M.key(0.12);
+            M.lookAt({cs->at.x, cs->at.y}, cs->at.z);                      // (0.10.41) eyes on the guides
             M.moveTo(loader, above);                                       // over the action
             M.hand(loader) = over; M.key(0.18, "strip");                   // set in its guides: the thumb pushes the rounds down
             M.hand(loader) = pressed; M.key(0.45);
             M.key(0.1, "clipout");                                         // the empty clip flicked away
+            M.lookAway();
             M.hand(loader) = above; M.key(0.18);
         } else {
             const Spot* ps = P.spot("port");
@@ -745,15 +953,19 @@ Animation make(const Design& d, const Gun& g, const std::string& slot) {
             M.opened(loader, at, 0.35);
             HandHold above = at; above.at = add(above.at, mul(up, 30)); above.dz += 15;
             HandHold pushed = at; pushed.at = {g.port.x + ps->at.x - ps->guess.x, g.port.y + ps->at.y - ps->guess.y};
+            M.lookAt({ps->at.x, ps->at.y}, ps->at.z);                      // (0.10.41) eyes on the port
             for (int q = 0; q < trips; q++) {
                 bool last = q == trips - 1;
+                M.holding(loader, "");
                 M.moveTo(loader, M.offGun(loader, pouch->at));             // a round from the pouch
+                M.holding(loader, "round");
                 M.key(0.08);
                 M.moveTo(loader, above);
                 M.hand(loader) = at; M.key(0.12);
-                M.hand(loader) = pushed; M.key(0.12, last && fill && g.cap > trips ? "loadfill" : "loadround");   // pushed in
+                M.hand(loader) = pushed; M.holding(loader, ""); M.key(0.12, last && fill && g.cap > trips ? "loadfill" : "loadround");   // pushed in
                 M.hand(loader) = above; M.key(0.12);
             }
+            M.lookAway();
         }
         if (same) {   // back onto the action to close it (the catch let go first)
             HandHold h = heldOpen; h.dz = M.held.dz; h.digitsSet = M.held.digitsSet;
@@ -774,6 +986,7 @@ Animation make(const Design& d, const Gun& g, const std::string& slot) {
     case INSPECT: {
         double in = P.set("in", 80), turn = P.set("turn", 40), roll = P.set("roll", 45), look = P.set("look", 0.7);
         double up[6] = {-in, in * 0.9, -in * 0.8, 8, 0, 0};
+        if (!g.faces.empty()) M.lookAt(g.faces[0], g.barrelZ.empty() ? g.gunMid : g.barrelZ[0]);   // (0.10.41) eyes on the action
         M.gunMove(up); M.key(0.45);
         double right[6] = {-in * 1.1, in, -in * 0.8, 6, -turn, -turn * 0.3};
         M.gunMove(right); M.key(0.5);
@@ -791,7 +1004,628 @@ Animation make(const Design& d, const Gun& g, const std::string& slot) {
         double left[6] = {-in * 1.1, in, -in * 0.7, 6, turn * 0.6, roll};
         M.gunMove(left); M.key(0.6);
         M.key(look);
+        M.lookAway();
         M.gunBack(); M.key(0.5);
+        break;
+    }
+    // ---------------------------------------------------------------- (0.10.41) a revolver's cylinder
+    case CYL: {
+        if (g.cylN <= 0) break;
+        const Spot* pouch = P.spot("pouch");
+        const Spot* cs = P.spot("cyl");
+        bool gate = P.set("gate", 0) > 0.5, speedy = P.set("speedloader", 1) > 0.5, dump = P.set("dump", 1) > 0.5;
+        double upDeg = P.set("up", 70), downDeg = P.set("down", 40);
+        sim::CylGeo cg = sim::cylinderGeo(d);
+        V2 u = g.cylU, upv{u.y, -u.x};
+        V2 mid = add(g.cylFoot, mul(u, (g.cylFront + std::max(0.0, g.cylBack)) * 0.5));
+        int W = 0, H2 = 1;   // the firing hand works the ejector and puts the rounds in; the other holds the gun
+        int fired = 0, live = 0;
+        for (int st : g.cylState) { fired += st == 2; live += st == 1; }
+        if (!gate) {
+            // the gun brought in, the other hand under the cylinder, the latch pushed by the firing thumb, the cylinder
+            // swung out onto the fingers
+            double inG[6] = {-120, -110, -70, 12, 0, -10};   // (brought in and down to the chest, where the eyes can see the work)
+            M.gunMove(inG);
+            M.lookAt(mid, g.cylZ);
+            M.leaveHold(H2);
+            HandHold hc = M.atPoint(H2, g.cylPart, {cs->at.x, cs->at.y}, g.cylZ - g.cylOutR - 12, std::atan2(u.y, u.x) / DEG);
+            fistFingers(d, hc, -1, 0.35);
+            M.moveTo(H2, hc);
+            M.thumb(W, 28); M.key(0.12);   // the latch
+            M.thumb(W, 0);
+            // out: the hand follows the cylinder round on its crane
+            for (double f : {0.5, 1.0}) {
+                HV c = sim::cylinderSwung(cg, {mid.x, mid.y, g.cylZ}, f);
+                HandHold h = M.atPoint(H2, g.cylPart, {c.x, c.y}, c.z - g.cylOutR - 10, std::atan2(u.y, u.x) / DEG);
+                fistFingers(d, h, -1, 0.55);
+                M.hand(H2) = h; M.cur.cylOut = f; M.key(0.12);
+            }
+            HV cOut = sim::cylinderSwung(cg, {mid.x, mid.y, g.cylZ}, 1);
+            M.lookAt({cOut.x, cOut.y}, cOut.z);
+            // muzzle up: the firing hand lets go of the grip and slaps the ejector rod; the cases fall out
+            M.leaveHold(W);
+            double upG[6] = {-140, -60, -80, upDeg, 0, -10};
+            M.gunMove(upG);
+            HV rod = sim::cylinderSwung(cg, {g.cylFoot.x + u.x * (g.cylFront + 28), g.cylFoot.y + u.y * (g.cylFront + 28), g.cylZ}, 1);
+            HandHold slap = M.atPoint(W, g.cylPart, add({rod.x, rod.y}, mul(u, 30)), rod.z + 10, std::atan2(u.y, u.x) / DEG + 90);
+            M.opened(W, slap, 0.6);
+            M.moveTo(W, slap, 0.1);
+            HandHold hit = slap; hit.at = sub(hit.at, mul(u, 34));
+            M.hand(W) = hit; M.key(0.09, dump || live == 0 ? "ejectall" : "eject");
+            M.key(0.18);
+            if (!dump && live > 0) M.key(0.6);   // (picking the fired ones out, the live ones left in)
+            // muzzle down: the rounds in from the back
+            double downG[6] = {-130, -160, -70, -downDeg, 0, -10};
+            M.gunMove(downG);
+            HV back = sim::cylinderSwung(cg, {g.cylFoot.x + u.x * (g.cylBack - 22), g.cylFoot.y + u.y * (g.cylBack - 22), g.cylZ}, 1);
+            HandHold load = M.atPoint(W, g.cylPart, {back.x, back.y}, back.z + 6, std::atan2(u.y, u.x) / DEG + 180);
+            fistFingers(d, load, 1, 0.55);
+            HandHold fetch = M.offGun(W, pouch->at);
+            for (int dg = 0; dg < DIGIT_COUNT; dg++) fetch.digits[dg] = load.digits[dg];
+            fetch.digitsSet = true;
+            int toFill = dump ? g.cylN : g.cylN - live;
+            if (speedy) {
+                M.moveTo(W, fetch); M.holding(W, "speedloader"); M.key(0.15);
+                M.moveTo(W, load, 0.12);
+                HandHold in = load; in.at = add(in.at, mul(u, 14));
+                M.hand(W) = in; M.key(0.12, "cylfill");
+                M.hand(W).twist = 35; M.key(0.15);   // the knob turned: the rounds let go
+                M.holding(W, ""); HandHold off = M.hand(W); off.at = sub(off.at, mul(u, 50)); off.twist = 0; M.opened(W, off, 0.5);
+                M.hand(W) = off; M.key(0.15);
+            } else {
+                for (int q = 0; q < toFill; q += 2) {
+                    M.moveTo(W, fetch); M.holding(W, toFill - q >= 2 ? "rounds" : "round"); M.key(0.12);
+                    M.moveTo(W, load, 0.05);
+                    HandHold in = load; in.at = add(in.at, mul(u, 10));
+                    M.hand(W) = in; M.key(0.14, toFill - q >= 2 ? "cylround;cylround" : "cylround");
+                    M.holding(W, "");
+                    M.hand(W) = load; M.key(0.08);
+                }
+            }
+            // closed: the firing hand back on the grip, the cylinder swung in with the other hand's thumb
+            M.gunMove(inG);
+            M.hand(W) = M.hold(W); M.grip(W) = false; M.key(0.3);
+            for (double f : {0.5, 0.0}) {
+                HV c = sim::cylinderSwung(cg, {mid.x, mid.y, g.cylZ}, f);
+                HandHold h = M.atPoint(H2, g.cylPart, {c.x, c.y}, c.z - g.cylOutR - 10, std::atan2(u.y, u.x) / DEG);
+                fistFingers(d, h, -1, 0.45);
+                M.hand(H2) = h; M.cur.cylOut = f; M.thumb(H2, f > 0 ? 25 : 0); M.key(f > 0 ? 0.1 : 0.09);
+            }
+            M.lookAway();
+            M.gunBack();
+            M.backToHold(H2);
+            break;
+        }
+        // through a loading gate: each chamber turned to the gate in turn, its case punched out with the ejector rod and
+        // a round thumbed in
+        double gateG[6] = {-110, -120, -60, 25, 0, 25};
+        M.gunMove(gateG);
+        V2 gateAt = add(g.cylFoot, mul(u, g.cylBack - 6));
+        double gateZ = g.cylZ + g.cylOutR + 8;
+        M.lookAt(gateAt, gateZ);
+        M.thumb(W, 20); M.key(0.35);   // the hammer to half cock, the gate opened
+        M.thumb(W, 0);
+        M.leaveHold(H2);
+        HandHold rodH = M.atPoint(H2, g.cylPart, add(g.cylFoot, add(mul(u, g.cylFront + 40), mul(upv, -g.cylOutR * 0.2))), g.cylZ + g.cylOutR + 14, std::atan2(u.y, u.x) / DEG);
+        M.opened(H2, rodH, 0.4);
+        HandHold loadH = M.atPoint(H2, g.cylPart, add(gateAt, mul(u, -18)), gateZ + 10, std::atan2(u.y, u.x) / DEG + 180);
+        fistFingers(d, loadH, -1, 0.55);
+        HandHold fetch = M.offGun(H2, {pouch->at.x, pouch->at.y, -std::fabs(pouch->at.z)});
+        for (int i = 0; i < g.cylN; i++) {
+            int j = (g.cylAt + i) % g.cylN, st = g.cylState[j];
+            if (st == 2) {   // the ejector rod pushed back: the fired case out of the gate
+                M.moveTo(H2, rodH);
+                HandHold pushed = rodH; pushed.at = sub(pushed.at, mul(u, 26));
+                M.hand(H2) = pushed; M.key(0.12, "ejectone");
+                M.hand(H2) = rodH; M.key(0.1);
+            }
+            if (st != 1) {   // a fresh round in
+                M.moveTo(H2, fetch); M.holding(H2, "round"); M.key(0.1);
+                M.moveTo(H2, loadH);
+                HandHold in = loadH; in.at = add(in.at, mul(u, 14));
+                M.hand(H2) = in; M.key(0.12, "cylround");
+                M.holding(H2, "");
+            }
+            M.thumb(H2, 18); M.key(0.14, "cylturn");   // on to the next
+            M.thumb(H2, 0);
+        }
+        M.thumb(W, 15); M.key(0.25);   // the gate shut
+        M.thumb(W, 0);
+        M.lookAway();
+        M.gunBack();
+        M.backToHold(H2);
+        break;
+    }
+    // ---------------------------------------------------------------- (0.10.41) cap and ball: each chamber from the front
+    case FRONT: {
+        if (g.cylN <= 0 || g.loadSteps.empty()) break;
+        const Spot* pouch = P.spot("pouch");
+        const Spot* hs2 = P.spot("hold");
+        double upDeg = P.set("up", 60), inMM = P.set("in", 90);
+        V2 u = g.cylU, upv{u.y, -u.x};
+        int W = 0, H2 = 1;
+        double th = 2 * 3.14159265358979 / g.cylN;   // the chamber by the loading cut (one along, on the right)
+        V2 rad = sub(g.faces.empty() ? add(g.cylFoot, mul(upv, g.cylR)) : g.faces[0], g.cylFoot);
+        V2 chFront = add(add(g.cylFoot, mul(u, g.cylFront)), mul(rad, std::cos(th)));
+        double chZ = g.cylZ + g.cylR * std::sin(th);
+        V2 chBack = add(add(g.cylFoot, mul(u, std::max(g.cylBack, 0.0) - 3)), mul(rad, std::cos(th)));
+        double angU = std::atan2(u.y, u.x) / DEG;
+        // muzzle up, the other hand holding the gun ahead of the cylinder
+        double upG[6] = {-inMM, -inMM * 1.1, -inMM * 0.7, upDeg, 0, -20};
+        M.gunMove(upG);
+        M.leaveHold(H2);
+        HandHold hh = M.onGun(H2, hs2->part, {hs2->at.x, hs2->at.y}, angU, hs2->at.z);
+        M.fitted(H2, hh);
+        M.moveTo(H2, hh, 0.1);
+        M.leaveHold(W);
+        M.lookAt(chFront, chZ);
+        HandHold pour = M.atPoint(W, g.cylPart, add(chFront, mul(u, 40)), chZ + 22, angU + 90);
+        fistFingers(d, pour, 1, 0.6);
+        HandHold ball = M.atPoint(W, g.cylPart, add(chFront, mul(u, 12)), chZ + 16, angU + 90);
+        fistFingers(d, ball, 1, 0.7);
+        HandHold lever = M.atPoint(W, g.cylPart, add(add(g.cylFoot, mul(u, g.cylFront + 45)), mul(upv, -g.cylOutR * 1.1)), g.cylZ + 18, angU);
+        fistFingers(d, lever, 1, 0.8);
+        HandHold fetch = M.offGun(W, pouch->at);
+        int done = 0, nLoads = 0;
+        for (auto& st : g.loadSteps) nLoads += st.kind == muzzle::Ram && st.cyl >= 0;
+        for (int i = 0, si = 0; i < g.cylN; i++) {
+            int j = (g.cylAt + i) % g.cylN;
+            // this chamber's steps (powder, ball, lever), in the loading queue's order
+            bool any = false;
+            for (; si < (int)g.loadSteps.size() && g.loadSteps[si].cyl == j && g.loadSteps[si].kind != muzzle::Cap; si++) {
+                const Gun::Step& st = g.loadSteps[si];
+                double t0 = M.t;
+                std::string ev = fmt("ml:%s:0:%d", st.kind == muzzle::Powder ? "powder" : st.kind == muzzle::Ball ? "ball" : "ram", j);
+                if (st.kind == muzzle::Powder) {
+                    if (!any) { M.moveTo(W, fetch); M.holding(W, "flask"); M.key(0.15); }
+                    M.moveTo(W, pour);
+                    HandHold tip = pour; tip.twist = 55; M.hand(W) = tip; M.key(0.25);
+                    M.key(0.35, ev.c_str());
+                    M.hand(W) = pour; M.key(0.15);
+                    M.moveTo(W, fetch); M.holding(W, ""); M.key(0.1);
+                } else if (st.kind == muzzle::Ball) {
+                    M.holding(W, "ball"); M.key(0.12);
+                    M.moveTo(W, ball);
+                    M.thumb(W, 30); M.key(0.15, ev.c_str());
+                    M.thumb(W, 0); M.holding(W, "");
+                } else {   // the loading lever drawn down: the ball pressed into the chamber
+                    M.moveTo(W, lever);
+                    HandHold down = lever; down.at = add(down.at, mul(upv, -26)); down.angle = angU - 25;
+                    M.hand(W) = down; M.key(0.3, ev.c_str());
+                    M.hand(W) = lever; M.key(0.22);
+                    done++;
+                }
+                any = true;
+                M.padTo(t0, st.dur * 0.8);
+            }
+            M.thumb(H2, 22); M.key(0.16, "cylturn");   // turned on by the holding hand's thumb
+            M.thumb(H2, 0);
+        }
+        // the caps, one on each nipple at the back
+        double capG[6] = {-inMM, -inMM * 1.3, -inMM * 0.6, 15, 0, -35};
+        M.gunMove(capG);
+        M.lookAt(chBack, chZ);
+        M.moveTo(W, fetch); M.holding(W, "cap"); M.key(0.2);
+        HandHold capH = M.atPoint(W, g.cylPart, sub(chBack, mul(u, 6)), chZ + 16, angU + 180);
+        fistFingers(d, capH, 1, 0.7);
+        for (int i = 0; i < g.cylN; i++) {
+            int j = (g.cylAt + i) % g.cylN;
+            auto it = std::find_if(g.loadSteps.begin(), g.loadSteps.end(), [&](const Gun::Step& st) { return st.kind == muzzle::Cap && st.cyl == j; });
+            if (it != g.loadSteps.end()) {
+                double t0 = M.t;
+                M.moveTo(W, capH);
+                M.thumb(W, 32); M.key(0.14, fmt("ml:cap:0:%d", j).c_str());
+                M.thumb(W, 0); M.key(0.08);
+                M.padTo(t0, it->dur * 0.8);
+            }
+            M.thumb(H2, 22); M.key(0.16, "cylturn");
+            M.thumb(H2, 0);
+        }
+        M.holding(W, "");
+        for (auto& st : g.loadSteps) if (st.kind == muzzle::Cock) { M.hand(W) = M.hold(W); M.key(0.3); M.thumb(W, 35); M.key(0.2, "ml:cock"); M.thumb(W, 0); }
+        M.lookAway();
+        M.gunBack();
+        M.hand(W) = M.hold(W); M.key(0.3);
+        M.backToHold(H2);
+        break;
+    }
+    // ---------------------------------------------------------------- (0.10.41) down the muzzle
+    case MUZZLE: {
+        if (g.loadSteps.empty() || g.muzzles.empty()) break;
+        const Spot* pouch = P.spot("pouch");
+        const Spot* bs = P.spot("barrel");
+        const Spot* ms = P.spot("muzzleAt");
+        double stand = P.set("stand", 80), stroke = P.set("stroke", 260);
+        int W = 0, H2 = 1;
+        const HV mouth{70, -88, -20};   // (a cartridge's paper bitten off)
+        // the steps in order, a pan's priming first when it's primed from the cartridge (as the drill has it)
+        std::vector<Gun::Step> steps = g.loadSteps;
+        bool paper = std::any_of(steps.begin(), steps.end(), [](const Gun::Step& s) { return s.kind == muzzle::Paper; });
+        if (g.pan && paper) std::stable_partition(steps.begin(), steps.end(), [](const Gun::Step& s) { return s.kind == muzzle::Cap; });
+        double upG[6] = {0, 0, 0, 0, 0, 0}, primeG[6] = {0, 0, 0, 0, 0, 0};
+        {   // stood up: turned about the firing hand (as the gun move turns it) and moved so its muzzle is where it's held
+            const double tgt[3] = {ms->at.x, ms->at.y, ms->at.z};
+            HV T = bodyToWorld(d, tgt);
+            V2 mz = g.muzzles[0];
+            HV Wm = gunToWorld(mz, g.barrelZ.empty() ? 0 : g.barrelZ[0]), pv;
+            const Pose& PO = d.pose;
+            auto partZ = [&](const std::string& id) { int i = d.bodyIndex(id); return i >= 0 ? d.bodies[i].z : 0.0; };
+            if (PO.firing.on) pv = gunToWorld(PO.firing.at, partZ(PO.firing.part));
+            else { BodyHold h = holdOf(d, HOLD_AIM); pv = PO.butt.on ? gunToWorld(PO.butt.at, partZ(PO.butt.part)) : HV{h.eye.x, -h.eye.y, h.eyeZ}; }
+            double a = stand * DEG, c = std::cos(a), sn = std::sin(a), rx = Wm.x - pv.x, ry = Wm.y - pv.y;
+            HV R{pv.x + c * rx - sn * ry, pv.y + sn * rx + c * ry, Wm.z};
+            upG[0] = T.x - R.x; upG[1] = T.y - R.y; upG[2] = T.z - R.z; upG[3] = stand; upG[5] = -10;
+            // primed (or capped) brought down in front of you, the lock side turned up a little
+            double in = g.longGun ? 120 : 70;
+            primeG[0] = -in; primeG[1] = -(g.longGun ? 230 : 120); primeG[2] = -(g.longGun ? 110 : 60); primeG[3] = 12; primeG[5] = -25;
+        }
+        bool stood = false, primed = false;
+        auto toStand = [&]() {
+            if (stood) return;
+            M.gunMove(upG); M.key(primed ? 0.5 : 0.7);
+            stood = true; primed = false;
+            if (bs) {
+                M.leaveHold(H2);
+                HandHold hb = M.onGun(H2, bs->part, {bs->at.x, bs->at.y}, std::atan2(g.muzzles[0].y - g.faces[0].y, g.muzzles[0].x - g.faces[0].x) / DEG, bs->at.z);
+                M.fitted(H2, hb);
+                M.moveTo(H2, hb);
+            }
+            M.leaveHold(W);
+        };
+        auto toPrime = [&]() {
+            if (primed) return;
+            M.gunMove(primeG); M.key(stood ? 0.5 : 0.4);
+            primed = true; stood = false;
+            M.leaveHold(W);
+        };
+        HandHold fetch = M.offGun(W, pouch->at);
+        auto muzzleHand = [&](int ch, double above, double sideOff, double angAdd, double fist) {
+            V2 mz = g.muzzles[ch], u = unit(sub(mz, g.faces[ch]));
+            HandHold h = M.atPoint(W, g.barrels[ch], add(mz, mul(u, above)), g.barrelZ[ch] + sideOff, std::atan2(u.y, u.x) / DEG + angAdd);
+            fistFingers(d, h, 1, fist);
+            return h;
+        };
+        for (auto& st : steps) {
+            int ch = std::clamp(st.chamber, 0, (int)g.muzzles.size() - 1);
+            V2 mz = g.muzzles[ch], u = unit(sub(mz, g.faces[ch])), upv{u.y, -u.x};
+            double zb = g.barrelZ[ch], ang = std::atan2(u.y, u.x) / DEG;
+            double t0 = M.t;
+            switch (st.kind) {
+            case muzzle::Powder: {   // the flask's measure poured down the muzzle
+                toStand();
+                M.lookAt(mz, zb);
+                M.moveTo(W, fetch); M.holding(W, "flask"); M.key(0.2);
+                HandHold over = muzzleHand(ch, 50, 30, 90, 0.6);
+                M.moveTo(W, over);
+                HandHold tip = over; tip.twist = 70; M.hand(W) = tip; M.key(0.3);
+                tip.dz += 3; M.hand(W) = tip; M.key(0.6, fmt("ml:powder:%d", ch).c_str());
+                M.hand(W) = over; M.key(0.2);
+                M.moveTo(W, fetch); M.holding(W, ""); M.key(0.1);
+                break;
+            }
+            case muzzle::Paper: {   // a paper cartridge: torn open with the teeth, the powder in, the ball and paper after it
+                if (!(g.pan && primed)) {
+                    M.moveTo(W, fetch); M.holding(W, "paper"); M.key(0.2);
+                    M.moveTo(W, M.offGun(W, mouth)); M.key(0.35);   // bitten open
+                }
+                toStand();
+                M.lookAt(mz, zb);
+                HandHold over = muzzleHand(ch, 40, 26, 90, 0.75);
+                M.moveTo(W, over);
+                HandHold tip = over; tip.twist = 80; M.hand(W) = tip; M.key(0.45);
+                M.hand(W) = over; M.key(0.12);
+                HandHold push = muzzleHand(ch, 10, 14, 90, 0.8);
+                M.hand(W) = push; M.thumb(W, 30); M.key(0.2, fmt("ml:paper:%d", ch).c_str());
+                M.thumb(W, 0); M.holding(W, "");
+                break;
+            }
+            case muzzle::Ball: {   // a ball (in its patch) started into the muzzle with the thumb
+                toStand();
+                M.lookAt(mz, zb);
+                M.moveTo(W, fetch); M.holding(W, "ball"); M.key(0.15);
+                HandHold over = muzzleHand(ch, 18, 18, 90, 0.8);
+                M.moveTo(W, over);
+                HandHold push = over; push.at = sub(push.at, mul(u, 12));
+                M.hand(W) = push; M.thumb(W, 32); M.key(0.22, fmt("ml:ball:%d", ch).c_str());
+                M.thumb(W, 0); M.holding(W, "");
+                M.hand(W) = over; M.key(0.1);
+                break;
+            }
+            case muzzle::Ram: case muzzle::PullBall: {   // the ramrod: drawn, turned over, driven home in strokes, put back
+                toStand();
+                M.lookAt(mz, zb);
+                double L = len(sub(mz, g.faces[ch])), Lr = L + 90, run = ch < (int)g.rodRun.size() ? g.rodRun[ch] : L * 0.8;
+                V2 under = add(mz, mul(upv, -(g.boreDia * 0.5 + 9)));   // (the rod's pipes under the barrel)
+                auto onRod = [&](V2 p, double zOff) {
+                    HandHold h = M.atPoint(W, g.barrels[ch], p, zb + zOff, ang);
+                    fistFingers(d, h, 1, 0.85);
+                    return h;
+                };
+                const double zr = 12 + 4;   // (the palm beside the rod, its fingers round it)
+                // drawn out of its pipes in two pulls
+                M.moveTo(W, onRod(sub(under, mul(u, 12)), zr));
+                M.holding(W, "rod+"); M.cur.rod = 0.04; M.key(0.12);
+                M.hand(W) = onRod(add(under, mul(u, 0.4 * Lr)), zr); M.key(0.35);
+                M.hand(W) = onRod(add(under, mul(u, 0.04 * Lr)), zr); M.cur.rod = 0.40; M.key(0.18);
+                M.hand(W) = onRod(add(under, mul(u, 0.64 * Lr)), zr); M.key(0.4);
+                // turned over, its head down into the muzzle
+                HandHold fl = M.hand(W); fl.dz += 80; fl.twist = 40; M.hand(W) = fl; M.holding(W, "rodx"); M.cur.rod = 0.5; M.key(0.2);
+                double above = std::min(stroke, 0.8 * Lr);
+                M.hand(W) = onRod(add(mz, mul(u, above + 8)), zr); M.holding(W, "rod-"); M.cur.rod = (above + 8) / Lr; M.key(0.25);
+                // in the bore: the head pushed down, the hand taking a new hold higher up after each stroke
+                M.holding(W, "rodbore"); M.cur.rodCh = ch; M.cur.rod = 0; M.hand(W) = onRod(add(mz, mul(u, above)), zr); M.key(0.06);
+                double in = 0;
+                int guard = 0;
+                while (in < run - 0.5 && guard++ < 40) {
+                    double push = std::min(run - in, above - 45);
+                    if (push < 12) { above = std::min(stroke, Lr - in - 20); M.hand(W) = onRod(add(mz, mul(u, above)), zr); M.key(0.16); continue; }
+                    in += push; above -= push;
+                    M.cur.rod = run > 0 ? in / run : 1; M.hand(W) = onRod(add(mz, mul(u, above)), zr); M.key(0.1 + push / 650);
+                }
+                // seated hard on the powder: two taps
+                for (int q = 0; q < 2; q++) {
+                    M.cur.rod = run > 0 ? (run - 14) / run : 1; M.hand(W) = onRod(add(mz, mul(u, above + 14)), zr); M.key(0.1);
+                    M.cur.rod = 1; M.hand(W) = onRod(add(mz, mul(u, above)), zr);
+                    M.key(0.09, q == 0 ? fmt(st.kind == muzzle::Ram ? "ml:ram:%d" : "ml:pull:%d", ch).c_str() : nullptr);
+                }
+                // drawn back out in pulls
+                guard = 0;
+                while (in > 0.5 && guard++ < 40) {
+                    if (above > 120) { above = 45; M.hand(W) = onRod(add(mz, mul(u, above)), zr); M.key(0.15); }
+                    double pull = std::min(in, stroke * 1.4);
+                    in -= pull; above += pull;
+                    M.cur.rod = run > 0 ? in / run : 0; M.hand(W) = onRod(add(mz, mul(u, above)), zr); M.key(0.1 + pull / 900);
+                }
+                M.holding(W, "rod-"); M.cur.rod = std::clamp(above / Lr, 0.0, 1.0); M.key(0.03);
+                M.hand(W) = onRod(add(mz, mul(u, above + 30)), zr); M.key(0.1);
+                fl = M.hand(W); fl.dz += 80; fl.twist = 40; M.hand(W) = fl; M.holding(W, "rodx"); M.cur.rod = 0.5; M.key(0.2);
+                // back into its pipes
+                M.hand(W) = onRod(add(under, mul(u, 0.64 * Lr)), zr); M.holding(W, "rod+"); M.cur.rod = 0.40; M.key(0.25);
+                M.hand(W) = onRod(add(under, mul(u, 0.22 * Lr)), zr); M.key(0.3);
+                M.hand(W) = onRod(add(under, mul(u, 0.58 * Lr)), zr); M.cur.rod = 0.04; M.key(0.16);
+                M.hand(W) = onRod(add(under, mul(u, 0.0 * Lr)), zr); M.key(0.3);
+                M.holding(W, ""); M.cur.rod = -1;
+                HandHold off = M.hand(W); off.dz += 25; M.opened(W, off, 0.5); M.hand(W) = off; M.key(0.1);
+                break;
+            }
+            case muzzle::Cap: {   // a cap pressed onto the nipple (or the pan primed from the flask or cartridge)
+                toPrime();
+                V2 np = st.chamber < (int)g.nipples.size() ? g.nipples[st.chamber] : g.faces[ch];
+                M.lookAt(np, zb + 10);
+                M.moveTo(W, fetch);
+                M.holding(W, g.pan ? (paper ? "paper" : "flask") : "cap"); M.key(0.15);
+                if (g.pan && paper) { M.moveTo(W, M.offGun(W, mouth)); M.key(0.35); }   // (bitten open: some of it for the pan)
+                HandHold at = M.atPoint(W, g.barrels[ch], add(np, mul(upv, 14)), zb + 26, ang + 180);
+                fistFingers(d, at, 1, 0.7);
+                M.moveTo(W, at);
+                if (g.pan) { HandHold tip = at; tip.twist = 60; M.hand(W) = tip; M.key(0.3); }
+                M.thumb(W, 30); M.key(0.18, fmt("ml:cap:%d", st.chamber).c_str());
+                M.thumb(W, 0); M.key(0.1);
+                if (g.pan) { M.hand(W) = at; M.key(0.15); M.thumb(W, 35); M.key(0.12); M.thumb(W, 0); }   // (the pan's cover shut)
+                if (!(g.pan && paper)) M.holding(W, "");
+                break;
+            }
+            case muzzle::Cock: {   // the thumb draws the hammer (or the cock) back; a wheel lock is wound with its spanner
+                if (stood) { M.gunBack(); M.key(0.5); stood = false; }
+                M.hand(W) = M.hold(W); M.grip(W) = false; M.key(0.3);
+                if (g.lock == "wheel") { HandHold w = M.hold(H2); M.hand(H2) = w; M.key(0.2); for (int q = 0; q < 3; q++) { HandHold s2 = M.hand(W); s2.twist = 50; M.hand(W) = s2; M.key(0.3); M.hand(W) = M.hold(W); M.key(0.25); } }
+                M.thumb(W, 40); M.key(0.2, "ml:cock");
+                M.thumb(W, 0); M.key(0.1);
+                break;
+            }
+            case muzzle::Flint: {   // a new flint screwed into the cock's jaws
+                toPrime();
+                M.lookAt(g.nipples.empty() ? g.faces[0] : g.nipples[0], zb + 10);
+                M.moveTo(W, fetch); M.key(0.3);
+                HandHold at = M.atPoint(W, g.barrels[ch], add(g.nipples.empty() ? g.faces[0] : g.nipples[0], mul(upv, 24)), zb + 26, ang + 180);
+                fistFingers(d, at, 1, 0.7);
+                M.moveTo(W, at);
+                for (int q = 0; q < 4; q++) { HandHold s2 = at; s2.twist = 45; M.hand(W) = s2; M.key(0.35); M.hand(W) = at; M.key(0.3); }
+                M.key(0.1, "ml:flint");
+                break;
+            }
+            }
+            M.padTo(t0, st.dur);
+        }
+        M.holding(W, "");
+        M.lookAway();
+        if (stood || primed) { M.gunBack(); M.key(0.5); }
+        M.hand(W) = M.hold(W); M.grip(W) = false; M.key(0.3);
+        M.backToHold(H2);
+        break;
+    }
+    // ---------------------------------------------------------------- (0.10.41) a belt laid in the tray
+    case BELT: {
+        const Spot* box = P.spot("box");
+        const Spot* tray = P.spot("tray");
+        int W = 1;   // the other hand lays the belt; the firing hand stays on the grip
+        tipGun(M, LOAD);
+        double tip[6] = {-60, 30, -40, 0, 0, P.set("tip", 15)};
+        M.gunMove(tip);
+        M.lookAt({tray->at.x, tray->at.y}, tray->at.z);
+        M.leaveHold(W);
+        V2 up{g.dir.y, -g.dir.x};
+        if (!g.cover.empty()) {   // the cover lifted on its hinge
+            HandHold c = M.onGun(W, g.cover, g.coverGrab, 0, 6);
+            M.opened(W, c, 0.3);
+            HandHold in = c; in.dz += 25;
+            M.moveTo(W, in);
+            M.fitted(W, c); M.hand(W) = c; M.grip(W) = true; M.key(0.12);
+            V2 r = sub(g.coverGrab, g.coverHinge);
+            double an = -75 * DEG;   // (up and back over the hinge)
+            V2 open = add(g.coverHinge, V2{std::cos(an) * r.x - std::sin(an) * r.y, std::sin(an) * r.x + std::cos(an) * r.y});
+            M.hand(W).at = open; M.key(0.3);
+            M.grip(W) = false; HandHold off = M.hand(W); off.dz += 25; M.opened(W, off, 0.4); M.hand(W) = off; M.key(0.1);
+        }
+        M.moveTo(W, M.offGun(W, box->at)); M.holding(W, "belt"); M.key(0.25);
+        HandHold lay = M.onGun(W, g.mag, {tray->at.x, tray->at.y}, 0, tray->at.z + 4);
+        fistFingers(d, lay, -1, 0.6);
+        HandHold above = lay; above.at = add(above.at, mul(up, 30)); above.dz += 20;
+        M.moveTo(W, above);
+        M.hand(W) = lay; M.key(0.2, "loadfill");
+        HandHold pulled = lay; pulled.dz += 40; M.hand(W) = pulled; M.key(0.25);   // drawn across, the first round against its stop
+        M.holding(W, "");
+        if (!g.cover.empty()) {
+            V2 r = sub(g.coverGrab, g.coverHinge);
+            double an = -75 * DEG;
+            V2 open = add(g.coverHinge, V2{std::cos(an) * r.x - std::sin(an) * r.y, std::sin(an) * r.x + std::cos(an) * r.y});
+            HandHold c = M.onGun(W, g.cover, open, 0, 6); M.fitted(W, c);
+            M.moveTo(W, c); M.grip(W) = true; M.key(0.08);
+            M.hand(W).at = add(g.coverGrab, mul(up, -1.5)); M.key(0.22);   // slapped shut
+            M.grip(W) = false; HandHold off = M.hand(W); off.dz += 25; M.opened(W, off, 0.4); M.hand(W) = off; M.key(0.1);
+        }
+        M.lookAway();
+        if (g.action) { M.workAction(g.worker, ak, false); }
+        M.gunBack();
+        M.backToHold(g.worker);
+        if (g.worker != W) M.backToHold(W);
+        break;
+    }
+    // ---------------------------------------------------------------- (0.10.41) the jam drills
+    case SWEEP: {   // a stovepipe: the case standing up in the port swept away, then racked
+        double tipDeg = P.set("tip", 35);
+        int k = worker;
+        double rollG[6] = {-30, 20, -20, 0, 0, tipDeg};
+        M.gunMove(rollG);
+        M.lookAt(g.port, g.gunMid);
+        M.leaveHold(k);
+        V2 up{g.dir.y, -g.dir.x};
+        HandHold a0 = M.onGun(k, g.portPart, add(add(g.port, mul(g.dir, 50)), mul(up, 30)), 0, 10);
+        M.opened(k, a0, 0.6);
+        M.moveTo(k, a0);
+        HandHold a1 = a0; a1.at = add(g.port, mul(up, 6)); a1.dz = 2;
+        M.hand(k) = a1; M.key(0.09, "knock");
+        HandHold a2 = a0; a2.at = add(sub(g.port, mul(g.dir, 70)), mul(up, 40)); a2.dz = 30;
+        M.hand(k) = a2; M.key(0.1);
+        M.workAction(k, ak == PULL ? PULL : RACK, false);
+        M.lookAway();
+        M.gunBack();
+        M.backToHold(k);
+        break;
+    }
+    case CLEAR: {   // a double feed: lock the action back, strip the magazine out, rack it clear, a fresh magazine in, rack
+        const Spot* base = P.spot("base");
+        const Spot* pouch = P.spot("pouch");
+        int times = (int)std::lround(P.set("times", 3));
+        double tipDeg = P.set("tip", 30);
+        double rollG[6] = {-50, 30, -40, 0, 0, tipDeg};
+        M.gunMove(rollG);
+        M.lookAt(g.port, g.gunMid);
+        bool lock = g.holdOpen && ak != SWING && ak != BOLT;
+        // locked open by its catch, or held open by the working hand while the other strips the magazine (a hand that
+        // has to do both strips it with the action shut)
+        bool holdIt = !lock && worker != loader && ak != SWING;
+        if (lock || holdIt) {
+            M.takeAction(worker, ak);
+            M.openAction(worker, ak, lock ? "lockback" : nullptr);
+            if (lock) {
+                M.grip(worker) = false; M.cur.turn = -1;
+                HandHold off = M.hand(worker); off.dz += 20; M.opened(worker, off, 0.4); M.hand(worker) = off; M.key(0.1);
+            }
+        }
+        // the magazine ripped out (the catch pressed by the firing thumb)
+        double ang = std::atan2(g.magOut.y, g.magOut.x) / DEG;
+        {
+            M.leaveHold(loader);
+            HandHold on = M.onGun(loader, g.mag, {base->at.x, base->at.y}, ang, base->at.z);
+            M.fitted(loader, on);
+            M.moveTo(loader, on);
+            if (!g.magRelease.empty()) { M.thumb(0, 30); M.key(0.1, "press:magrelease"); }
+            M.key(0.08, g.magRelease.empty() ? "dropmag" : "dropmag;unpress:magrelease");
+            M.thumb(0, 0);
+            HandHold out = on; out.at = add(out.at, mul(g.magOut, 90)); out.dz += 30;
+            M.hand(loader) = out; M.key(0.14);
+            M.opened(loader, out, 0.6); M.hand(loader) = out; M.key(0.08);   // dropped
+        }
+        // shut again (whatever was stuck in it shaken loose), then racked clear
+        if (lock) { M.retakeOpen(worker, ak, "release;knock"); M.closeAction(worker, ak, ak == RACK); }
+        else if (holdIt) { M.key(0.05, "knock"); M.closeAction(worker, ak, ak == RACK); }
+        for (int i = 0; i < times; i++) {
+            M.takeAction(worker, ak);
+            M.openAction(worker, ak);
+            M.key(0.05, "knock");
+            M.closeAction(worker, ak, ak == RACK);
+        }
+        // a fresh magazine in, and racked to chamber a round
+        HandHold on = M.onGun(loader, g.mag, {base->at.x, base->at.y}, ang, base->at.z);
+        M.fitted(loader, on);
+        HandHold fetch = M.offGun(loader, pouch->at);
+        for (int dg = 0; dg < DIGIT_COUNT; dg++) fetch.digits[dg] = on.digits[dg];
+        fetch.digitsSet = true;
+        M.moveTo(loader, fetch); M.key(0.1);
+        HandHold lined = on; lined.at = add(lined.at, mul(g.magOut, 45)); lined.dz += 15;
+        M.lookAt(g.magBase, g.gunMid);
+        M.moveTo(loader, lined, 0.05);
+        M.hand(loader) = on; M.key(0.16, "freshmag");
+        HandHold tapd = on; tapd.at = add(tapd.at, mul(g.magOut, 22)); M.opened(loader, tapd, 0.5);
+        M.hand(loader) = tapd; M.key(0.08); M.hand(loader) = on; M.key(0.06);
+        HandHold away = on; away.dz += 25; M.opened(loader, away, 0.4); M.hand(loader) = away; M.key(0.1);
+        if (loader != worker) M.backToHold(loader);
+        M.workAction(worker, ak, false);
+        M.lookAway();
+        M.gunBack();
+        M.backToHold(worker);
+        if (worker == loader) {} else M.hand(loader) = M.hold(loader);
+        break;
+    }
+    case PUSH: {   // stopped short: the heel of the hand drives it home
+        int k = worker;
+        M.lookAt(M.grabAt(), g.gunMid);
+        M.leaveHold(k);
+        HandHold h = M.onGun(k, g.part, sub(M.grabAt(), mul(g.dir, 8)), M.angleFor(ak), M.grabDz());
+        M.opened(k, h, 0.3);
+        HandHold in = h; in.dz += P.set("lift", 25);
+        M.moveTo(k, in);
+        M.hand(k) = h; M.grip(k) = true; M.key(0.08);
+        M.hand(k).at = add(M.grabAt(), mul(g.dir, 2.5)); M.key(0.12);   // shoved home against its stop
+        M.grip(k) = false; HandHold off = M.hand(k); off.dz += 25; M.opened(k, off, 0.4); M.hand(k) = off; M.key(0.1);
+        M.lookAway();
+        M.backToHold(k);
+        break;
+    }
+    case ROD: {   // a rod run down the bore from the muzzle: a stuck bullet or case knocked out the back
+        const Spot* pouch = P.spot("pouch");
+        if (g.muzzles.empty()) break;
+        V2 mz = g.muzzles[0], u = unit(sub(mz, g.faces[0]));
+        double zb = g.barrelZ.empty() ? 0 : g.barrelZ[0], angB = std::atan2(u.y, u.x) / DEG;
+        bool lock = g.holdOpen && ak != SWING && ak != BOLT;
+        bool stays = lock || ak == SWING;   // (left open by a catch, or swung open; else the working hand holds it open)
+        M.takeAction(worker, ak);
+        M.openAction(worker, ak, lock ? "lockback" : nullptr);
+        int R2 = 1;   // the hand that runs the rod
+        if (stays) {
+            M.grip(worker) = false; M.cur.turn = -1;
+            HandHold off = M.hand(worker); off.dz += 20; M.opened(worker, off, 0.4); M.hand(worker) = off; M.key(0.1);
+            if (worker == 0) M.backToHold(0);
+        } else R2 = worker == 1 ? 0 : 1;
+        M.leaveHold(R2);
+        M.lookAt(mz, zb);
+        M.moveTo(R2, M.offGun(R2, pouch->at)); M.holding(R2, "rod+"); M.cur.rod = 0.8; M.key(0.3);
+        double Lr = g.boreLen + 90, run = std::max(1.0, g.boreLen - 4);
+        auto onRod = [&](V2 p) { HandHold h = M.atPoint(R2, g.barrels[0], p, zb + Maker::sideOf(R2) * 16, angB); fistFingers(d, h, Maker::sideOf(R2), 0.85); return h; };
+        double above = std::min(300.0, 0.8 * Lr);
+        M.moveTo(R2, onRod(add(mz, mul(u, above + 8)))); M.holding(R2, "rod-"); M.cur.rod = (above + 8) / Lr; M.key(0.2);
+        M.holding(R2, "rodbore"); M.cur.rodCh = 0; M.cur.rod = 0; M.hand(R2) = onRod(add(mz, mul(u, above))); M.key(0.06);
+        double in = 0; int guard = 0;
+        while (in < run - 0.5 && guard++ < 40) {
+            double push = std::min(run - in, above - 45);
+            if (push < 12) { above = std::min(300.0, Lr - in - 20); M.hand(R2) = onRod(add(mz, mul(u, above))); M.key(0.16); continue; }
+            in += push; above -= push;
+            M.cur.rod = in / run; M.hand(R2) = onRod(add(mz, mul(u, above))); M.key(0.12 + push / 500, in >= run - 0.5 ? "unsquib" : nullptr);
+        }
+        while (in > 0.5 && guard++ < 80) {
+            if (above > 120) { above = 45; M.hand(R2) = onRod(add(mz, mul(u, above))); M.key(0.15); }
+            double pull = std::min(in, 380.0);
+            in -= pull; above += pull;
+            M.cur.rod = in / run; M.hand(R2) = onRod(add(mz, mul(u, above))); M.key(0.1 + pull / 900);
+        }
+        M.holding(R2, "rod-"); M.cur.rod = std::clamp(above / Lr, 0.0, 1.0); M.key(0.03);
+        M.moveTo(R2, M.offGun(R2, pouch->at)); M.holding(R2, ""); M.cur.rod = -1; M.key(0.15);
+        M.lookAway();
+        if (stays) M.retakeOpen(worker, ak, lock ? "release" : nullptr);
+        M.closeAction(worker, ak, ak == RACK);
+        M.backToHold(worker);
+        M.backToHold(R2);
         break;
     }
     case PRESS: {
@@ -830,7 +1664,7 @@ std::string describe(const Design& d, const Gun& g, const std::string& slot) {
     if (P.kind < 0) {
         if (slot == "reload" || slot == "reload_empty") {
             if (g.muzzleLoaded) return "Loaded from the muzzle: R goes through the loading steps.";
-            if (g.cylinder) return "A revolving cylinder: R fills its chambers (no hand move for it yet).";
+            if (g.cylinder) return "A revolving cylinder: R fills its chambers.";
             return "Nothing to reload by hand: it has no action to open.";
         }
         if (slot == "work_action" || slot == "clear_jam") return "Nothing to work: this gun has no moving breech.";
@@ -845,6 +1679,17 @@ std::string describe(const Design& d, const Gun& g, const std::string& slot) {
     }
     if ((P.kind == RACK || P.kind == PULL || P.kind == BOLT) && g.stroke > 0) s += fmt(" (It comes back %.0f mm.)", g.stroke);
     if (P.kind == BOLT && g.turnDeg > 0) s += fmt(" (The handle lifts %.0f degrees.)", g.turnDeg);
+    // (0.10.41) what the new moves will do with this gun
+    if (P.kind == CYL) s += g.cylN > 0 ? fmt(" (%d chambers.)", g.cylN) : "";
+    if ((P.kind == FRONT || P.kind == MUZZLE) && !g.loadSteps.empty()) {
+        double t = 0;
+        for (auto& st : g.loadSteps) t += st.dur;
+        s += fmt(" (%d steps, at least %.0f seconds.)", (int)g.loadSteps.size(), t);
+    }
+    if (P.kind == MUZZLE && g.pan) s += " The pan is primed from the flask (or the paper cartridge) before the ball goes down.";
+    if (P.kind == BELT && !g.cover.empty()) s += " The cover is lifted first.";
+    if ((P.kind == MAG || P.kind == CLEAR) && !g.magRelease.empty()) s += " The firing thumb presses the magazine catch.";
+    if (P.kind == MAG && slot == "reload_empty" && !g.slideStop.empty() && g.holdOpen) s += " The thumb drops the slide with its stop.";
     return s;
 }
 

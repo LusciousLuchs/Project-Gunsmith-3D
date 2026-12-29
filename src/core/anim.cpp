@@ -166,6 +166,37 @@ AnimHands animAt(const Design& d, const Animation& a, double t) {
         }
     }
     if (!(o.gripF || o.gripS)) o.turn = -1;
+    // (0.10.41) the rest: what's held (the latest key so far), and eased from key to key (from nothing at the start,
+    // back to nothing at the end): the ramrod's depth, the cylinder swung out, the eyes' point, a thumb's press
+    {
+        size_t n = a.keys.size(), i = 0;   // keys[i - 1] is the latest at or before t (0: none yet)
+        while (i < n && a.keys[i].t <= t + 1e-9) i++;
+        if (i > 0 && t <= a.keys.back().t + 1e-9) for (int k = 0; k < 2; k++) o.hold[k] = a.keys[i - 1].hold[k];
+        const AnimKey* A0 = i > 0 ? &a.keys[i - 1] : nullptr;
+        const AnimKey* A1 = i < n ? &a.keys[i] : nullptr;
+        double t0 = A0 ? A0->t : 0, t1 = A1 ? A1->t : end;
+        double u = smooth(std::clamp((t - t0) / std::max(1e-6, t1 - t0), 0.0, 1.0));
+        auto mix = [&](double v0, double v1) { return v0 + (v1 - v0) * u; };
+        o.cylOut = mix(A0 ? A0->cylOut : 0, A1 ? A1->cylOut : 0);
+        double r0 = A0 ? A0->rod : -1, r1 = A1 ? A1->rod : -1;
+        if (r0 >= 0 && r1 >= 0) { o.rod = mix(r0, r1); o.rodCh = A0->rodCh; }
+        else if (r0 >= 0) { o.rod = r0; o.rodCh = A0->rodCh; }
+        double w0 = A0 ? A0->look[3] : 0, w1 = A1 ? A1->look[3] : 0;
+        o.look[3] = mix(w0, w1);
+        for (int q = 0; q < 3; q++) {
+            double p0 = A0 ? A0->look[q] : 0, p1 = A1 ? A1->look[q] : 0;
+            o.look[q] = w0 > 0 && w1 > 0 ? mix(p0, p1) : w1 > 0 ? p1 : p0;
+        }
+        for (int k = 0; k < 2; k++) {
+            double th = mix(A0 ? A0->thumb[k] : 0, A1 ? A1->thumb[k] : 0);
+            if (std::fabs(th) < 0.05) continue;
+            HandHold& h = k == 0 ? o.firing : o.support;
+            if (!h.on) continue;
+            if (!h.digitsSet) { digitsOf(h, k == 0 ? "firing" : "support", h.digits, &d); h.digitsSet = true; }
+            h.digits[DIGIT_THUMB].bend[1] += th * 0.6; h.digits[DIGIT_THUMB].bend[2] += th * 0.8;
+            clampDigit(DIGIT_THUMB, h.digits[DIGIT_THUMB]);
+        }
+    }
     // the gun: from the hold, through every key (a curve, like the hands), back to the hold
     {
         std::vector<double> times{0};

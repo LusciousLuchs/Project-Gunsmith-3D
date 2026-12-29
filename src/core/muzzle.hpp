@@ -87,6 +87,10 @@ void tick(sim::Sim& S, double dt);          // (sim::run calls it)
 double hangTime(sim::Sim& S);               // (0.10.34) this pull: how long the pan's flash takes to reach the charge (s)
 void cylinderShot(sim::Sim& S);             // (0.10.34) a front-loaded cylinder fired: maybe the chamber beside it too
 double ramrod(const sim::Sim& S, int& chamber);   // the ramrod's tip down the bore, 0 muzzle .. 1 home (< 0: not in use)
+// (0.10.41) one loading step done at once, by a hand in a move (core moves.cpp): "powder", "ball", "paper", "ram", "cap",
+// "cock", "flint", "pull" for a chamber, or a cylinder's chamber (cyl >= 0)
+void doStep(sim::Sim& S, const std::string& step, int chamber, int cyl = -1);
+int stepFromName(const std::string& step);   // -1 if none
 void loadNow(sim::Sim& S);                  // everything loaded, rammed, capped and cocked at once (the reliability test)
 bool cock(sim::Sim& S);                     // the built-in hammer drawn back by the thumb; false if it isn't cocked that way
 std::string state(const sim::Sim& S, int k);   // what's down this bore, in words

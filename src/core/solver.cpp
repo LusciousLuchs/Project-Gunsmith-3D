@@ -243,6 +243,96 @@ int cylinderReload(Sim& S) {
     useChamber(S, was);
     return added;
 }
+// (0.10.41) the hands at work on the cylinder (core moves.cpp: swung out, the ejector pushed, rounds put in one by one)
+int cylinderState(const Sim& S, int j) {
+    if (!hasCylinder(S) || j < 0 || j >= (int)S.cyl.size()) return 0;
+    if (j != S.cylAt) return S.cyl[j];
+    const bool ch = S.cur == 0 ? S.chambered : S.chambers[0].chambered, sp = S.cur == 0 ? S.spent : S.chambers[0].spent;
+    return ch ? 1 : sp ? 2 : 0;
+}
+void setCylinderState(Sim& S, int j, int st) {
+    if (!hasCylinder(S) || j < 0 || j >= (int)S.cyl.size()) return;
+    if (j != S.cylAt) { S.cyl[j] = st; return; }
+    int was = S.cur;
+    useChamber(S, 0);
+    S.chambered = st == 1; S.spent = st == 2; S.gripped = false; S.inTransit = false;
+    useChamber(S, was);
+}
+CylGeo cylinderGeo(const Design& d) {
+    CylGeo g;
+    const BreechDef& br = d.breech;
+    int ci = d.bodyIndex(br.chamber);
+    if (!br.on || !br.cylinder.on || !br.hasFace || ci < 0) return g;
+    const BodyDef& cb = d.bodies[ci];
+    carve::RoundAxis ax = carve::roundAxis(cb);
+    g.u = ax.dir;
+    double t = (br.face.x - ax.o.x) * g.u.x + (br.face.y - ax.o.y) * g.u.y;
+    g.foot = {ax.o.x + g.u.x * t, ax.o.y + g.u.y * t};
+    g.r = std::hypot(br.face.x - g.foot.x, br.face.y - g.foot.y);
+    double lo = 1e18, hi = -1e18;
+    for (auto& p : cb.pts) {
+        double rx = p.x - g.foot.x, ry = p.y - g.foot.y, a = rx * g.u.x + ry * g.u.y;
+        g.outR = std::max(g.outR, std::fabs(-rx * g.u.y + ry * g.u.x));
+        lo = std::min(lo, a); hi = std::max(hi, a);
+    }
+    if (g.outR < g.r + 1) g.outR = g.r * 1.6 + 2;
+    g.back = lo; g.front = hi; g.z = cb.z;
+    V2 up{g.u.y, -g.u.x};   // (design y runs down)
+    g.crane = {g.foot.x - up.x * g.outR * 1.05, g.foot.y - up.y * g.outR * 1.05};
+    g.craneZ = g.z - g.outR * 0.15;
+    g.ok = true;
+    return g;
+}
+HV cylinderSwung(const CylGeo& g, HV p, double out) {
+    if (!g.ok || out <= 0) return p;
+    V2 up{g.u.y, -g.u.x};
+    double rx = p.x - g.crane.x, ry = p.y - g.crane.y, rz = p.z - g.craneZ;
+    double a = rx * g.u.x + ry * g.u.y, b = rx * up.x + ry * up.y, c = rz;
+    double ph = CRANE_DEG * std::clamp(out, 0.0, 1.0) * 3.14159265358979 / 180, cs = std::cos(ph), sn = std::sin(ph);
+    double b2 = b * cs + c * sn, c2 = -b * sn + c * cs;   // (up goes over to the left)
+    return {g.crane.x + g.u.x * a + up.x * b2, g.crane.y + g.u.y * a + up.y * b2, g.craneZ + c2};
+}
+// where chamber j's case head sits now (design mm, and its depth): swung out with the cylinder, or (in the frame) out of
+// the loading gate on the right
+static bool cylinderChamberAt(const Sim& S, int j, V2& head, double& z, V2& u) {
+    CylGeo g = cylinderGeo(S.design);
+    if (!g.ok || S.cyl.empty()) return false;
+    u = g.u;
+    const BreechDef& br = S.design.breech;
+    double th = (j - S.cylAt) * 2 * 3.14159265358979 / (double)S.cyl.size();
+    V2 rad{br.face.x - g.foot.x, br.face.y - g.foot.y};
+    HV p{g.foot.x + rad.x * std::cos(th), g.foot.y + rad.y * std::cos(th), g.z + g.r * std::sin(th)};
+    if (S.cylOpen > 0.3) { HV q = cylinderSwung(g, p, S.cylOpen); head = {q.x, q.y}; z = q.z; }
+    else { head = {br.face.x, br.face.y}; z = g.z + g.outR + 6; }
+    return true;
+}
+int cylinderEject(Sim& S, bool all, int only) {
+    if (!hasCylinder(S)) return 0;
+    int n = 0;
+    for (int j = 0; j < (int)S.cyl.size(); j++) {
+        if (only >= 0 && j != only) continue;
+        int st = cylinderState(S, j);
+        if (st == 0 || (st == 1 && !all)) continue;
+        setCylinderState(S, j, 0);
+        n++;
+        V2 head, u; double z;
+        if (!cylinderChamberAt(S, j, head, z, u)) continue;
+        const Cartridge& c = S.design.breech.cart;
+        if (st == 2 && c.burnsAway()) continue;   // (nothing left of a load that burns away)
+        double back = std::min(c.caseLen, 20.0) * 0.7;   // (pushed out behind the cylinder by the star)
+        spawnLoose(S, {head.x - u.x * back, head.y - u.y * back}, st == 2, z, -u.x * 0.4, -u.y * 0.4);
+    }
+    return n;
+}
+bool cylinderPut(Sim& S) {
+    if (!hasCylinder(S)) return false;
+    int n = (int)S.cyl.size();
+    for (int k = 0; k < n; k++) {
+        int j = (S.cylAt + k) % n;
+        if (cylinderState(S, j) == 0) { setCylinderState(S, j, 1); S.events.push_back({Ev::MagLoaded, S.t}); return true; }
+    }
+    return false;
+}
 // the part that turns it: one chamber each time it has moved its stroke (it turns as the hammer comes back), ready
 // again once it has come most of the way home
 static void cylinderStep(Sim& S) {
@@ -288,6 +378,7 @@ static void fireChamber(Sim& S) {  // the chamber that's swapped in goes off
 // nipple (no cap: a click; a cap and nothing to light, or a cap that fails: just the cap's pop). True if it fired.
 static bool strike(Sim& S) {
     if (!S.wrecked.empty()) return false;   // (0.10.31) broken: nothing happens until it's mended
+    if (S.cylOpen > 0.05) return false;     // (0.10.41) the cylinder's swung out: the hammer falls on nothing
     if (muzzle::needsCap(S, S.cur)) {
         int ci = muzzle::capIndex(S, S.cur);
         if (ci < 0 || ci >= (int)S.capped.size() || !S.capped[ci]) { S.events.push_back({Ev::Click, S.t}); return false; }
@@ -2247,8 +2338,14 @@ static void animTick(Sim& S) {
     if (S.stripClock >= 0) {}   // (0.10.20) a clip being stripped on its own: the hands hold the action open till it's done
     else if (lag && S.animWait < 1.0) S.animWait += H;
     else { S.animT += H; if (!lag) S.animWait = 0; }
-    while (S.animKeysDone < a.keys.size() && a.keys[S.animKeysDone].t <= S.animT) {   // a key passed: its event
-        const std::string& ev = a.keys[S.animKeysDone].event;
+    while (S.animKeysDone < a.keys.size() && a.keys[S.animKeysDone].t <= S.animT) {   // a key passed: its events
+      const std::string& evs = a.keys[S.animKeysDone].event;
+      for (size_t from = 0; from <= evs.size();) {   // (0.10.41: several, split by ';')
+        size_t to = evs.find(';', from);
+        if (to == std::string::npos) to = evs.size();
+        const std::string ev = evs.substr(from, to - from);
+        from = to + 1;
+        if (ev.empty() && !evs.empty()) continue;
         Joint* J = magwell(S);
         if (ev != "strip" && S.stripClock < 0) stripTo(S, 1e18);   // (a stripping still going finishes at the next key)
         if (ev == "dropmag") dropMagazine(S);
@@ -2275,6 +2372,43 @@ static void animTick(Sim& S) {
                 for (int q = 0; q < n; q++) S.events.push_back({Ev::MagLoaded, S.t});
             } else handLoad(S);
         }
+        // (0.10.41) the cylinder: the ejector punched (fired cases, or everything), a round put in, all filled, turned one
+        else if (ev == "eject") cylinderEject(S, false);
+        else if (ev == "ejectall") cylinderEject(S, true);
+        else if (ev == "ejectone") cylinderEject(S, true, S.cylAt);
+        else if (ev == "cylround") cylinderPut(S);
+        else if (ev == "cylfill") { while (cylinderPut(S)) {} }
+        else if (ev == "cylturn") cylinderIndex(S);
+        // loading from the muzzle, a step at a time: "ml:<step>[:<chamber>[:<cylinder's chamber>]]"
+        else if (ev.rfind("ml:", 0) == 0) {
+            std::string rest = ev.substr(3), step = rest.substr(0, rest.find(':'));
+            int k = 0, c = -1;
+            size_t p1 = rest.find(':');
+            if (p1 != std::string::npos) {
+                k = std::atoi(rest.c_str() + p1 + 1);
+                size_t p2 = rest.find(':', p1 + 1);
+                if (p2 != std::string::npos) c = std::atoi(rest.c_str() + p2 + 1);
+            }
+            muzzle::doStep(S, step, k, c);
+        }
+        // a control pressed by a finger or thumb (the drawn magazine catch, the slide stop), and let go
+        else if (ev.rfind("press:", 0) == 0) setKey(S, ev.substr(6), true);
+        else if (ev.rfind("unpress:", 0) == 0) setKey(S, ev.substr(8), false);
+        // a hand sweeping the port: a case or round caught in the action is knocked up and out
+        else if (ev == "knock") {
+            for (auto& b : S.bodies) {
+                if (b.gone || !b.isRound || b.rs != RS::Free || b.root) continue;
+                b.vx = -1.2; b.vy = -2.6; b.w = 30; b.thrown = true; b.idle = 0;
+            }
+            if (ammo::knockOut(S)) S.events.push_back({Ev::Eject, S.t});
+        }
+        // a rod run down the bore: a bullet stuck in it pushed back out, a case stuck in the chamber knocked out
+        else if (ev == "unsquib") {
+            if (S.boreBlocked) S.notices.push_back("The stuck bullet was pushed back out of the bore.");
+            ammo::clearBore(S);
+            if (ammo::knockOut(S)) S.events.push_back({Ev::Eject, S.t});
+        }
+      }
         S.animKeysDone++;
     }
     if (S.stripClock < 0) stripTo(S, S.animT);
@@ -2286,9 +2420,17 @@ static void animTick(Sim& S) {
         }
         S.animT = -1; for (auto& h : S.animHand) h.on = false;
         if (S.animTurning) { S.rollHand.on = false; S.animTurning = false; }
+        S.animRod = -1; S.cylOpen = 0;
         return;
     }
     AnimHands hs = animAt(S.design, a, S.animT);
+    // (0.10.41) the ramrod in the bore (not while a hand carries it), the cylinder swung out
+    {
+        bool carried = false;
+        for (auto& h : hs.hold) if (h.rfind("rod", 0) == 0 && h != "rodbore") carried = true;
+        S.animRod = carried ? -1 : hs.rod; S.animRodCh = hs.rodCh;
+        S.cylOpen = hasCylinder(S) ? std::clamp(hs.cylOut, 0.0, 1.0) : 0;
+    }
     for (int k = 0; k < 2; k++) {
         const HandHold& h = k == 0 ? hs.firing : hs.support;
         bool grip = (k == 0 ? hs.gripF : hs.gripS) && h.on;

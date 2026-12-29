@@ -2,6 +2,7 @@
 #include "app/app.hpp"
 #include "muzzle.hpp"
 #include "ammo.hpp"
+#include "moves.hpp"
 #include "app/reltest.hpp"
 #include "app/perf.hpp"
 #include "reliability.hpp"
@@ -119,8 +120,15 @@ void workAction() {
         else { muzzle::cock(*A.S); toast("Hammer cocked."); if (SFX.ok && A.sound) PlaySound(SFX.click); }
         return;
     }
-    if (ammo::knockOut(*A.S)) toast("The case was stuck in the chamber: you prised it out.");   // (0.10.31) the claw had torn off its rim
     A.S->design.moves = A.design.moves;   // (the player's changes to the move, made since the sim was built)
+    // (0.10.41) jammed (or a bullet stuck in the bore): the drill for it, made for this gun (tap and rack, sweep the
+    // stovepipe, lock-strip-rack, push it home, a rod down the bore)
+    if ((A.S->malf != sim::Malf::None || A.S->boreBlocked) && sim::playAnim(*A.S, "clear_jam")) {
+        A.running = true;
+        if (!A.S->anim.keys.empty()) toast(TextFormat("Clearing it: %s.", moves::kindInfo(moves::chosen(A.S->design, moves::read(*A.S), "clear_jam")).name));
+        return;
+    }
+    if (ammo::knockOut(*A.S)) toast("The case was stuck in the chamber: you prised it out.");   // (0.10.31) the claw had torn off its rim
     if (!sim::playAnim(*A.S, "work_action")) { toast("Nothing to work: this gun has no moving breech."); return; }
     A.running = true;   // (a paused bench left it frozen, the slide never racked)
 }

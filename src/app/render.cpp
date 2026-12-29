@@ -94,6 +94,26 @@ static Vector3 cylPoint(const CylGeo& g, V2 designPt, float zc, double turns) {
     return Vector3Add(o, Vector3RotateByAxisAngle(Vector3Subtract(p, o), ax, (float)(turns * 2 * PI / g.n)));
 }
 
+// (0.10.41) a revolver's cylinder swung out on its crane by a move (0..1 of the way out), and the turn as a matrix in the
+// gun's drawing frame: about the crane's line (below and left of the cylinder, along it), out to the left (core
+// solver.cpp cylinderSwung does the same for the physics' cases)
+static double cylOpenNow() {
+    if (A.S && sim::animPlaying(*A.S)) return A.S->cylOpen;
+    AnimHands h;
+    if (A.posing && A.moveShow && moveHandsNow(h)) return h.cylOut;
+    return 0;
+}
+static Matrix cylSwingMatrix(double out) {
+    if (out <= 1e-4) return MatrixIdentity();
+    sim::CylGeo g = sim::cylinderGeo(A.design);
+    if (!g.ok) return MatrixIdentity();
+    int ci = A.design.bodyIndex(A.design.breech.chamber);
+    float bias = ci >= 0 ? bodyZ(ci) - (float)A.design.bodies[ci].z * U : 0;
+    Vector3 P = W3(g.crane, (float)g.craneZ * U + bias), ax = Vector3Normalize(Vector3{(float)g.u.x, -(float)g.u.y, 0});
+    float ph = (float)(sim::CRANE_DEG * std::clamp(out, 0.0, 1.0) * DEG2RAD);
+    return MatrixMultiply(MatrixMultiply(MatrixTranslate(-P.x, -P.y, -P.z), MatrixRotate(ax, -ph)), MatrixTranslate(P.x, P.y, P.z));
+}
+
 // A magazine swung out to the side (BodyDef::sideways): its drawn shape turned a quarter round the top round's line
 // (along the bore), so it sticks out across the gun; identity for any other part
 static Matrix sideSwing(int t) {
@@ -150,6 +170,8 @@ std::vector<RB> renderList() {
             if (A.screen == Screen::Workshop && !partShown(A.design, A.design.bodies[i])) continue;   // (a hidden editor layer)
             V2 c = centroidOf(A.design.bodies[i]);
             Matrix M = poseMatrix((int)i, c.x, c.y, 0, 0);
+            if (A.design.breech.cylinder.on && A.design.bodies[i].id == A.design.breech.chamber)
+                if (double co = cylOpenNow(); co > 1e-4) M = MatrixMultiply(M, cylSwingMatrix(co));   // (Pose > Moves)
             out.push_back({(int)i, M, 0, nullptr});
         }
         return out;
@@ -178,6 +200,7 @@ std::vector<RB> renderList() {
             Vector3 pl{(float)((cg.foot.x - c.x) * U), -(float)((cg.foot.y - c.y) * U), 0}, ax{(float)cg.u.x, -(float)cg.u.y, 0};
             Matrix R = MatrixMultiply(MatrixMultiply(MatrixTranslate(-pl.x, -pl.y, -pl.z), MatrixRotate(Vector3Normalize(ax), -(float)(shown * 2 * PI / cg.n))), MatrixTranslate(pl.x, pl.y, pl.z));
             M = MatrixMultiply(R, M);
+            if (double co = cylOpenNow(); co > 1e-4) M = MatrixMultiply(M, cylSwingMatrix(co));   // (0.10.41) swung out
         }
         if (b.rollParent) {  // a piece of a rotating bolt turns about the bolt's axis, not its own centre
             float ay = (float)(b.axisDy * 1000) * U, az = -(float)(b.axisDz * 1000) * U;
@@ -1615,6 +1638,8 @@ void drawDesignModel(const std::string& key, const Design& d, Matrix M) {
 // (0.10.38) things out of the gun on the range, in the map's metres. A round or an empty case: its middle and its axis
 // (toward the nose). A magazine: `d` holds it alone (part 0) with the gun's breech (for its rounds); W takes its solid
 // (centred on its outline's middle, in the gun's drawing units) into the map.
+// (0.10.41) a round in a hand, in the gun's drawing frame (its head at `head`, pointing along `dir`)
+void drawCartridgeHere(Vector3 head, Vector3 dir, bool caseOnly) { drawCartridgeAt(head, dir, caseOnly); setSurface(0.7f, 0.4f); }
 void drawCartridgeWorld(const Cartridge& c, Vector3 mid, Vector3 axis, bool caseOnly) {
     float s = 0.001f / U;
     double len = caseOnly ? c.caseLen : std::max(c.oal, c.caseLen);
@@ -1984,6 +2009,8 @@ static void drawSceneImpl(bool gunOnly) {
         bool front = muzzle::frontCylinder(D);   // (0.10.34) cap and ball: powder and a ball in each chamber, a cap on each nipple
         Cartridge load = front ? muzzle::cylinderLoad(D) : Cartridge{};
         int nCh = A.S ? (int)A.S->chambers.size() : 0;
+        const Matrix SW = cylSwingMatrix(cylOpenNow());   // (0.10.41) swung out with the cylinder
+        auto cylPoint = [&](const CylGeo& g, V2 p, float zc, double turns) { return Vector3Transform(::cylPoint(g, p, zc, turns), SW); };
         for (int j = 0; j < cyg.n; j++) {
             float zc = bodyZ(cyg.part);   // (the cylinder's own depth: it needn't sit on the gun's middle)
             double turns = j - shown;
@@ -2082,9 +2109,13 @@ static void drawSceneImpl(bool gunOnly) {
             }
             setSurface(0.7f, 0.4f);
         }
-        if (A.S) {   // the ramrod, while it's in use: down the bore from the muzzle and back out
+        if (A.S || (A.posing && A.moveShow)) {   // the ramrod, while it's in use: down the bore from the muzzle and back out
             int k = 0;
-            double depth = muzzle::ramrod(*A.S, k);
+            double depth = -1;
+            AnimHands mh;
+            if (A.S && !(A.posing && A.moveShow && !sim::animPlaying(*A.S))) depth = muzzle::ramrod(*A.S, k);
+            else if (moveHandsNow(mh) && mh.hold[0] == "rodbore") { depth = std::clamp(mh.rod, 0.0, 1.0); k = mh.rodCh; }
+            else if (moveHandsNow(mh) && mh.hold[1] == "rodbore") { depth = std::clamp(mh.rod, 0.0, 1.0); k = mh.rodCh; }
             if (depth >= 0 && k < n) {
                 const std::string& cid = k == 0 ? br.chamber : br.more[k - 1].chamber;
                 int ci = D.bodyIndex(cid);
@@ -2094,7 +2125,7 @@ static void drawSceneImpl(bool gunOnly) {
                     V2 u{(mz.x - face.x) / L, (mz.y - face.y) / L};
                     const auto& bb = D.bodies[ci].barrel;
                     double bore = bb.muzzle() ? bb.bore : br.cart.bulletDia;
-                    double powder = A.S->design.breech.cart.caseLen;   // (the ball sits on the powder)
+                    double powder = (A.S ? A.S->design.breech.cart : br.cart).caseLen;   // (the ball sits on the powder)
                     double in = depth * std::max(0.0, L - powder - bore), rod = L + 90;
                     V2 t = {mz.x - u.x * in, mz.y - u.y * in}, e = {t.x + u.x * rod, t.y + u.y * rod};
                     float zc = bodyZ(ci);

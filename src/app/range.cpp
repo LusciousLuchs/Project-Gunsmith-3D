@@ -1058,12 +1058,18 @@ void reload() {
     if (R.reserve <= 0) { toast("Out of ammunition: find an ammo box."); return; }
     auto& S = *A.S;
     if (muzzle::anyMuzzle(S)) {   // (0.10.2) loaded from the muzzle, step by step: a load from the reserve for each empty bore
-        if (muzzle::busy(S)) return;
+        if (muzzle::busy(S) || sim::animPlaying(S)) return;
         int loads = muzzle::reload(S);
-        if (loads < 0) toast("It's loaded, capped and cocked.");
-        else R.reserve = std::max(0, R.reserve - loads);
+        if (loads < 0) { toast("It's loaded, capped and cocked."); return; }
+        R.reserve = std::max(0, R.reserve - loads);
+        // (0.10.41) loaded by the hands: the gun stood up, powder, ball, the ramrod, the cap, the hammer back
+        auto steps = S.loading;
+        S.loading.clear(); S.loadT = 0;
+        S.design.moves = A.design.moves;
+        if (!sim::playAnim(S, "reload")) S.loading = steps;   // (no move for it: the steps on their own clock)
         return;
     }
+    if (sim::hasCylinder(S) && sim::chamberedCount(S) >= (int)S.cyl.size()) { toast("It's loaded."); return; }
     // (0.10.36) the hands' reload move, made for this gun (core moves.hpp): a magazine change, a stripper clip, rounds
     // pushed in one by one (each paid from the reserve as it goes in)
     S.design.moves = A.design.moves;
@@ -2785,6 +2791,25 @@ void rangeRender() {
     R.lagPitch += std::sin(R.t * 1.7 + 1) * sway * 0.015;
     Camera3D cam{};
     cam.position = rv(eye); cam.target = rv(eye + f); cam.up = rv(up); cam.fovy = CFG.fov - 12 * R.aim; cam.projection = CAMERA_PERSPECTIVE;
+    float skyPitch = (float)R.pl.pitch;
+    if (A.S && R.cur >= 0 && sim::animPlaying(*A.S)) {   // (0.10.41) a move's look: your eyes go part way down to the work
+        static float lookK = 0;   // (eased, so the view doesn't snap when a move starts or ends)
+        AnimHands h = sim::animHandsNow(*A.S);
+        lookK += ((float)std::clamp(h.look[3], 0.0, 1.0) - lookK) * std::min(1.f, GetFrameTime() * 6);
+        if (lookK > 0.01f) {
+            Vector3 p = Vector3Transform(W3({h.look[0], h.look[1]}, (float)(h.look[2] * U)), R.G), e = rv(eye), f0 = rv(f);
+            Vector3 d = Vector3Normalize(Vector3Subtract(p, e)), ax = Vector3CrossProduct(f0, d);
+            float ang = std::acos(std::clamp(Vector3DotProduct(d, f0), -1.f, 1.f));
+            if (ang > 1e-3f && Vector3Length(ax) > 1e-5f) {
+                ax = Vector3Normalize(ax);
+                float turn = std::min(ang * 0.45f, 25 * DEG2RAD) * lookK;
+                Vector3 nf = Vector3RotateByAxisAngle(f0, ax, turn);
+                cam.target = Vector3Add(e, nf);
+                cam.up = Vector3RotateByAxisAngle(cam.up, ax, turn);
+                skyPitch = std::asin(std::clamp(nf.y, -1.f, 1.f));
+            }
+        }
+    }
     {   // sun shadows round where you are, reaching out ahead of you
         V3 ahead = gmap::norm(V3{f.x, 0, f.z});
         mapShadowPass(R.map.look, rv(eye + ahead * 25), shadowCasters);
@@ -2792,7 +2817,7 @@ void rangeRender() {
     renderScopePicture(up);   // (with last frame's gun: before this frame's view)
     A.cam = cam;
     float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
-    mapDrawSky(R.map.look, 0, 0, W, H, (float)R.pl.pitch, cam.fovy);
+    mapDrawSky(R.map.look, 0, 0, W, H, skyPitch, cam.fovy);
     {   // a wall (or a shut door) closer than the gun reaches: it backs off, then tips up out of the way
         V3 rt = gmap::norm(gmap::cross(f, up));
         double d = 1e9;

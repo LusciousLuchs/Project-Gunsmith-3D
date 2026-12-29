@@ -89,6 +89,16 @@ bool viewGun(double g[6]) {
     for (int q = 0; q < 6; q++) g[q] = h.gun[q];
     return gunMoved(g);
 }
+// (0.10.41) the move's hands now (what they hold, the ramrod, the cylinder swung out, where the eyes look): playing on
+// the gun, or shown in Pose > Moves; false: no move
+bool moveHandsNow(AnimHands& h) {
+    if (A.S && sim::animPlaying(*A.S)) { h = sim::animHandsNow(*A.S); return true; }
+    if (A.posing && A.moveShow) {
+        const Animation& an = moveShownAnim();
+        if (!an.keys.empty()) { h = animAt(A.design, an, A.moveT); return true; }
+    }
+    return false;
+}
 // the move as a matrix in the gun's drawing frame: turned about `pivot` (drawing units), then shifted
 Matrix gunMoveMatrix(const double g[6], Vector3 pivot) {
     Matrix R = MatrixMultiply(MatrixMultiply(MatrixRotateX((float)(g[5] * DEG2RAD)), MatrixRotateZ((float)(g[3] * DEG2RAD))), MatrixRotateY((float)(-g[4] * DEG2RAD)));
@@ -720,6 +730,130 @@ static void drawHeldMag(const HandGeo& g) {
     Matrix W = MatrixMultiply(MatrixMultiply(poseGunMatrix(), MatrixInvert(toM(seatF))), toM(g.f));
     drawLooseMagazine(key, mini, W, std::max(0, mb->magCap));
 }
+// (0.10.41) what a move puts in a hand (AnimKey::hold): the flask, a paper cartridge, a ball, a cap, rounds, a
+// speedloader, a belt, the ramrod; drawn in the hand's own frame (x along the fingers, z from the index to the pinky)
+static void drawHeldThing(const HandGeo& g, const AnimHands& H, int k) {
+    const std::string& what = H.hold[k];
+    if (!g.on || what.empty() || what == "rodbore") return;   // (down the bore: render.cpp draws it there)
+    const moves::Gun& G = movesGun();
+    const Cartridge& c = A.design.breech.cart;
+    auto dirOf = [](Vector3 v) { return Vector3Normalize(v); };
+    Vector3 X = dirOf(g.f.x), Z = dirOf(g.f.z);
+    HV th{0, 0, 0}, ix{0, 0, 0};
+    int got = 0;
+    for (auto& b : g.bones) {
+        if (b.digit == DIGIT_THUMB && b.seg == 2) { th = b.b; got |= 1; }
+        if (b.digit == DIGIT_INDEX && b.seg == 2) { ix = b.b; got |= 2; }
+    }
+    Vector3 pinch = got == 3 ? Vector3Lerp(handPt(g.f, th), handPt(g.f, ix), 0.5f) : handPt(g.f, {60, 20, -10});
+    auto fist = [&](double r) { return handPt(g.f, {12, 12 + r, 0}); };   // (the middle of something held in the fist)
+    // the bore's way in the drawing (face to muzzle), and the gun's down
+    Vector3 o = gunPt({0, 0}, 0), fwd{1, 0, 0}, down{0, -1, 0};
+    {
+        const auto& br = A.design.breech;
+        V2 dir{1, 0};
+        if (br.on && br.hasFace && br.hasMuzzle) {
+            double dx = br.muzzle.x - br.face.x, dy = br.muzzle.y - br.face.y, l = std::hypot(dx, dy);
+            if (l > 1) dir = {dx / l, dy / l};
+        }
+        fwd = dirOf(Vector3Subtract(gunPt({dir.x * 100, dir.y * 100}, 0), o));
+        down = Vector3Subtract(gunPt({-dir.y * 100, dir.x * 100}, 0), o);
+        down = dirOf(Vector3Subtract(down, Vector3Scale(fwd, Vector3DotProduct(down, fwd))));
+        if (Vector3DotProduct(down, Vector3Subtract(gunPt({0, 100}, 0), o)) < 0) down = Vector3Negate(down);
+    }
+    auto at = [](Vector3 p, Vector3 d, float mm) { return Vector3Add(p, Vector3Scale(d, mm * U)); };
+    const double bore = std::max(4.0, G.boreDia);
+    if (what == "flask") {   // a copper powder flask in the fist, its brass spout up past the thumb
+        Vector3 m = fist(22);
+        setSurface(0.9f, 0.38f);
+        drawCyl(at(m, Z, -30), at(m, Z, 34), 22 * U, Color{168, 102, 58, 255});
+        drawSphereLit(at(m, Z, 34), 23 * U, Color{168, 102, 58, 255});
+        drawCyl(at(m, Z, -30), at(m, Z, -38), 14 * U, Color{196, 160, 92, 255});
+        drawCyl(at(m, Z, -38), at(m, Z, -72), 4.5f * U, Color{196, 160, 92, 255});
+        setSurface(0.7f, 0.4f);
+    } else if (what == "paper") {   // a paper cartridge between thumb and finger, along the fingers
+        setSpecular(0.15f);
+        drawCyl(at(pinch, X, -18), at(pinch, X, 40), (float)(bore / 2 + 0.8) * U, Color{226, 214, 186, 255});
+        setSurface(0.7f, 0.4f);
+    } else if (what == "ball") {   // a lead ball pinched
+        setSurface(0.6f, 0.55f);
+        drawSphereLit(at(pinch, X, (float)(bore / 2)), (float)(bore / 2) * U, Color{120, 122, 128, 255});
+        setSurface(0.7f, 0.4f);
+    } else if (what == "cap") {   // a percussion cap on the thumb's tip
+        setSurface(0.9f, 0.35f);
+        drawCyl(at(pinch, X, 1), at(pinch, X, 5), 3 * U, Color{176, 104, 62, 255});
+        setSurface(0.7f, 0.4f);
+    } else if (what == "round" || what == "rounds") {   // by the rim, the bullet away from the palm
+        int n = what == "rounds" ? 2 : 1;
+        for (int q = 0; q < n; q++) {
+            float side = n == 1 ? 0.f : (q - 0.5f) * (float)(c.rimDia * 1.08);
+            drawCartridgeHere(at(at(pinch, X, -4), Z, side), X, false);
+        }
+    } else if (what == "speedloader") {   // the rounds round a dark disc, held by its knob, pointing along the fingers
+        int n = std::max(2, G.cylN);
+        double rr = G.cylR > 1 ? G.cylR : c.rimDia;
+        Vector3 Y = Vector3Normalize(Vector3CrossProduct(Z, X)), Zp = Vector3CrossProduct(X, Y);
+        Vector3 back = at(pinch, X, 6), face = at(back, X, 10);
+        setSurface(0.3f, 0.5f);
+        drawCyl(at(pinch, X, -6), back, 7 * U, Color{48, 48, 52, 255});
+        drawCyl(back, face, (float)(rr + c.rimDia * 0.5 + 1.5) * U, Color{40, 40, 44, 255});
+        for (int j = 0; j < n; j++) {
+            double a = 2 * PI * j / n;
+            Vector3 p = Vector3Add(face, Vector3Add(Vector3Scale(Y, (float)(std::cos(a) * rr) * U), Vector3Scale(Zp, (float)(std::sin(a) * rr) * U)));
+            drawCartridgeHere(p, X, false);
+        }
+        setSurface(0.7f, 0.4f);
+    } else if (what == "belt") {   // a length of belt hanging from the fingers, rounds side by side, links between
+        double pitch = c.rimDia * 1.25;
+        Vector3 top = at(pinch, fwd, -(float)(c.caseLen * 0.35));
+        for (int i = 0; i < 9; i++) {
+            Vector3 head = at(top, down, (float)(i * pitch));
+            drawCartridgeHere(head, fwd, false);
+            if (i < 8) {
+                setSurface(0.6f, 0.5f);
+                drawCyl(at(head, fwd, (float)(c.caseLen * 0.3)), at(at(head, down, (float)pitch), fwd, (float)(c.caseLen * 0.3)), 1.3f * U, Color{70, 70, 74, 255});
+            }
+        }
+        setSurface(0.7f, 0.4f);
+    } else if (what.rfind("rod", 0) == 0) {   // the ramrod (rod+ tip toward the muzzle, rod- tip down into it, rodx across)
+        int ch = std::clamp(H.rodCh, 0, (int)std::max<size_t>(1, G.faces.size()) - 1);
+        double L = ch < (int)G.faces.size() && ch < (int)G.muzzles.size() ? std::hypot(G.muzzles[ch].x - G.faces[ch].x, G.muzzles[ch].y - G.faces[ch].y) : G.boreLen;
+        double Lr = std::max(120.0, L + 90), f = std::clamp(H.rod < 0 ? 0.5 : H.rod, 0.0, 1.0);
+        double rr = bore * 0.42 / 2;
+        Vector3 grip = fist(rr), d = what == "rodx" ? Z : what == "rod-" ? Vector3Negate(fwd) : fwd;
+        Vector3 tip = at(grip, d, (float)(f * Lr)), tail = at(tip, d, -(float)Lr);
+        setSurface(0.75f, 0.4f);
+        drawCyl(tail, tip, (float)rr * U, Color{150, 152, 158, 255});
+        drawCyl(at(tip, d, -8), tip, (float)(bore * 0.86 / 2) * U, Color{170, 160, 140, 255});
+        setSurface(0.7f, 0.4f);
+    }
+}
+static void drawHeldThings(const HandGeo& g, int side) {
+    AnimHands H;
+    if (!g.on || !moveHandsNow(H)) return;
+    drawHeldThing(g, H, side);
+}
+// (0.10.41) the head turned to the work (a move's look: the magwell, the chamber, the muzzle), up to 70 degrees, the
+// neck taking half; the turn about the given point (world), as a matrix applied after a head bone's own; identity
+// when it isn't looking
+static bool lookTurn(Vector3 eye, Vector3 gaze, Vector3& ax, float& T) {
+    static const bool off = std::getenv("GUNSMITH_NOLOOK") != nullptr;   // (screenshots: the head kept still, to compare)
+    AnimHands H;
+    if (off || !moveHandsNow(H) || H.look[3] < 0.01) return false;
+    Vector3 p = gunPt({H.look[0], H.look[1]}, H.look[2]);
+    Vector3 d = Vector3Normalize(Vector3Subtract(p, eye)), g0 = Vector3Normalize(gaze);
+    float ang = std::acos(std::clamp(Vector3DotProduct(g0, d), -1.f, 1.f));
+    ax = Vector3CrossProduct(g0, d);
+    if (ang < 1e-3f || Vector3Length(ax) < 1e-5f) return false;
+    ax = Vector3Normalize(ax);
+    T = std::min(ang, 70 * DEG2RAD) * (float)std::clamp(H.look[3], 0.0, 1.0);
+    if (std::getenv("GUNSMITH_LOOKDBG")) std::printf("look at %.0f %.0f %.0f w %.2f: eye %.1f %.1f %.1f p %.1f %.1f %.1f gaze %.2f %.2f %.2f angle %.1f turn %.1f\n", H.look[0], H.look[1], H.look[2], H.look[3],
+                                                     eye.x, eye.y, eye.z, p.x, p.y, p.z, g0.x, g0.y, g0.z, ang / DEG2RAD, T / DEG2RAD);
+    return true;
+}
+static Matrix turnAbout(Vector3 pivot, Vector3 ax, float a) {
+    return MatrixMultiply(MatrixMultiply(MatrixTranslate(-pivot.x, -pivot.y, -pivot.z), MatrixRotate(ax, a)), MatrixTranslate(pivot.x, pivot.y, pivot.z));
+}
 // (0.10.30) the ground under your character as posed (world y), for the floor: under its feet standing, its knee and
 // foot kneeling, its seat sitting, its hips and chest lying prone; false with the mannequin (it has no legs)
 static bool gPoseFloorOn = false;
@@ -755,6 +889,24 @@ void drawPoseBody() {
             const NpcBoneAt& q = CF.P[i];
             stand.push_back(boneM(charPt(F, CF, q.a), Vector3Scale(charDir(F, CF, q.x), U), Vector3Scale(charDir(F, CF, q.y), U), Vector3Scale(charDir(F, CF, q.z), U)));
         }
+        {   // (0.10.41) looking at the work: the neck turns half way, the head (and all on it) the rest
+            int head = -1, neck = -1;
+            for (int i = 0; i < (int)n.bones.size(); i++) { if (n.bones[i].name == "Head") head = i; if (n.bones[i].name == "Neck") neck = i; }
+            if (head >= 0) {
+                Vector3 hp{stand[head].m12, stand[head].m13, stand[head].m14};
+                Vector3 np = neck >= 0 ? Vector3{stand[neck].m12, stand[neck].m13, stand[neck].m14} : hp;
+                Vector3 ax;
+                float T;
+                if (lookTurn(F.o, F.f, ax, T)) {
+                    Matrix Ln = turnAbout(np, ax, 0.45f * T);
+                    std::vector<char> onHead(n.bones.size(), 0);
+                    for (int i = 0; i < (int)n.bones.size(); i++) onHead[i] = i == head || (n.bones[i].parent >= 0 && n.bones[i].parent < i && onHead[n.bones[i].parent]);
+                    if (neck >= 0) stand[neck] = MatrixMultiply(stand[neck], Ln);
+                    Matrix Lh = MatrixMultiply(Ln, turnAbout(Vector3Transform(hp, Ln), ax, 0.55f * T));
+                    for (int i = 0; i < (int)n.bones.size(); i++) if (onHead[i]) stand[i] = MatrixMultiply(stand[i], Lh);
+                }
+            }
+        }
         Vector3 X = charDir(F, CF, CF.P[0].x), Y = charDir(F, CF, CF.P[0].y), Z = charDir(F, CF, CF.P[0].z);
         handed = Vector3DotProduct(X, Vector3CrossProduct(Y, Z)) >= 0 ? 1.f : -1.f;
         if (handed < 0) rlDisableBackfaceCulling();
@@ -767,19 +919,23 @@ void drawPoseBody() {
     const Matrix MC = standInMove("Chest"), MH = standInMove("Head");
     auto atM = [&](const Matrix& Mv, float f, float u, float r) { return MatrixMultiply(MatrixMultiply(MatrixTranslate(f, u, r), Mv), BM); };
     auto bpM = [&](const Matrix& Mv, float f, float u, float r) { Vector3 v = Vector3Transform({f, u, r}, Mv); return bp(F, v.x, v.y, v.z); };
+    Matrix LOOK = MatrixIdentity();   // (0.10.41) the head turned to the work, about the top of the neck
+    { Vector3 ax; float T; if (lookTurn(F.o, F.f, ax, T)) LOOK = turnAbout(bpM(MH, -86, -45, -32), ax, T); }
+    auto atH = [&](float f, float u, float r) { return MatrixMultiply(atM(MH, f, u, r), LOOK); };
+    auto bpH = [&](float f, float u, float r) { return Vector3Transform(bpM(MH, f, u, r), LOOK); };
     drawMesh(SH.torso, atM(MC, 0, 0, -32), SHIRT);
-    limb(SH.neck, bpM(MH, -86, -45, -32), bpM(MC, -112, -165, -32), SKIN);
-    drawMesh(G.sphere, MatrixMultiply(MatrixScale(88, 110, 76), atM(MH, -90, 4, -32)), SKIN);
-    capsule(bpM(MH, -9, -24, -32), bpM(MH, 9, -44, -32), 10 * U, SKIN);                       // the nose
-    drawSphereLit(bpM(MH, -5, 0, -64), 6 * U, Color{60, 50, 46, 255});                         // the other eye
+    limb(SH.neck, bpH(-86, -45, -32), bpM(MC, -112, -165, -32), SKIN);
+    drawMesh(G.sphere, MatrixMultiply(MatrixScale(88, 110, 76), atH(-90, 4, -32)), SKIN);
+    capsule(bpH(-9, -24, -32), bpH(9, -44, -32), 10 * U, SKIN);                       // the nose
+    drawSphereLit(bpH(-5, 0, -64), 6 * U, Color{60, 50, 46, 255});                         // the other eye
     for (int s = 0; s < 2; s++) {
         float r = s ? 46.f : -110.f, out = s ? 22.f : -22.f;
-        drawCyl(bpM(MH, -98, -8, r), bpM(MH, -98, -8, r + out), 44 * U, MUFF);
-        drawCyl(bpM(MH, -98, -8, r + out * 0.4f), bpM(MH, -98, -8, r + out * 1.05f), 38 * U, MUFF2);
+        drawCyl(bpH(-98, -8, r), bpH(-98, -8, r + out), 44 * U, MUFF);
+        drawCyl(bpH(-98, -8, r + out * 0.4f), bpH(-98, -8, r + out * 1.05f), 38 * U, MUFF2);
     }
     for (int k = 0; k < 8; k++) {   // the headband, over the top of the head
         float a0 = PI * k / 8, a1 = PI * (k + 1) / 8;
-        Vector3 p0 = bpM(MH, -98, 6 + 120 * std::sin(a0), -32 + 98 * std::cos(a0)), p1 = bpM(MH, -98, 6 + 120 * std::sin(a1), -32 + 98 * std::cos(a1));
+        Vector3 p0 = bpH(-98, 6 + 120 * std::sin(a0), -32 + 98 * std::cos(a0)), p1 = bpH(-98, 6 + 120 * std::sin(a1), -32 + 98 * std::cos(a1));
         capsule(p0, p1, 8 * U, MUFF);
     }
     }
@@ -899,6 +1055,7 @@ void drawPoseBody() {
             drawHandSkin(g, SKIN, A.poseHand == side ? A.poseDigit : -1, side, a.e);
         } else drawSphereLit(a.w, 45 * U, SKIN);
         if (side == 1) { drawHeldClip(g, clipShown(), A.S && sim::animPlaying(*A.S) ? sim::clipSlide(*A.S) : -1); drawHeldMag(g); }
+        drawHeldThings(g, side);
     }
     if (CF.ok && CF.n->look.on) { Color red = STRAIN; drawCharacterBody(*CF.n, bodyM, bodyStrain ? &red : nullptr, false); }   // the body, arms reaching (its hands above)
 }
@@ -945,6 +1102,7 @@ void drawFirstPersonArms(Vector3 eye, Vector3 fwd, Vector3 up) {
         limb(SH.fore, a.e, a.w, fore);
         if (!g.on) { drawSphereLit(a.w, 45 * U, hand); continue; }
         if (side == 1) { drawHeldClip(g, clipShown(), A.S && sim::animPlaying(*A.S) ? sim::clipSlide(*A.S) : -1); drawHeldMag(g); }
+        drawHeldThings(g, side);
         drawHandSkin(g, hand, -1, side, a.e);
     }
     gFP = false;

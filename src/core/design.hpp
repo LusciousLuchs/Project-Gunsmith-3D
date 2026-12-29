@@ -628,6 +628,16 @@ struct AnimKey {
     // the gun moved from the hold (brought up to look at it, tipped to see the port): forward, up, toward the gun's
     // right (mm), then raised muzzle, turned right, rolled right (degrees), about the firing hand. All 0: where the hold has it.
     double gun[6] = {0, 0, 0, 0, 0, 0};
+    // (0.10.41) what each hand holds that isn't a part of the gun ([0] firing, [1] support): "" nothing, "flask" a
+    // powder flask, "paper" a paper cartridge, "ball" a ball, "cap" a percussion cap, "rod" the ramrod (out of its
+    // pipes), "round" a cartridge, "rounds" a few, "speedloader" a speedloader of rounds, "belt" a length of belt,
+    // "rodbore" a cleaning rod (squib); held from this key on
+    std::string hold[2];
+    double rod = -1;                     // the ramrod (or a cleaning rod) down a bore: 0 at the muzzle .. 1 home (-1: none)
+    int rodCh = 0;                       // ...which chamber's bore
+    double cylOut = 0;                   // a revolver's cylinder swung out of the frame: 0 shut .. 1 right out
+    double look[4] = {0, 0, 0, 0};       // where the eyes are on the work: gun mm (x, y as drawn, z across) and how much (0..1)
+    double thumb[2] = {0, 0};            // a thumb pressing something: extra bend (degrees) of each hand's thumb
 };
 struct Animation { std::vector<AnimKey> keys; };   // kept in time order
 // (0.10.36) the player's changes to the move the game makes for a slot (core moves.hpp): which move ("" = the game's
@@ -643,6 +653,10 @@ struct AnimHands {
     // a hand going onto or off the gun (or between two places off it): the hand above is the nearer key's (what the
     // physics uses); for drawing, it moves from `from` toward `to` by `u` (-1: not moving between the two)
     HandHold fromF, toF, fromS, toS; double uF = -1, uS = -1;
+    std::string hold[2];                 // (0.10.41) what each hand holds (see AnimKey::hold)
+    double rod = -1; int rodCh = 0;      // the ramrod's depth down that bore (eased between keys)
+    double cylOut = 0;                   // the cylinder swung out
+    double look[4] = {0, 0, 0, 0};       // the eyes' point on the gun and how much
 };
 bool gunMoved(const double g[6]);
 const char* holdName(int h);

@@ -8,6 +8,21 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.41-alpha
+
+### Every gun has its own hand moves now
+
+- **Revolvers**: the thumb pushes the latch, the cylinder swings out on its crane, muzzle up and a slap on the ejector sends the empties flying, then a speedloader (or two rounds at a time) and the cylinder snapped shut. Guns with a loading gate are loaded one chamber at a time: each empty punched out with the ejector rod, a fresh round thumbed in, the cylinder turned on.
+- **Cap and ball revolvers**: muzzle up, powder from the flask into each chamber, a ball on top, pressed in with the loading lever, then a cap pressed onto every nipple.
+- **Muzzle loaders**: the gun stood up on its butt, powder poured from the flask (or a paper cartridge torn open with the teeth), the ball, the ramrod drawn from its pipes, turned over and run down in strokes, two taps on the load, put back; then the pan primed or a cap put on, and the hammer drawn back. Flintlocks, wheellocks and matchlocks each do their own priming.
+- **Belt-fed guns**: the cover lifted, a belt laid in from the ammunition box, the cover shut and the action charged.
+- **Clearing jams**, picked for the jam you have: a stovepipe is swept away and the action racked; a double feed is cleared by locking the action open, stripping the magazine, racking it clear and reloading; an action that stopped short is pushed home; a squib or a stuck case is knocked out with a rod down the bore. Working the action while jammed plays the right one.
+- You see what the hands hold: the flask, balls, caps, paper cartridges, rounds, the speedloader, the belt and the ramrod.
+- **The head follows the work**: it turns to the magazine well, the cylinder, the muzzle or the stripper clip while the hands are busy. On the range your view dips toward it.
+- **Thumbs**: the firing thumb presses the magazine catch, and drops the slide with its stop on an empty reload.
+- Reloads are done at chest height, where you can see them, then the gun goes back up.
+- R on the bench and the range plays these moves for muzzle loaders and revolvers too.
+
 ## 0.10.40-alpha
 
 ### Faster test firing

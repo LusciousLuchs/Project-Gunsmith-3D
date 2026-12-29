@@ -14,6 +14,7 @@ void drawDesignModel(const std::string& key, const Design& d, Matrix M);
 // magazine (d holds it alone, part 0, with the gun's breech; W: its solid, centred on its outline's middle in the gun's
 // drawing units, into the map) with the rounds left in it
 void drawCartridgeWorld(const Cartridge& c, Vector3 mid, Vector3 axis, bool caseOnly);
+void drawCartridgeHere(Vector3 head, Vector3 dir, bool caseOnly);   // a round at the gun's scale: its head, its way
 void drawLooseMagazine(const std::string& key, const Design& d, Matrix W, int rounds);
 void setOpticSeeThrough(float alpha);   // the range: an optic fades while you aim through it   // fitted attachments on the gun, riding on their parts  // one part to draw: template index, pose, live body (Test)
 // A rotating bolt's handle as drawn: it turns with the bolt about the bore axis.

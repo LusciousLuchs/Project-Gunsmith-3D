@@ -5400,13 +5400,109 @@ static void movesTest() {
         std::printf("  %-12s %s: played %d, %d in the magazine, chambered %d\n", key, kind >= 0 ? moves::kindInfo(kind).name : "none", (int)played, in, (int)S->chambered);
         CHECK(kind == moves::LOAD && played && (in > 0 || S->chambered), TextFmt("%s: loaded by hand, round by round", key));
     }
-    // ---- muzzle loaders and cylinders keep their own way; inspect fits everything
+    // ---- inspect fits everything
     {
-        Design m = loadPreset("musket");
-        moves::Gun gm = moves::read(m);
-        CHECK(moves::chosen(m, gm, "reload") < 0 && !moves::describe(m, gm, "reload").empty(), "a muzzle loader's reload is its loading steps, and it says so");
         Design r = loadPreset("revolver");
         CHECK(moves::chosen(r, moves::read(r), "inspect") == moves::INSPECT, "every gun can be looked over");
+    }
+    // ---- (0.10.41) the moves that were missing: revolvers, cap and ball, muzzle loaders, belts, jam drills
+    {
+        auto bangs = [](sim::Sim& S) { int n = 0; for (auto& e : S.events) n += e.kind == sim::Ev::Bang; return n; };
+        auto fire = [&](sim::Sim& S, int n) {
+            int b0 = bangs(S);
+            for (int i = 0; i < n; i++) {
+                sim::setKey(S, "fire", true); S.pressed = S.trigger = true; sim::run(S, 0.06);
+                sim::setKey(S, "fire", false); S.pressed = S.trigger = false; sim::run(S, 0.45);
+            }
+            return bangs(S) - b0;
+        };
+        auto play = [](sim::Sim& S, const std::string& slot, double most) {
+            if (!sim::playAnim(S, slot)) return -1.0;
+            double len = animLength(S.anim);
+            for (int i = 0; i < most * 100 && sim::animPlaying(S); i++) sim::run(S, 0.01);
+            sim::run(S, 0.3);
+            return len;
+        };
+        auto loose = [](sim::Sim& S) { int n = 0; for (auto& b : S.bodies) n += !b.gone && b.isRound && b.rs == sim::RS::Loose; return n; };
+        auto cylStr = [](sim::Sim& S) { std::string t; for (int j = 0; j < (int)S.cyl.size(); j++) t += char('0' + sim::cylinderState(S, j)); return t; };
+        for (int gate = 0; gate < 2; gate++) for (int sl = 0; sl < 2; sl++) {   // a revolver: swung out or through its gate
+            if (gate && sl) continue;
+            Design d = loadPreset("revolver");
+            d.moves["reload"].set["gate"] = gate; d.moves["reload"].set["speedloader"] = sl;
+            auto S = sim::build(d); sim::run(*S, 0.3);
+            int f1 = fire(*S, 4), l0 = loose(*S);
+            std::string before = cylStr(*S);
+            int kind = moves::chosen(d, moves::read(*S), "reload");
+            double len = play(*S, "reload", 60);
+            std::string after = cylStr(*S);
+            int out = loose(*S) - l0, f2 = fire(*S, 6);
+            std::printf("  revolver (%s): fired %d, cylinder %s -> %s, %d cases out, %.1f s, then fired %d of 6\n",
+                        gate ? "loading gate" : sl ? "swung out, speedloader" : "swung out, two at a time", f1, before.c_str(), after.c_str(), out, len, f2);
+            CHECK(kind == moves::CYL && after == std::string(after.size(), '1') && out >= f1 && f2 == 6, TextFmt("a revolver reloaded %s fires six again", gate ? "through its gate" : "swung out"));
+        }
+        {   // cap and ball: powder, ball and lever for each chamber, then a cap on each
+            Design d = loadPreset("capandball");
+            auto S = sim::build(d); sim::run(*S, 0.3);
+            muzzle::loadNow(*S); sim::run(*S, 0.2);
+            int f1 = fire(*S, 3);
+            int kind = moves::chosen(d, moves::read(*S), "reload");
+            double len = play(*S, "reload", 200);
+            std::string after = cylStr(*S);
+            int caps = 0; for (auto c : S->capped) caps += c;
+            int f2 = fire(*S, 6);
+            std::printf("  cap and ball: fired %d, loaded %s with %d caps in %.1f s, then fired %d of 6\n", f1, after.c_str(), caps, len, f2);
+            CHECK(kind == moves::FRONT && after == std::string(after.size(), '1') && caps >= 6 && f2 >= 5, "cap and ball: each chamber loaded from the front and capped");
+        }
+        for (const char* key : {"musket", "musket:flint", "musket:wheel", "musket:match"}) {   // powder, ball, ramrod, prime, cock
+            Design d = loadPreset(key);
+            auto S = sim::build(d); sim::run(*S, 0.3);
+            muzzle::loadNow(*S); sim::run(*S, 0.2);
+            int f1 = fire(*S, 1);
+            int kind = moves::chosen(d, moves::read(*S), "reload");
+            double len = play(*S, "reload", 200);
+            bool rammed = !S->charge.empty() && S->charge[0].rammed && S->charge[0].balls == 1 && S->charge[0].grains > 10;
+            int caps = 0; for (auto c : S->capped) caps += c;
+            int f2 = fire(*S, 1);
+            std::printf("  %-13s fired %d, loaded %d (rammed %d, primed %d) in %.1f s, then fired %d\n", key, f1, (int)S->chambered, (int)rammed, caps, len, f2);
+            CHECK(kind == moves::MUZZLE && rammed && caps >= 1 && (f2 == 1 || std::string(key) != "musket"), TextFmt("%s: loaded down the muzzle by hand, rammed and primed", key));
+        }
+        {   // a belt laid in
+            Design d = loadPreset("belted");
+            auto S = sim::build(d); sim::run(*S, 0.3);
+            for (auto& b : S->bodies) if (b.builtInMag) b.rounds = 0;
+            S->chambered = false;
+            int kind = moves::chosen(d, moves::read(*S), "reload");
+            double len = play(*S, "reload", 60);
+            int in = 0; for (auto& b : S->bodies) if (b.builtInMag && !b.gone) in += b.rounds;
+            int f2 = fire(*S, 5);
+            std::printf("  belt: %d in the belt, chambered %d, %.1f s, then fired %d of 5\n", in, (int)S->chambered, len, f2);
+            CHECK(kind == moves::BELT && in > 0 && f2 == 5, "a belt is laid in and charged");
+        }
+        {   // the drill suits the jam
+            Design d = loadPreset("blowback");
+            auto S = sim::build(d); sim::run(*S, 0.3);
+            S->malf = sim::Malf::Stovepipe;
+            int a = moves::chosen(d, moves::read(*S), "clear_jam");
+            S->malf = sim::Malf::DoubleFeed;
+            int b = moves::chosen(d, moves::read(*S), "clear_jam");
+            S->malf = sim::Malf::Squib;
+            int c = moves::chosen(d, moves::read(*S), "clear_jam");
+            CHECK(a == moves::SWEEP && b == moves::CLEAR && c == moves::ROD, "a stovepipe is swept, a double feed stripped, a squib rodded out");
+        }
+        for (const char* key : {"blowback", "tilting", "boltaction", "pumpshotgun"}) for (const char* drill : {"sweep", "clear", "push", "rod"}) {
+            if (std::string(key) == "pumpshotgun" && std::string(drill) == "push") continue;   // (pushing a pump home doesn't cycle it)
+            Design d = loadPreset(key);
+            d.moves["clear_jam"].kind = drill;
+            auto S = sim::build(d); sim::run(*S, 0.3);
+            fire(*S, 1);
+            if (std::string(drill) == "rod") S->boreBlocked = true;
+            double len = play(*S, "clear_jam", 60);
+            bool home = sim::inBattery(*S), blocked = S->boreBlocked;
+            int f2 = fire(*S, 1);
+            std::printf("  %-12s %-5s %.1f s, home %d, bore blocked %d, then fired %d\n", key, drill, len, (int)home, (int)blocked, f2);
+            bool needsWork = std::string(key) == "boltaction" && std::string(drill) == "push";   // (a bolt pushed home over nothing)
+            CHECK(len > 0 && home && !blocked && (f2 == 1 || needsWork), TextFmt("%s: the %s drill leaves it home and firing", key, drill));
+        }
     }
     // ---- the player's changes: a spot moved goes into the keys, follows the gun when it's moved, and is saved
     {

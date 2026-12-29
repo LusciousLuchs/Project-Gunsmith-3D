@@ -39,6 +39,7 @@ HandHold* editHand(int which);   // the hold's hand that dragging edits (0 firin
 namespace moves { struct Gun; }
 const moves::Gun& movesGun();
 const Animation& moveShownAnim();
+bool moveHandsNow(struct AnimHands& h);   // (0.10.41) a move's hands now (playing or shown in Pose); false: none
 void drawMoveSpots();
 void moveSpotsInput(bool overUI);
 void poseRingTest(int id, int axis, double deg);
