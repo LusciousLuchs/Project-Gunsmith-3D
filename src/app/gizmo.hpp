@@ -45,9 +45,17 @@ struct Arrows {
     int hot = -1, axis = -1;     // the arrow under the mouse; the one being dragged
     Vector2 press{}, dir{};      // where the drag began; the arrow on screen (pixels per world unit)
     double moved = 0;            // world units along the axis since the press
+    // (0.10.42) squares between each pair of arrows: drag one to move in that plane (axis 3 + k: the plane without axis k)
+    bool planes = false;
+    Vector3 pressHit{};          // where the mouse ray met the plane at the press (world)
+    Vector3 planeMoved{};        // world offset in the plane since the press
 };
 void arrowsFit(Arrows& g, const ToScreen& ts, float px = 64);
 int arrowsPick(const Arrows& g, const ToScreen& ts, Vector2 m);   // the arrow under the mouse (within 8 px), or -1
 void arrowsBegin(Arrows& g, int axis, const ToScreen& ts, Vector2 m);
 double arrowsDrag(Arrows& g, Vector2 m, double snap = 0);          // world units along the axis since the press (snapped to `snap` if > 0)
 void arrowsDraw(const Arrows& g, const ToScreen& ts, const char* unit = nullptr, double perUnit = 1);  // (2D) shafts and heads; the distance while dragging
+// the plane square's hit by a ray (axis 3..5): where the ray meets the plane through g.c without axis (axis - 3)
+bool arrowsPlaneHit(const Arrows& g, int axis, Ray r, Vector3& hit);
+void arrowsPlaneBegin(Arrows& g, int axis, Ray r);                  // starts a plane drag (false hit: nothing moves)
+Vector3 arrowsPlaneDrag(Arrows& g, Ray r);                          // world offset in the plane since the press

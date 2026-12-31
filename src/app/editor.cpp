@@ -18,6 +18,7 @@
 #include "app/meshtool.hpp"
 #include "app/gizmo.hpp"
 #include "app/fonts.hpp"
+#include "app/points3d.hpp"
 
 #include <algorithm>
 #include <set>
@@ -247,6 +248,7 @@ Arrows gCornerA;
 std::vector<V2> gCornerOrig;
 std::vector<double> gCornerZn, gCornerZf;
 bool cornerArrowsShown() {
+    if (p3Shown()) return false;   // (0.10.42: the 3D points have their own arrows)
     if (!(A.mode == Mode::Build && A.tool == Tool::Select && (A.selMode == 1 || A.selMode == 2) && !A.rotateMode && A.sel.kind == 1 && A.sel.idx >= 0 && A.sel.idx < (int)A.design.bodies.size()
           && !A.selVs.empty() && !A.faceDragging && !A.posing && CFG.editArrows)) return false;
     const BodyDef& d = A.design.bodies[A.sel.idx];
@@ -640,6 +642,7 @@ void deleteSel() {
         commit();
         return;
     }
+    if (A.sel.kind == 1 && A.sel.idx < (int)D.bodies.size() && p3Delete()) return;   // (a 3D mesh part's picked corners)
     if (A.sel.kind == 1 && A.sel.idx < (int)D.bodies.size()) {
         BodyDef& d = D.bodies[A.sel.idx];
         if (!A.selVs.empty() && d.pts.size() >= A.selVs.size() + 3) {
@@ -1071,6 +1074,7 @@ bool moveTypedAfter() {
 
 void buildInput(bool overUI) {
     tidyPicked();
+    p3Frame();
     {   // vertex selection belongs to one part: drop it when the selection moves elsewhere
         static std::string selVsPart;
         std::string cur = (A.sel.kind == 1 && A.sel.idx >= 0 && A.sel.idx < (int)A.design.bodies.size()) ? A.design.bodies[A.sel.idx].id : "";
@@ -1109,6 +1113,7 @@ void buildInput(bool overUI) {
     if (A.tool == Tool::Faces || (A.faceDragging && A.tool != Tool::Select)) { facesInput(overUI); return; }
     if (partRingsInput(overUI)) return;   // the selected part's rotation rings
     if (partArrowsInput(overUI)) return;     // (0.10.11) a whole part's move arrows, across the gun too
+    if (p3Input(overUI)) return;             // (0.10.42) the selected part's corners in 3D: along, up and across
     if (cornerArrowsInput(overUI)) return;   // the picked corners' move arrows
     if (pointArrowsInput(overUI)) return;    // ...and a picked point's (a track's end, a pin, a spring's end)
     if (selectFacesInput(overUI)) return;
@@ -1209,7 +1214,9 @@ void buildInput(bool overUI) {
             commit(); A.tool = Tool::Select;
             return;
         }
-        case Tool::Rect: case Tool::Circle: case Tool::Knife: case Tool::Barrel: case Tool::Rail: A.shapeStart = w; A.shaping = true; return;
+        case Tool::Rect: case Tool::Circle: case Tool::Knife: case Tool::Barrel: case Tool::Rail:
+            if (p3ShapeBegin()) return;   // (0.10.42) seen from the top or the front: drawn in that view's plane
+            A.shapeStart = w; A.shaping = true; return;
         case Tool::Measure: A.measureA = A.measureB = measureSnap(w); A.measured = true; A.shaping = true; return;
         case Tool::Mirror:
             if (A.sel.kind != 1) { toast("Select the part to mirror first."); A.tool = Tool::Select; return; }
@@ -1420,11 +1427,13 @@ void buildInput(bool overUI) {
             for (auto& h : bodiesUnderMouse()) onPart |= h.body == A.sel.idx;
         if (r.width < 4 && r.height < 4) {
             if (!shift) {
+                p3Clear();
                 if (onPart && A.selMode != 0) { A.selVs.clear(); A.selEdges.clear(); A.selFaces.clear(); }
                 else { A.sel = {}; A.selVs.clear(); A.selEdges.clear(); A.selFaces.clear(); A.selMore.clear(); }
             }
             return;
         }
+        if ((A.selMode == 1 || A.selMode == 2) && A.tool == Tool::Select && p3BoxPick(r, shift)) return;   // (0.10.42) corners on both faces
         if (A.selMode == 0 && A.tool == Tool::Select) {   // (0.10.17) whole parts whose middle is inside the box
             auto& D = A.design;
             if (!shift) { A.sel = {}; A.selMore.clear(); }
@@ -1524,6 +1533,7 @@ void buildInput(bool overUI) {
         A.tool = Tool::Select;
         return;
     }
+    if (p3ShapeOn()) { if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) p3ShapeEnd(); return; }
     if (A.shaping && !IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {  // finish a rectangle or circle
         A.shaping = false;
         V2 a = A.shapeStart;
@@ -1661,7 +1671,42 @@ void buildInput(bool overUI) {
                     A.zDragLast += dz; A.dragMoved = true;
                 }
             }
-            if (A.dragKind == 2 && A.axisLock != 3) {
+            // (0.10.42) seen from the top or the front: the part moves in that view's plane (along and across, or up and
+            // across), not in the side view's (looked at edge on from there, it went nowhere)
+            static int planeAx = 2; static Vector2 planePress{-1, -1}; static Vector3 planeAt{}, planeRef{}; static P3d planeLast{0, 0, 0};
+            if (A.dragKind == 2 && (planePress.x != A.dragPress.x || planePress.y != A.dragPress.y)) {
+                planePress = A.dragPress; planeLast = {0, 0, 0}; planeAx = 2;
+                Vector3 v = mouseRay().direction;
+                float vx = std::fabs(v.x), vy = std::fabs(v.y), vz = std::fabs(v.z);
+                if (!(vz >= vx && vz >= vy) && A.sel.kind == 1 && A.sel.idx >= 0 && A.sel.idx < (int)A.design.bodies.size()) {
+                    planeAx = vy >= vx ? 1 : 0;
+                    int i = A.sel.idx;
+                    planeAt = W3(centroidOf(A.design.bodies[i]), bodyZ(i));
+                    Ray r0 = GetScreenToWorldRayEx({A.dragPress.x, A.dragPress.y - TOOLBAR_H}, A.cam, A.vw, A.vh);
+                    float d0 = planeAx == 1 ? r0.direction.y : r0.direction.x;
+                    if (std::fabs(d0) < 0.03f) planeAx = 2;
+                    else {
+                        float t = planeAx == 1 ? (planeAt.y - r0.position.y) / d0 : (planeAt.x - r0.position.x) / d0;
+                        planeRef = Vector3Add(r0.position, Vector3Scale(r0.direction, t));
+                    }
+                }
+            }
+            if (A.dragKind == 2 && A.axisLock != 3 && planeAx != 2) {
+                Ray r = mouseRay();
+                float dd = planeAx == 1 ? r.direction.y : r.direction.x;
+                if (std::fabs(dd) > 0.03f) {
+                    float t = planeAx == 1 ? (planeAt.y - r.position.y) / dd : (planeAt.x - r.position.x) / dd;
+                    Vector3 hit = Vector3Add(r.position, Vector3Scale(r.direction, t)), dw = Vector3Subtract(hit, planeRef);
+                    P3d d{planeAx == 1 ? snapv(dw.x / U, A.snapOn) : 0.0, planeAx == 0 ? snapv(-dw.y / U, A.snapOn) : 0.0, snapv(dw.z / U, A.snapOn)};
+                    if (A.axisLock == 1) d.y = d.z = 0;
+                    if (A.axisLock == 2) d.x = d.z = 0;
+                    double ddx = d.x - planeLast.x, ddy = d.y - planeLast.y, ddz = d.z - planeLast.z;
+                    if (ddx != 0 || ddy != 0 || ddz != 0) {
+                        for (int k : pickedPieces()) { if (ddx != 0 || ddy != 0) moveBody(k, ddx, ddy); A.design.bodies[k].z += ddz; }
+                        planeLast = d; A.dragMoved = true;
+                    }
+                }
+            } else if (A.dragKind == 2 && A.axisLock != 3) {
                 V2 d{snapv(w.x - A.dragStart.x, A.snapOn), snapv(w.y - A.dragStart.y, A.snapOn)};
                 auto group = pickedPieces();
                 bool enter = moveTypeKeys();

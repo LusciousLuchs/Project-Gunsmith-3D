@@ -6,6 +6,7 @@
 // Hidden while a face is pushed or the part is dragged (the push shows its own number).
 #include "ui/ui.hpp"
 #include "app/app.hpp"
+#include "app/points3d.hpp"
 #include "app/view.hpp"
 #include "app/settings.hpp"
 #include "app/units.hpp"
@@ -29,6 +30,7 @@ void tag(ImDrawList* dl, ImVec2 at, const std::string& t, ImU32 ink, float S) {
 void sizeLabels() {
     if (A.mode != Mode::Build || A.benchOnly || A.screen != Screen::Workshop || !CFG.sizeLabels) return;
     if (A.sel.kind != 1 || A.sel.idx < 0 || A.sel.idx >= (int)A.design.bodies.size() || facesActive() || A.dragKind != 0) return;
+    if (p3Busy() || (p3Shown() && p3Count() > 0)) return;   // (0.10.42: picked points have their arrows there)
     int i = A.sel.idx;
     const BodyDef& d = A.design.bodies[i];
     if (!partShown(A.design, d) || d.pts.size() < 2) return;

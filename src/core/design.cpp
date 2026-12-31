@@ -870,16 +870,19 @@ void fixShape(BodyDef& b) {
     b.rad.resize(b.pts.size(), 0.0);
     b.bulge.resize(b.pts.size(), 0.0);
 }
-std::vector<V2> outlineOf(const BodyDef& b) {
+// (0.10.42) the outline with, for each point, the corner it came from (an arc's points: that corner; a bowed edge's
+// inside points: -1 - the edge), so curves can be made real corners without losing which corner was which
+static std::vector<V2> outlineFrom(const BodyDef& b, std::vector<int>* fromOut) {
     const auto& P = b.pts;
     size_t n = P.size();
-    if (n < 3) return P;
+    auto plain = [&]() { if (fromOut) { fromOut->resize(n); for (size_t i = 0; i < n; i++) (*fromOut)[i] = (int)i; } return P; };
+    if (n < 3) return plain();
     bool any = false;
     for (size_t i = 0; i < n; i++) {
         if (i < b.rad.size() && b.rad[i] > 0.01) any = true;
         if (i < b.bulge.size() && std::fabs(b.bulge[i]) > 0.01) any = true;
     }
-    if (!any) return P;
+    if (!any) return plain();
     struct Corner { V2 t1, t2, c; double r = 0; bool arc = false; };
     std::vector<Corner> C(n);
     for (size_t i = 0; i < n; i++) {
@@ -901,14 +904,15 @@ std::vector<V2> outlineOf(const BodyDef& b) {
         C[i] = {{p.x + u1.x * t, p.y + u1.y * t}, {p.x + u2.x * t, p.y + u2.y * t}, {p.x + bis.x * d, p.y + bis.y * d}, r, true};
     }
     std::vector<V2> out;
+    std::vector<int> from;
     for (size_t i = 0; i < n; i++) {
         const Corner& c = C[i];
-        out.push_back(c.t1);
+        out.push_back(c.t1); from.push_back((int)i);
         if (c.arc) {
             double a0 = std::atan2(c.t1.y - c.c.y, c.t1.x - c.c.x), a1 = std::atan2(c.t2.y - c.c.y, c.t2.x - c.c.x);
             double da = std::remainder(a1 - a0, 2 * PI_);
             int m = std::max(2, (int)std::ceil(std::fabs(da) / (10 * PI_ / 180)));
-            for (int k = 1; k <= m; k++) { double aa = a0 + da * k / m; out.push_back({c.c.x + c.r * std::cos(aa), c.c.y + c.r * std::sin(aa)}); }
+            for (int k = 1; k <= m; k++) { double aa = a0 + da * k / m; out.push_back({c.c.x + c.r * std::cos(aa), c.c.y + c.r * std::sin(aa)}); from.push_back((int)i); }
         }
         // edge to the next corner, optionally bowed
         double s = i < b.bulge.size() ? b.bulge[i] : 0;
@@ -925,17 +929,41 @@ std::vector<V2> outlineOf(const BodyDef& b) {
                 int m = std::max(4, (int)std::ceil(sweep / (8 * PI_ / 180)));
                 for (int k = 1; k < m; k++) {
                     double tt = (double)k / m, x = (tt - 0.5) * len, y = std::sqrt(std::max(0.0, R * R - x * x)) - (R - as);
-                    out.push_back({st.x + ex * tt + nn.x * y * sg, st.y + ey * tt + nn.y * y * sg});
+                    out.push_back({st.x + ex * tt + nn.x * y * sg, st.y + ey * tt + nn.y * y * sg}); from.push_back(-1 - (int)i);
                 }
             }
         }
     }
     // drop near-duplicate points
     std::vector<V2> clean;
-    for (auto& p : out)
-        if (clean.empty() || std::hypot(p.x - clean.back().x, p.y - clean.back().y) > 0.05) clean.push_back(p);
-    if (clean.size() > 3 && std::hypot(clean.front().x - clean.back().x, clean.front().y - clean.back().y) < 0.05) clean.pop_back();
-    return clean.size() >= 3 ? clean : P;
+    std::vector<int> cf;
+    for (size_t k = 0; k < out.size(); k++) {
+        const V2& p = out[k];
+        if (clean.empty() || std::hypot(p.x - clean.back().x, p.y - clean.back().y) > 0.05) { clean.push_back(p); cf.push_back(from[k]); }
+        else if (cf.back() < 0 && from[k] >= 0) cf.back() = from[k];   // (a corner's point wins over an edge's on the same spot)
+    }
+    if (clean.size() > 3 && std::hypot(clean.front().x - clean.back().x, clean.front().y - clean.back().y) < 0.05) { clean.pop_back(); cf.pop_back(); }
+    if (clean.size() < 3) return plain();
+    if (fromOut) *fromOut = cf;
+    return clean;
+}
+std::vector<V2> outlineOf(const BodyDef& b) { return outlineFrom(b, nullptr); }
+bool bakeCurves(BodyDef& b, std::vector<int>* from) {
+    if (b.round || meshShaped(b) || depthShaped(b) || b.pts.size() < 3) return false;
+    bool any = false;
+    for (size_t i = 0; i < b.pts.size(); i++) {
+        if (i < b.rad.size() && b.rad[i] > 0.01) any = true;
+        if (i < b.bulge.size() && std::fabs(b.bulge[i]) > 0.01) any = true;
+    }
+    if (!any) return false;
+    std::vector<int> f;
+    std::vector<V2> o = outlineFrom(b, &f);
+    if (o.size() > (size_t)MAX_CORNERS || o.size() == b.pts.size()) return false;
+    b.pts = o;
+    b.rad.assign(o.size(), 0.0);
+    b.bulge.assign(o.size(), 0.0);
+    if (from) *from = f;
+    return true;
 }
 V2 centroidOf(const BodyDef& b) {
     auto p = outlineOf(b);

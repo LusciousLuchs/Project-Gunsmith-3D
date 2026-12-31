@@ -4,6 +4,7 @@
 #include "app/pieces.hpp"
 #include "app/pose.hpp"
 #include "app/app.hpp"
+#include "app/points3d.hpp"
 #include "app/carvetool.hpp"
 #include "muzzle.hpp"
 #include "app/meshtool.hpp"
@@ -267,10 +268,17 @@ void handleKeys() {
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressedRepeat(KEY_DOWN)) dy = st;
         if (dx != 0 || dy != 0) {
             auto& d = A.design.bodies[A.sel.idx];
-            if (!A.selVs.empty()) { for (int v : A.selVs) if (v < (int)d.pts.size()) { d.pts[v].x += dx; d.pts[v].y += dy; } }
-            else for (int k : pickedPieces()) moveBody(k, dx, dy);  // a welded piece moves as one (and every part picked with it)
-            commit();
+            if (p3Nudge(dx, dy, 0)) {}   // (0.10.42) the picked 3D points (and their mirrored partners)
+            else {
+                if (!A.selVs.empty()) { for (int v : A.selVs) if (v < (int)d.pts.size()) { d.pts[v].x += dx; d.pts[v].y += dy; } }
+                else for (int k : pickedPieces()) moveBody(k, dx, dy);  // a welded piece moves as one (and every part picked with it)
+                commit();
+            }
         }
+        double dz = 0;   // Page Up / Page Down: the picked points across the gun
+        if (IsKeyPressed(KEY_PAGE_UP) || IsKeyPressedRepeat(KEY_PAGE_UP)) dz = st;
+        if (IsKeyPressed(KEY_PAGE_DOWN) || IsKeyPressedRepeat(KEY_PAGE_DOWN)) dz = -st;
+        if (dz != 0) p3Nudge(0, 0, dz);
     }
     if (IsKeyPressed(KEY_ESCAPE)) {  // first cancel what you're doing, then the menu
         if (carveBusy()) carveCancel();   // (a hole being sized or turned)

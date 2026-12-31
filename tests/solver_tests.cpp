@@ -6597,6 +6597,94 @@ static void pistolStanceTest() {
         CHECK(played && N && N != M && N->rounds >= 6, "duelling, the free hand comes off the hip and changes the magazine");
     }
 }
+
+// (0.10.42) the designer's 3D points: every corner on both faces moves along, up and across
+static void points3DTest() {
+    std::printf("\n== 3D points (Points and Edges in the designer)\n");
+    auto block = []() { BodyDef b; b.id = "p"; b.name = "Block"; b.pts = {{0, 0}, {40, 0}, {40, 20}, {0, 20}}; b.thick = 10; b.z = 3; fixShape(b); return b; };
+    BodyDef b = block();
+    auto p = partPoints(b);
+    CHECK(p.size() == 8 && std::fabs(p[0].z - 8) < 1e-9 && std::fabs(p[4].z + 2) < 1e-9, "a plain part's points: its corners on the near face (z + half) then the far face");
+    BodyDef c = b; setPartPoints(c, p);
+    CHECK(!depthShaped(c) && std::fabs(c.z - 3) < 1e-9 && std::fabs(c.thick - 10) < 1e-9, "put back unmoved: still a plain part, same place and thickness");
+    // every near corner out 2, every far corner in 2 (what Symmetry does with all of them picked): a plain part, 4 thicker
+    auto q = p; for (int k = 0; k < 4; k++) { q[k].z += 2; q[4 + k].z -= 2; }
+    c = b; setPartPoints(c, q);
+    CHECK(!depthShaped(c) && std::fabs(c.thick - 14) < 1e-9 && std::fabs(c.z - 3) < 1e-9, "all corners out alike: a plain part 4 mm thicker, on the same middle");
+    // the whole part across
+    q = p; for (auto& v : q) v.z += 5;
+    c = b; setPartPoints(c, q);
+    CHECK(!depthShaped(c) && std::fabs(c.z - 8) < 1e-9, "every point moved across: the part moved across");
+    // a taper: the front end's corners out 3 on each side (seen from the top: wider at the front)
+    q = p; for (int k : {1, 2}) { q[k].z += 3; q[4 + k].z -= 3; }
+    c = b; setPartPoints(c, q);
+    double v0 = solidVolume(b), v1 = solidVolume(c);
+    std::printf("  taper: shaped in depth %d, volume %.0f -> %.0f mm3 (expected %.0f)\n", (int)depthShaped(c), v0, v1, 40.0 * 20 * 13);
+    CHECK(depthShaped(c) && std::fabs(v1 - 40.0 * 20 * 13) < 40, "wider at the front: shaped in depth, its volume the average width x length x height");
+    auto r = partPoints(c);
+    bool same = r.size() == q.size();
+    for (size_t k = 0; same && k < q.size(); k++) same = std::fabs(r[k].x - q[k].x) < 1e-6 && std::fabs(r[k].y - q[k].y) < 1e-6 && std::fabs(r[k].z - q[k].z) < 1e-6;
+    CHECK(same, "the tapered part's points read back exactly as they were set");
+    CHECK(pointPartner(c, 1) == 5 && pointPartner(c, 6) == 2, "each corner's partner is the same corner on the other face");
+    CHECK(pointEdges(b).size() == 12, "a box has 12 edges: 4 round each face, 4 through it");
+    // a corner moved along on one face only: the side seen from above leans
+    q = p; q[1].x += 6;
+    c = b; setPartPoints(c, q);
+    CHECK(depthShaped(c) && std::fabs(partPoints(c)[1].x - 46) < 1e-6 && std::fabs(partPoints(c)[5].x - 40) < 1e-6, "one face's corner moved along alone: only that face's corner moves");
+    // rounded corners become real ones (only straight edges shape in depth); the shape is kept
+    BodyDef rnd = block(); rnd.rad.assign(4, 5);
+    double area0 = solidVolume(rnd);
+    std::vector<int> from;
+    bool baked = bakeCurves(rnd, &from);
+    double area1 = solidVolume(rnd);
+    std::printf("  rounded block baked: %d corners, volume %.1f -> %.1f\n", (int)rnd.pts.size(), area0, area1);
+    CHECK(baked && rnd.pts.size() > 4 && from.size() == rnd.pts.size() && std::fabs(area1 - area0) / area0 < 0.01, "rounded corners made real corners: the same shape within 1%");
+    BodyDef circ; circ.pts = circlePts({0, 0}, 10, &circ.bulge); circ.thick = 6; fixShape(circ);
+    double ca0 = solidVolume(circ);
+    bool cb = bakeCurves(circ, nullptr);
+    double ca1 = solidVolume(circ);
+    std::printf("  circle baked: %d corners, volume %.1f -> %.1f (pi r2 t %.1f)\n", (int)circ.pts.size(), ca0, ca1, 3.14159265 * 100 * 6);
+    CHECK(cb && std::fabs(ca1 - ca0) / ca0 < 0.02, "a circle made of real corners keeps its size within 2%");
+    // drawn from the top: a box lies flat; a triangle is pushed straight through as a 3D mesh
+    BodyDef top = partFromView(1, {{0, -5}, {30, -5}, {30, 5}, {0, 5}}, -6, 6);
+    CHECK(!meshShaped(top) && top.pts.size() == 4 && std::fabs(top.thick - 10) < 1e-9 && std::fabs(top.z) < 1e-9 && std::fabs(solidVolume(top) - 30 * 10 * 12) < 1, "a block drawn from the top: a plain part 30 long, 10 across, 12 tall");
+    BodyDef front = partFromView(0, {{-4, 0}, {4, 0}, {4, 20}, {-4, 20}}, 10, 22);
+    CHECK(!meshShaped(front) && std::fabs(front.thick - 8) < 1e-9 && std::fabs(solidVolume(front) - 8 * 20 * 12) < 1, "a block drawn from the front: 8 across, 20 tall, 12 along");
+    BodyDef tri = partFromView(1, {{0, 0}, {30, 0}, {0, 20}}, -5, 5);
+    double tv = solidVolume(tri);
+    std::printf("  triangle from the top: mesh %d, volume %.0f (expected %.0f)\n", (int)meshShaped(tri), tv, 0.5 * 30 * 20 * 10);
+    CHECK(meshShaped(tri) && std::fabs(tv - 3000) < 60, "a triangle drawn from the top: a 3D mesh part of the right size");
+    BodyDef mm = block(); meshFromPart(mm);
+    CHECK(pointPartner(mm, 2) == 6 && pointPartner(mm, 7) == 3, "a 3D mesh part's corner's partner: the one mirrored across its middle");
+    // the physics takes a tapered slide
+    Design D = loadPreset("blowback");
+    int si = D.bodyIndex("slide_f");
+    bool ran = false, finite = true;
+    if (si >= 0) {
+        BodyDef& s = D.bodies[si];
+        bakeCurves(s, nullptr);
+        auto sp = partPoints(s);
+        int n = (int)s.pts.size();
+        for (int k = 0; k < n; k++) if (s.pts[k].x > centroidOf(s).x) { sp[k].z += 1.5; sp[n + k].z -= 1.5; }
+        setPartPoints(s, sp);
+        auto S = sim::build(D);
+        if (S) {
+            sim::run(*S, 0.003);
+            S->pressed = true; S->trigger = true; sim::setKey(*S, "fire", true);
+            double most = 0;
+            for (int i = 0; i < 400; i++) {
+                sim::run(*S, 0.0001);
+                most = std::min(most, travel(*S, "slide_f"));
+                if (i == 150) { sim::setKey(*S, "fire", false); S->trigger = false; }
+            }
+            ran = true;
+            for (auto& bd : S->bodies) finite = finite && std::isfinite(bd.x) && std::isfinite(bd.y);
+            std::printf("  tapered slide: %s, %d shot, the slide went back %.1f mm, chambered again %d\n", depthShaped(s) ? "shaped in depth" : "plain", S->shots, -most, (int)S->chambered);
+            CHECK(S->shots == 1 && most < -20 && S->chambered, "the blowback pistol with its front slide tapered from the top fires and cycles");
+        }
+    }
+    CHECK(ran && finite, "a slide tapered from the top still runs in the physics");
+}
 int main() {
     if (const char* only = std::getenv("GUNSMITH_TESTONLY")) {   // (one quick group while working on it)
         std::string o = only;
@@ -6607,6 +6695,7 @@ int main() {
         if (o == "swing") swingTest(); else
         if (o == "liveproblems") liveProblemTests(); else
         if (o == "mesh") { meshParts(); meshEditing(); meshHoles(); }
+        else if (o == "points3d") points3DTest();
         else if (o == "revolver") revolverCylinder();
         else if (o == "sidemags") sideMagazines();
         else if (o == "gas") gasPistol();
@@ -6662,6 +6751,7 @@ int main() {
         return failures ? 1 : 0;
     }
     shotSounds();
+    points3DTest();
     ordnanceTests();
     meshHoles();
     muzzleLoaders();

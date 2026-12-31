@@ -164,9 +164,45 @@ void arrowsFit(Arrows& g, const ToScreen& ts, float px) {
     g.len = best > 1e-4f ? px / best : 1;
 }
 
+namespace {
+// a plane square's corners (world): between the two arrows that lie in it, from 22% to 42% of their length
+bool planeQuad(const Arrows& g, int k, Vector3 q[4]) {
+    int a = (k + 1) % 3, b = (k + 2) % 3;
+    if (!hasA(g, a) || !hasA(g, b)) return false;
+    float s0 = g.len * 0.22f, s1 = g.len * 0.42f;
+    Vector3 A0 = Vector3Scale(g.ax[a], s0), A1 = Vector3Scale(g.ax[a], s1), B0 = Vector3Scale(g.ax[b], s0), B1 = Vector3Scale(g.ax[b], s1);
+    q[0] = Vector3Add(g.c, Vector3Add(A0, B0)); q[1] = Vector3Add(g.c, Vector3Add(A1, B0));
+    q[2] = Vector3Add(g.c, Vector3Add(A1, B1)); q[3] = Vector3Add(g.c, Vector3Add(A0, B1));
+    return true;
+}
+bool inQuad(Vector2 m, const Vector2 s[4]) {
+    int sg = 0;
+    for (int i = 0; i < 4; i++) {
+        Vector2 a = s[i], b = s[(i + 1) % 4];
+        float cr = (b.x - a.x) * (m.y - a.y) - (b.y - a.y) * (m.x - a.x);
+        int v = cr > 0 ? 1 : cr < 0 ? -1 : 0;
+        if (v == 0) continue;
+        if (sg == 0) sg = v; else if (v != sg) return false;
+    }
+    return true;
+}
+float quadArea(const Vector2 s[4]) {
+    float a = 0;
+    for (int i = 0; i < 4; i++) a += s[i].x * s[(i + 1) % 4].y - s[(i + 1) % 4].x * s[i].y;
+    return std::fabs(a) / 2;
+}
+}  // namespace
+
 int arrowsPick(const Arrows& g, const ToScreen& ts, Vector2 m) {
     int best = -1; float bd = 8;
     Vector2 c = ts(g.c);
+    if (g.planes)   // the squares first: they sit inside the arrows' reach
+        for (int k = 0; k < 3; k++) {
+            Vector3 q[4]; if (!planeQuad(g, k, q)) continue;
+            Vector2 s[4]; bool ok = true;
+            for (int i = 0; i < 4; i++) { s[i] = ts(q[i]); ok = ok && onScreen(s[i]); }
+            if (ok && quadArea(s) > 30 && inQuad(m, s)) return 3 + k;
+        }
     for (int k = 0; k < 3; k++) {
         if (!hasA(g, k)) continue;
         Vector2 t = ts(tipOf(g, k));
@@ -192,9 +228,45 @@ double arrowsDrag(Arrows& g, Vector2 m, double snap) {
     return d;
 }
 
+bool arrowsPlaneHit(const Arrows& g, int axis, Ray r, Vector3& hit) {
+    int k = axis - 3;
+    if (k < 0 || k > 2) return false;
+    Vector3 n = g.ax[k];
+    if (!hasA(g, k)) n = Vector3CrossProduct(g.ax[(k + 1) % 3], g.ax[(k + 2) % 3]);
+    float den = Vector3DotProduct(n, r.direction);
+    if (std::fabs(den) < 0.04f * Vector3Length(r.direction)) return false;   // (seen edge on: no sure point)
+    float t = Vector3DotProduct(n, Vector3Subtract(g.c, r.position)) / den;
+    if (t <= 0) return false;
+    hit = Vector3Add(r.position, Vector3Scale(r.direction, t));
+    return true;
+}
+void arrowsPlaneBegin(Arrows& g, int axis, Ray r) {
+    g.axis = axis; g.moved = 0; g.planeMoved = {0, 0, 0};
+    if (!arrowsPlaneHit(g, axis, r, g.pressHit)) g.pressHit = g.c;
+}
+Vector3 arrowsPlaneDrag(Arrows& g, Ray r) {
+    Vector3 h;
+    if (arrowsPlaneHit(g, g.axis, r, h)) g.planeMoved = Vector3Subtract(h, g.pressHit);
+    return g.planeMoved;
+}
+
 void arrowsDraw(const Arrows& g, const ToScreen& ts, const char* unit, double perUnit) {
     Vector2 c = ts(g.c);
     if (!onScreen(c)) return;
+    if (g.planes)
+        for (int k = 0; k < 3; k++) {
+            Vector3 q[4]; if (!planeQuad(g, k, q)) continue;
+            Vector2 s[4]; bool ok = true;
+            for (int i = 0; i < 4; i++) { s[i] = ts(q[i]); ok = ok && onScreen(s[i]); }
+            if (!ok || quadArea(s) <= 30) continue;
+            bool hot = g.axis == 3 + k || (g.axis < 0 && g.hot == 3 + k);
+            Color col = hot ? Color{255, 225, 90, 255} : COL[k];
+            if (g.axis >= 0 && g.axis != 3 + k) col.a = 50;
+            Color fill{col.r, col.g, col.b, (unsigned char)(hot ? 120 : 55)};
+            DrawTriangle(s[0], s[1], s[2], fill); DrawTriangle(s[0], s[2], s[1], fill);
+            DrawTriangle(s[0], s[2], s[3], fill); DrawTriangle(s[0], s[3], s[2], fill);
+            for (int i = 0; i < 4; i++) DrawLineEx(s[i], s[(i + 1) % 4], hot ? 2.f : 1.2f, col);
+        }
     for (int k = 0; k < 3; k++) {
         if (!hasA(g, k)) continue;
         Vector2 t = ts(tipOf(g, k));
@@ -213,7 +285,14 @@ void arrowsDraw(const Arrows& g, const ToScreen& ts, const char* unit, double pe
         DrawTriangle(t, p1, p2, col); DrawTriangle(t, p2, p1, col);   // (either winding)
     }
     DrawCircleV(c, 3.5f, Color{255, 255, 255, 220});
-    if (g.axis >= 0) {
+    if (g.axis >= 3) {
+        static const char* PN[3] = {"Up and across", "Along and across", "Along and up"};
+        Vector3 d = g.planeMoved;
+        if (unit) viewText(TextFormat("%s  %+.1f, %+.1f, %+.1f %s", PN[g.axis - 3], d.x * perUnit, d.y * perUnit, d.z * perUnit, unit), c.x + 14, c.y + 10, 13, COL[g.axis - 3]);
+    } else if (g.axis < 0 && g.hot >= 3) {
+        static const char* PN[3] = {"Up and across", "Along and across", "Along and up"};
+        viewText(TextFormat("%s: drag in this plane", PN[g.hot - 3]), c.x + 14, c.y + 10, 12, COL[g.hot - 3]);
+    } else if (g.axis >= 0) {
         char b[64];
         if (unit) std::snprintf(b, sizeof b, "%s %+.1f %s", g.label[g.axis], g.moved * perUnit, unit);
         else std::snprintf(b, sizeof b, "%s %+.3f", g.label[g.axis], g.moved * perUnit);

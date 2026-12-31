@@ -12,6 +12,7 @@
 #include "heat.hpp"
 #include "app/careermode.hpp"
 #include "app/app.hpp"
+#include "app/points3d.hpp"
 #include "app/filelist.hpp"
 #include "app/overlay.hpp"
 #include "app/scaletool.hpp"
@@ -4309,8 +4310,12 @@ static void layersTab() {
 static void selectModeStrip() {
     struct M { const char* icon; const char* name; const char* tip; } ms[4] = {
         {ICON_FA_CUBE, "Part", "Click a part to pick it, drag it to move it (its welded piece comes along).\nThe arrows on it move it along, up, or across the gun (its Z offset)."},
-        {ICON_FA_CIRCLE_DOT, "Points", "Pick the selected part's corners: click one, Shift-click to add more,\nor drag a box over them. Drag a picked one to move them all."},
-        {ICON_FA_DRAW_POLYGON, "Edges", "Pick the selected part's edges: click one, Shift-click to add more,\nor drag a box over them. Drag a picked one to move them all. Ctrl-drag one edge pulls out a new step."},
+        {ICON_FA_CIRCLE_DOT, "Points", "Pick the selected part's corners, on its front and its back face: click one, Shift-click to add more,\n"
+                                       "or drag a box over them. The arrows move them along, up or across the gun; the squares between\n"
+                                       "the arrows move them two ways at once. Drag a picked dot to move it the way the view faces\n"
+                                       "(from the top: along and across). X, Y or Z while dragging keeps to that way."},
+        {ICON_FA_DRAW_POLYGON, "Edges", "Pick the selected part's edges, round both faces and through it: click one, Shift-click to add more,\n"
+                                        "or drag a box over them. The arrows move them along, up or across the gun. Ctrl-drag one edge pulls out a new step."},
         {ICON_FA_SQUARE, "Faces", "Pick the selected part's faces: click one, Shift-click to add more,\nor drag a box over its sides. Drag a picked face to push or pull them all together. Ctrl-drag extrudes one."}};
     float sp = 3 * S(), w = (ImGui::GetContentRegionAvail().x - 3 * sp) / 4;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {sp, sp});
@@ -4325,6 +4330,40 @@ static void selectModeStrip() {
         if (tipHover()) ImGui::SetTooltip("%s", ms[k].tip);
     }
     ImGui::PopStyleVar();
+    if (A.tool == Tool::Select && !A.rotateMode && A.selMode > 0) {   // (0.10.42) Sprocket's symmetry
+        if (ImGui::Checkbox("Symmetry", &CFG.symmetry)) saveSettings();
+        tutAnchor("sel:symmetry");
+        if (tipHover()) ImGui::SetTooltip("On: moving a corner moves the same corner on the other side of the part too, mirrored across\n"
+                                          "its middle, so a stock or a grip tapers evenly. Off: each corner moves on its own.");
+        int i = A.sel.kind == 1 ? A.sel.idx : -1;
+        if (i >= 0 && i < (int)A.design.bodies.size() && A.selMode < 3) {
+            ImGui::SameLine();
+            int n = p3Count();
+            if (A.design.bodies[i].round) muted("Turned part: its profile's corners");
+            else if (n) muted("%d point%s picked", n, n == 1 ? "" : "s");
+            else muted("Ctrl+A picks every point");
+            P3d c;
+            if (p3Shown() && p3Middle(c)) {   // where they are (their middle): typed or scrubbed, they all move by the difference
+                float sp = ImGui::GetStyle().ItemSpacing.x, cell = (ImGui::GetContentRegionAvail().x - 2 * sp) / 3;
+                double v[3] = {c.x, -c.y, c.z};
+                static const char* NM[3] = {"X", "Y", "Z"};
+                static const char* TIP[3] = {"Along the gun (+ toward the muzzle)", "Up and down (+ up)", "Across the gun (+ the gun's right side)"};
+                for (int k = 0; k < 3; k++) {
+                    if (k) ImGui::SameLine(0, sp);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextDisabled("%s", NM[k]);
+                    ImGui::SameLine(0, 3 * S());
+                    ImGui::SetNextItemWidth(std::max(30.f, cell - ImGui::CalcTextSize(NM[k]).x - 3 * S()));
+                    double before = v[k];
+                    if (numFieldU(TextFormat("##p3%d", k), v[k], 0.5, Q::Length, -1, SIGNED) && std::fabs(v[k] - before) > 1e-9) {
+                        P3d d{k == 0 ? v[k] - before : 0, k == 1 ? -(v[k] - before) : 0, k == 2 ? v[k] - before : 0};
+                        p3MoveBy(d, "Moved points", false);
+                    }
+                    if (tipHover()) ImGui::SetTooltip("Where the picked points are (their middle). %s.\nChange it to move them all; with Symmetry the matching points move too.", TIP[k]);
+                }
+            }
+        }
+    }
     ImGui::Dummy({0, 2 * S()});
 }
 static void lookTab() {

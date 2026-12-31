@@ -2,6 +2,7 @@
 #include "muzzle.hpp"
 #include "app/refpics.hpp"
 #include "app/app.hpp"
+#include "app/points3d.hpp"
 #include "mounts.hpp"
 #include "solver.hpp"
 #include "app/scaletool.hpp"
@@ -286,10 +287,13 @@ void drawOverlay() {
     // (0.10.11) in the Move tool what shows depends on what it picks (the panel's Part / Points / Edges / Faces): corners
     // only for Points, edges only for Edges; a whole part shows neither, so a press on it never reshapes it
     const bool selTool = A.tool == Tool::Select;
+    p3Draw();   // (0.10.42) Points and Edges: every corner on both faces, the picked ones' arrows
+    p3ShapeDraw();   // (0.10.42) a block or circle drawn from the top or the front
+    const bool p3 = p3Shown();
     if (A.sel.kind == 1 && A.sel.idx < (int)D.bodies.size() && A.tool != Tool::Faces && A.tool != Tool::Mesh && !meshShaped(D.bodies[A.sel.idx])) {   // (the Faces tool shows corners on both faces itself)
         auto& d = D.bodies[A.sel.idx];
         float z = bodyFront(A.sel.idx);
-        if (selTool && A.selMode == 2) {   // edges: picked ones thick, the one under the mouse lit
+        if (selTool && A.selMode == 2 && !p3) {   // edges: picked ones thick, the one under the mouse lit
             int hot = -1; float hd = 8;
             for (size_t v = 0; v < d.pts.size(); v++) {
                 Vector2 a = toScreen(leanW(A.sel.idx, W3(d.pts[v], z))), b = toScreen(leanW(A.sel.idx, W3(d.pts[(v + 1) % d.pts.size()], z)));
@@ -305,7 +309,7 @@ void drawOverlay() {
             }
             if (hot >= 0 && A.selEdges.size() < 2) viewText("Click: pick this edge   Shift: add it   Drag: move it", m.x + 14, m.y + 14, 12, Color{120, 230, 200, 230});
         }
-        for (size_t v = 0; v < d.pts.size() && (!selTool || A.selMode == 1); v++) {
+        for (size_t v = 0; v < d.pts.size() && (!selTool || A.selMode == 1) && !p3; v++) {
             Vector2 s = toScreen(leanW(A.sel.idx, W3(d.pts[v], z)));
             bool hot = Vector2Distance(s, m) < 9;
             float r = hot ? 6.f : 4.5f;
@@ -314,7 +318,7 @@ void drawOverlay() {
             DrawRectangleLinesEx({s.x - r, s.y - r, 2 * r, 2 * r}, 1.5f, Color{255, 205, 60, 255});
             A.handles.insert(A.handles.begin(), {s, 0, A.sel.idx, (int)v});
         }
-        if (selTool && A.selMode == 2) for (size_t v = 0; v < d.pts.size(); v++) {  // edge handles: drag to move an edge, Shift-drag to extrude it
+        if (selTool && A.selMode == 2 && !p3) for (size_t v = 0; v < d.pts.size(); v++) {  // edge handles: drag to move an edge, Shift-drag to extrude it
             V2 a = d.pts[v], b = d.pts[(v + 1) % d.pts.size()];
             Vector2 s = toScreen(leanW(A.sel.idx, W3({(a.x + b.x) / 2, (a.y + b.y) / 2}, z)));
             bool hot = Vector2Distance(s, m) < 8;
@@ -327,7 +331,7 @@ void drawOverlay() {
         // side edges (each corner's line across the thickness): a press splits it in the middle, making the part a 3D
         // mesh with a new corner there to pull. Not looking straight at the side: there they sit on the corners.
         Vector3 fwd = Vector3Normalize(Vector3Subtract(A.cam.target, A.cam.position));
-        if (selTool && A.selMode == 2 && !A.ortho && std::fabs(fwd.z) < 0.97f && !d.round && d.tiltX == 0 && d.tiltY == 0) {
+        if (selTool && A.selMode == 2 && !p3 && !A.ortho && std::fabs(fwd.z) < 0.97f && !d.round && d.tiltX == 0 && d.tiltY == 0) {
             std::vector<P3d> N, F;
             depthRings(d, N, F);
             for (size_t v = 0; v < N.size(); v++) {
@@ -481,7 +485,7 @@ void drawOverlay() {
     drawCarveOverlay();
     drawMountOverlay();
     // the name of the part under the cursor, so parts can be told apart without selecting them
-    if (!A.drafting && !A.draftHasF && !A.carveDrag && A.dragKind == 0 && mouseInViewport() && !ImGui::GetIO().WantCaptureMouse) {
+    if (!A.drafting && !A.draftHasF && !A.carveDrag && A.dragKind == 0 && mouseInViewport() && !ImGui::GetIO().WantCaptureMouse && !p3Hovering()) {
         int i; Vector3 p, n;
         if (carvePick(i, p, n) && i < (int)D.bodies.size() && !D.bodies[i].name.empty()) {
             const char* t = D.bodies[i].name.c_str();

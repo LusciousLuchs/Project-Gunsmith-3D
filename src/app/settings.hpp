@@ -30,6 +30,7 @@ struct Settings {
     bool panelAll = false;               // the designer's part panel: every setting (false: the everyday ones, the rest under More settings)
     bool hoverHelp = false;              // the designer: what a click or drag will do, by the mouse after it rests a moment (0.10.9: off unless asked for, saved as hoverHelp2)
     bool sizeLabels = true;              // (0.9.25) the designer: a selected part's Length/Height/Thick/Across labels (the toolbar's switch)
+    bool symmetry = true;                // (0.10.42) the designer's Points: the matching corner on the other side of the part moves too, mirrored across
     bool editArrows = true;              // the designer, NPC editor and level editor: move arrows on picked corners and points (their toolbars' switch)
     bool editRings = true;               // the NPC editor and character maker: the picked bone's rotation rings (its toolbar's switch)   // Pose and animations: the rotation rings and move arrows on a picked point
     bool fpArms = true;                  // the range: your arms and hands on the gun

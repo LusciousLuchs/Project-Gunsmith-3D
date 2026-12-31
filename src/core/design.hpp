@@ -936,6 +936,24 @@ int splitSideEdge(BodyDef& b, int v, double t = 0.5);
 // Every side edge split at the middle of the thickness (a ring of corners round the part). Returns the new corners.
 std::vector<int> splitAllSideEdges(BodyDef& b);
 bool meshRemoveVerts(MeshDef& m, std::vector<int> verts);
+// (0.10.42, the owner's: "edit things not just lengthwise but also vertically and horizontally, like Sprocket's point
+// editor") a part's corners as 3D points, the way the Move tool's Points pick them: a flat part's corners on its near
+// face (0..n-1), then the same corners on its far face (n..2n-1); a 3D mesh part's own corners. Turned parts have none
+// (their profile is edited in the side view). Points are design mm (x forward, y down, z across), as drawn (before a lean).
+bool points3DOn(const BodyDef& b);
+std::vector<P3d> partPoints(const BodyDef& b);
+// Puts them back: a flat part is shaped in depth where its corners no longer go straight through, and goes back to a
+// plain part (its depth and thickness moved) when every corner lines up again
+void setPartPoints(BodyDef& b, const std::vector<P3d>& p);
+int pointPartner(const BodyDef& b, int k);            // the same point on the other side of the part's middle (across): -1 none
+std::vector<std::pair<int, int>> pointEdges(const BodyDef& b);   // every edge between points (each once)
+// Rounded corners and bowed edges made real corners (shaping in depth only keeps straight edges): from[i] says which
+// old corner point i came from (-1 - e: the inside of bowed edge e). False when there was nothing to do.
+bool bakeCurves(BodyDef& b, std::vector<int>* from = nullptr);
+// (0.10.42) a part drawn from above or from the front: an outline in the plane the view looks along (axis 1: x and z,
+// seen from the top; axis 0: z and y, from the front), standing `lo`..`hi` mm along that axis. Plain parts where the
+// shape allows (a box), else a 3D mesh part made as that outline pushed through.
+BodyDef partFromView(int axis, const std::vector<V2>& outline, double lo, double hi);
 bool combineOutlines(const BodyDef& a, const BodyDef& b, int op, std::vector<V2>& out, std::string* why = nullptr,
                      std::vector<double>* rad = nullptr);   // given: rounded corners that survive keep their rounding
 // Cuts corners off flat (a chamfer, or bevel in side view), each `size` mm back along both edges; `which` empty = all
