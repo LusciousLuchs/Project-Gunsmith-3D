@@ -10,6 +10,26 @@ The version is set in one place, at the top of `CMakeLists.txt`.
 
 ## 0.10.42-alpha
 
+### Edit in 3D, not just from the side
+
+- **Points** and **Edges** now show every corner on both faces of the picked part. Drag the arrows to move them along, up or **across** the gun, or the squares between the arrows to move two ways at once. A dragged corner moves in the plane you're looking at.
+- **Symmetry** (on by default) moves the matching corner on the other side too, so a slide tapers evenly.
+- Type X, Y and Z for the picked corners.
+- Look from the top or the front and **Block** and **Circle** draw in that view; whole parts drag in it too.
+
+### Airsoft
+
+- Tick **Fires BBs by air** (Operation tab, Airsoft) and your gun shoots 6 mm BBs:
+  - **Spring**: cocked by working the action.
+  - **Gas**: green gas, CO2 or HPA. A blowback piston drives the slide back for real. The gas cools shot by shot, so the BBs slow and a heavy slide stops cycling.
+  - **Electric**: a motor and gearbox, with its own rate of fire. A spring too stiff for the motor locks it up.
+- **Hop-up** lifts the BB so it flies flat. Heavier BBs need more.
+- On the range, BBs **bounce** off what they hit. The shots are quiet, with no flash or smoke. R refills the gas.
+- New BB weights in the cartridge list (0.20 to 0.40 g, and a glowing tracer BB).
+- **Career**: airsoft players come into your shop. They buy over the counter with no form, no ID and no check. They have a budget and their field's power limit.
+
+### Finishes
+
 - **Parkerized** finish redone: an even phosphate grain all over, with a few crystals catching the light. The old one had dark patches.
 - **Bead blasted** is now a smoother, finer satin, so it no longer looks like parkerizing.
 

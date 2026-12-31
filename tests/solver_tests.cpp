@@ -6877,6 +6877,7 @@ int main() {
         else if (o == "bolts") boltDesigner();
         else if (o == "cove") { roundOverCut(); mirroredCuts(); }
         else if (o == "welding") welding();
+        else if (o == "careerrules") careerRules();
         else if (o == "career") { careerEarlyIncome(); careerAirsoft(); careerManufacturing(); careerCleaning(); gunDisplays(); }
         else if (o == "cleaning") careerCleaning();
         else if (o == "tripod") tripodAndLooks();

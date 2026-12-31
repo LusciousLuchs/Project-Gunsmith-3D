@@ -959,7 +959,7 @@ void endDay(Career& c) {
         for (auto& p : c.props) {
             if (!p.sells() || !p.stations.count("counter")) continue;
             int people = 0;
-            for (auto& w : c.walkins) if (w.prop == p.id) people++;
+            for (auto& w : c.walkins) if (w.prop == p.id && w.want != "airsoft") people++;   // (0.10.42: airsoft players kept out, so the draws are as before)
             people += 1 + (int)(p.rating) + (rnd(c) < 0.5 ? 1 : 0);   // (browsers who don't want a gun)
             double priceK = std::clamp(std::pow(45.0 / std::max(1.0, c.accPrice), 1.5), 0.1, 1.6);   // (dearer: fewer buy)
             for (int i = 0; i < people && c.accessories > 0; i++) if (rnd(c) < accessoryChance(p) * priceK) { c.accessories--; sold++; }
