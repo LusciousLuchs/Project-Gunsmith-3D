@@ -3115,6 +3115,7 @@ static void airsoftSection() {
     auto& br = D.breech;
     AirDef& a = br.air;
     if (!tutAnchorAfter(section("Airsoft", a.on || br.cart.bb()), "firing:airsoft")) return;
+    if (std::getenv("GUNSMITH_AIRSOFTSCROLL") && ImGui::GetFrameCount() > 4 && ImGui::GetFrameCount() < 9) ImGui::SetScrollHereY(0.0f);   // (screenshots)
     bool was = a.on;
     pCheck("Fires BBs by air (airsoft)", a.on, "An airsoft gun: 6 mm plastic BBs, fired by a spring and piston, by gas, or by a motor-driven\n"
                                               "gearbox, instead of powder. The magazine, the breech and the rest are still the parts you draw:\n"

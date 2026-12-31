@@ -52,6 +52,9 @@ struct GunSheet {
     double buildHours = 0;       // to make one copy
     double materialCost = 0;     // $ of material in one copy
     std::vector<StepNeed> steps; // how a copy is made (stepsOf)
+    std::string airPower;        // (0.10.42) airsoft: "spring", "gas", "electric"
+    bool airsoft = false;        // (0.10.42) it fires BBs by air: energy is the BB's joules, sold to airsoft players
+                                 // without paperwork, and real-gun buyers and contracts won't take it
     double value() const;        // what a buyer thinks it's worth, $
     double quality() const;      // 0 .. 1: reliability, accuracy, handling together
 };
@@ -133,6 +136,9 @@ struct Walkin {
     // what you'd got to at the counter, kept when you walk away from it: the check system's fields and the step open
     std::string typed[4];
     int step = 0;
+    // (0.10.42) want "airsoft": an airsoft gun (no form, no ID, no check). minEnergy/maxEnergy are then the BB's
+    // joules (their field's limit), and airPower what drives it if they care ("spring", "gas", "electric"; "" any)
+    std::string airPower;
 };
 // A job taken in at the counter (a gun to clean): done at your bench before the day's builds, paid when it's done
 struct Job {
@@ -268,6 +274,9 @@ std::string scanId(Career& c, int walkinId);   // VALID, EXPIRED or NOT VALID
 // the check system: what you typed in. NO MATCH (a typo, or details that aren't on their ID: try again), or PROCEED,
 // DELAYED (not today) or DENIED for the person on the ID
 std::string submitCheck(Career& c, int walkinId, const std::string& last, const std::string& first, const std::string& dob, const std::string& idNumber);
+// (0.10.42) the day's airsoft customers at a store: drawn from their own numbers (day, store, the career's seed), so
+// the rest of the career's draws are as they were. 0..2 of them.
+std::vector<Walkin> airsoftWalkins(Career& c, int prop);
 bool sellToWalkin(Career& c, int walkinId, const std::string& gun, double price, std::string* why = nullptr);
 void refuseWalkin(Career& c, int walkinId, bool police);
 // Stage 4: a big order's range demonstration: hits on paper out of the rounds fired. Paid if it passes.

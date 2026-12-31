@@ -56,7 +56,8 @@ void careerSetTab(int t) { tab = t; }
 
 namespace {
 const char* wantIcon(const career::Walkin& w) {
-    return w.want == "ammo" ? ICON_FA_BOX : w.want == "accessory" ? ICON_FA_BAG_SHOPPING : w.want == "cleaning" ? ICON_FA_SPRAY_CAN_SPARKLES : ICON_FA_GUN;
+    return w.want == "ammo" ? ICON_FA_BOX : w.want == "accessory" ? ICON_FA_BAG_SHOPPING : w.want == "cleaning" ? ICON_FA_SPRAY_CAN_SPARKLES
+         : w.want == "airsoft" ? ICON_FA_BULLSEYE : ICON_FA_GUN;
 }
 std::string wantLine(const career::Walkin& w) {
     if (w.state == 1) return w.want == "cleaning" ? "taken in" : "bought";
@@ -65,6 +66,7 @@ std::string wantLine(const career::Walkin& w) {
     if (w.want == "ammo") return std::to_string(w.qty) + (w.qty == 1 ? " box" : " boxes") + " of ammunition";
     if (w.want == "accessory") return "accessories";
     if (w.want == "cleaning") return "a gun to clean";
+    if (w.want == "airsoft") return "wants an airsoft gun";
     return w.checked ? "check: " + w.result : "wants a gun";
 }
 ImVec4 good() { return ImVec4(0.5f, 0.9f, 0.55f, 1); }
@@ -94,12 +96,12 @@ void problemsCard(const career::Walkin& w) {
 
 static void todayTab() {
     auto& C = CAREER;
-    int stock = 0, building = 0, listed = 0, taken = 0, offers = 0, waiting = 0, errands = 0;
+    int stock = 0, building = 0, listed = 0, taken = 0, offers = 0, waiting = 0, errands = 0, airsoft = 0;
     for (auto& [g, k] : C.stock) stock += k;
     for (auto& b : C.builds) building += b.qty;
     for (auto& L : C.listings) if (L.active) listed++;
     for (auto& k : C.contracts) { if (k.state == 1) taken++; if (k.state == 0) offers++; }
-    for (auto& w : C.walkins) if (w.state == 0 && (C.props.empty() || w.prop == C.here)) { waiting++; if (w.want != "gun") errands++; }
+    for (auto& w : C.walkins) if (w.state == 0 && (C.props.empty() || w.prop == C.here)) { waiting++; if (w.want == "airsoft") airsoft++; else if (w.want != "gun") errands++; }
     float colW = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     // left: what happened; right: what to do
     ImGui::BeginGroup();
@@ -123,7 +125,15 @@ static void todayTab() {
     int n = 0;
     for (auto& k : C.contracts)
         if ((k.state == 1 || k.state == 4) && k.dueDay - C.day <= 2) { todo(true, ICON_FA_TRIANGLE_EXCLAMATION, k.title + " for " + k.client + " is due " + (k.dueDay <= C.day ? "today." : "tomorrow.")); n++; }
-    if (waiting > 0) { todo(false, ICON_FA_USER, std::to_string(waiting) + " at the counter" + (errands ? " (" + std::to_string(errands) + " just after ammunition, accessories or a cleaning)." : ".")); n++; }
+    if (waiting > 0) {
+        std::string t = std::to_string(waiting) + " at the counter";
+        std::vector<std::string> bits;
+        if (errands) bits.push_back(std::to_string(errands) + " just after ammunition, accessories or a cleaning");
+        if (airsoft) bits.push_back(std::to_string(airsoft) + " after an airsoft gun");
+        if (!bits.empty()) { t += " ("; for (size_t i = 0; i < bits.size(); i++) t += (i ? "; " : "") + bits[i]; t += ")"; }
+        todo(false, ICON_FA_USER, t + ".");
+        n++;
+    }
     if (C.ammo == 0) { todo(true, ICON_FA_BOX, "No ammunition in stock: order some under Supplies."); n++; }
     if (!C.jobs.empty()) { todo(false, ICON_FA_SPRAY_CAN_SPARKLES, std::to_string(C.jobs.size()) + " gun" + (C.jobs.size() == 1 ? "" : "s") + " to clean: done when you end the day, or clean them yourself at a cleaning bench and blast cabinet (paid more for a fine job)."); n++; }
     if (careerGuns().empty()) { todo(false, ICON_FA_PEN_RULER, "Design your first gun (Designer, top right), save it, then rate it at your workbench."); n++; }
@@ -678,6 +688,18 @@ static void counterTab() {
     if (st == C.stations.end() || st->second == 0) { wrappedDim("You have no counter: place one in your workshop (build mode, the Workstation tool) and customers will come in."); return; }
     static int sel = -1;
     auto hereW = [&](const career::Walkin& w) { return C.props.empty() || w.prop == C.here; };
+    {   // (screenshots) an airsoft customer first in the queue
+        static bool once = false;
+        if (!once && std::getenv("GUNSMITH_AIRSOFTBUYER")) {
+            once = true;
+            for (int d = C.day; d < C.day + 40; d++) {
+                int keep = C.day; C.day = d;
+                auto v = career::airsoftWalkins(C, C.here);
+                C.day = keep;
+                if (!v.empty()) { C.walkins.insert(C.walkins.begin(), v[0]); sel = v[0].id; break; }
+            }
+        }
+    }
     int waiting = 0;
     for (auto& w : C.walkins) if (w.state == 0 && hereW(w)) waiting++;
     if (const career::Property* hp = career::propertyById(C, C.here)) {
@@ -749,7 +771,7 @@ static void counterTab() {
     ImGui::PushFont(gFontBold, 18.0f); ImGui::Text("%s", w.name.c_str()); ImGui::PopFont();
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.92f, 0.9f, 0.84f, 1)); wrapped("\"" + w.request + "\""); ImGui::PopStyleColor();
     if (!w.interest.empty()) ImGui::TextColored({0.95f, 0.8f, 0.45f, 1}, ICON_FA_STORE "  They saw the %s on display.", w.interest.c_str());
-    if (w.want == "gun") ImGui::TextDisabled("About %s to spend.", usd(w.budget).c_str());
+    if (w.want == "gun" || w.want == "airsoft") ImGui::TextDisabled("About %s to spend.", usd(w.budget).c_str());
     ImGui::EndGroup();
     ImGui::Dummy({0, 6 * CFG.uiScale});
     if (w.state != 0) {
@@ -776,6 +798,49 @@ static void counterTab() {
         int n = std::min(w.qty, have);
         if (n > 0) { if (accentButton(TextFormat(ICON_FA_CASH_REGISTER "  Sell %d for %s", n, usd(n * price).c_str()), true)) { std::string why; if (career::sellSupplies(C, w.id, n, &why)) { careerSave(); toast("Sold."); } else toast(why); } }
         else ImGui::TextColored(warnC(), "None in stock: order some on the computer (Supplies).");
+        cardEnd();
+        sendAway();
+        ImGui::EndChild();
+        return;
+    }
+    if (w.want == "airsoft") {   // (0.10.42) an airsoft gun: no form, no ID, no check
+        cardBegin("##airsoft");
+        {
+            std::string need = w.hands == 1 ? "A pistol" : w.hands == 2 ? "A rifle" : "Pistol or rifle";
+            if (!w.airPower.empty()) need += w.airPower == "gas" ? ", gas" : w.airPower == "electric" ? ", electric" : ", spring";
+            if (w.maxEnergy > 0) need += TextFormat(", %.1f J at most", w.maxEnergy);
+            if (w.minEnergy > 0) need += TextFormat(", %.1f J at least", w.minEnergy);
+            ImGui::TextDisabled("%s. No paperwork: it's airsoft.", need.c_str());
+        }
+        static std::map<int, std::string> pick; static std::map<int, double> price;
+        std::string& pg = pick[w.id];
+        int inStock = 0;
+        for (auto& [g, n] : C.stock) { auto it = C.sheets.find(g); if (n > 0 && it != C.sheets.end() && it->second.airsoft) inStock += n; }
+        if (inStock == 0) ImGui::TextColored(warnC(), "No airsoft guns in stock. Make one: tick Fires BBs by air (Operation tab, Airsoft), rate it and build some.");
+        else {
+            ImGui::SetNextItemWidth(220 * CFG.uiScale);
+            if (ImGui::BeginCombo("##airgun", pg.empty() ? "Show them..." : pg.c_str())) {
+                for (auto& [g, n] : C.stock) {
+                    auto it = C.sheets.find(g);
+                    if (n <= 0 || it == C.sheets.end() || !it->second.airsoft) continue;
+                    if (ImGui::Selectable(TextFormat("%s  (%d, %.1f J)", g.c_str(), n, it->second.energy), pg == g)) {
+                        pg = g;
+                        double v = it->second.value();
+                        for (auto& L : C.listings) if (L.gun == g) v = L.price;
+                        price[w.id] = std::round(v / 5) * 5;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(110 * CFG.uiScale);
+            ImGui::InputDouble("##airprice", &price[w.id], 5, 50, "$%.0f");
+            if (!pg.empty() && accentButton(TextFormat(ICON_FA_CASH_REGISTER "  Sell it for %s", usd(price[w.id]).c_str()), true)) {
+                std::string why;
+                if (career::sellToWalkin(C, w.id, pg, price[w.id], &why)) { careerSave(); toast(C.news.empty() ? "Sold." : C.news.back()); }
+                else toast(why);
+            }
+        }
         cardEnd();
         sendAway();
         ImGui::EndChild();

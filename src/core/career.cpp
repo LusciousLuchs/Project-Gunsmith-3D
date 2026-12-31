@@ -1,5 +1,6 @@
 // Gunsmith3D - Career mode, stage 1 (see career.hpp).
 #include "career.hpp"
+#include "airsoft.hpp"
 #include "cleaning.hpp"
 #include "heat.hpp"
 #include "places.hpp"
@@ -36,7 +37,11 @@ double GunSheet::quality() const {
     double heft = twoHands ? clamp01(1 - (massKg - 7) / 5) : clamp01(1 - (massKg - 1.1) / 1.2);
     return 0.55 * rel + 0.2 * acc + 0.15 * kick + 0.1 * heft;
 }
-double GunSheet::value() const { return baseValue(energy, twoHands, capacity) * (0.35 + 0.9 * quality()); }
+double GunSheet::value() const {
+    if (airsoft)   // (0.10.42) an airsoft gun: about $100 for a spring pistol to $400 and more for a good rifle
+        return (110 + 90 * std::min(3.0, std::max(0.0, energy)) + (twoHands ? 110 : 0) + 2 * std::min(capacity, 60)) * (0.35 + 0.9 * quality());
+    return baseValue(energy, twoHands, capacity) * (0.35 + 0.9 * quality());
+}
 
 GunSheet sheetOf(const Design& d) {
     GunSheet s;
@@ -46,6 +51,7 @@ GunSheet sheetOf(const Design& d) {
     s.caliber = cart.name;
     s.energy = cart.energy();
     s.velocity = cart.velocity;
+    if (air::isAir(d)) { s.airsoft = true; s.airPower = br.air.power; s.velocity = air::velocity(d, cart); s.energy = air::joules(d, cart); }   // (0.10.42)
     double grams = 0, carves = 0, turned = 0, rifled = 0, cost = 0, shaping = 0;
     for (auto& b : d.bodies) {
         if (b.magazine && !b.magFixed) { s.capacity = std::max(s.capacity, b.magCap); continue; }   // (magazines come with it, cheaply)
@@ -63,7 +69,7 @@ GunSheet sheetOf(const Design& d) {
     int springs = 0;
     for (auto& j : d.joints) if (j.type == "spring") springs++;
     s.massKg = grams / 1000;
-    s.recoil = cart.impulse() / std::max(0.2, s.massKg);
+    s.recoil = (s.airsoft ? cart.bulletMass / 1000 * s.velocity + 0.02 : cart.impulse()) / std::max(0.2, s.massKg);
     std::string held = heldWith(d);
     s.posed = !held.empty();
     s.twoHands = held == "two hands";
@@ -252,6 +258,7 @@ StepResult doStep(Career& c, int bi, const std::string& k, double score) {
 std::vector<std::string> shortfalls(const Contract& c, const GunSheet& s) {
     std::vector<std::string> out;
     char b[160];
+    if (s.airsoft) out.push_back("it's an airsoft gun; they want a real one");   // (0.10.42)
     if (c.minEnergy > 0 && s.energy < c.minEnergy) { std::snprintf(b, sizeof b, "its round is too weak (%.0f J, they want %.0f J or more)", s.energy, c.minEnergy); out.push_back(b); }
     if (c.maxEnergy > 0 && s.energy > c.maxEnergy) { std::snprintf(b, sizeof b, "its round is too strong (%.0f J, they want %.0f J at most)", s.energy, c.maxEnergy); out.push_back(b); }
     if (c.hands && !s.posed) out.push_back("how it's held isn't set (Test bench > Pose: place the firing hand)");
@@ -697,6 +704,38 @@ Walkin errand(Career& c) {
 }
 }  // namespace
 
+std::vector<Walkin> airsoftWalkins(Career& c, int prop) {
+    // their own numbers (a hash of the day, the store and the career's first seed), and the career's draws put back
+    // after: a career without airsoft goes on exactly as before
+    unsigned h = 2166136261u;
+    for (unsigned v : {(unsigned)c.day, (unsigned)prop, 0xA1250F7u}) { h = (h ^ v) * 16777619u; h ^= h >> 13; h *= 2246822519u; }
+    unsigned keep = c.rng;
+    c.rng = h ? h : 1;
+    std::vector<Walkin> out;
+    int n = rnd(c) < 0.55 ? 1 : 0;
+    if (rnd(c) < 0.18) n++;
+    struct Want { const char* text; int hands; double minJ, maxJ; const char* power; double budget; };
+    static const std::vector<Want> W = {
+        {"An airsoft pistol for skirmishes. Nothing over 1 J: my field's strict.", 1, 0, 1.0, "", 160},
+        {"A gas blowback pistol, the kind that kicks.", 1, 0, 1.2, "gas", 220},
+        {"An electric rifle for the weekend games. Full auto if you've got it.", 2, 0, 1.5, "electric", 330},
+        {"A sniper rifle for airsoft. Up to 2.3 J at our site.", 2, 1.0, 2.3, "spring", 380},
+        {"Something to plink cans in the yard with. Airsoft's fine.", 0, 0, 2.0, "", 140},
+        {"My kid's starting airsoft. Something light and gentle.", 0, 0, 0.9, "", 150},
+        {"A spring pistol as a backup. Cheap is good.", 1, 0, 1.0, "spring", 100}};
+    for (int i = 0; i < n; i++) {
+        Walkin w = walkin(c);   // (a name and a face; the form and the ID aren't needed)
+        w.trouble.clear(); w.flaws.clear(); w.interest.clear();
+        const Want& x = pick(c, W);
+        w.want = "airsoft"; w.request = x.text; w.hands = x.hands; w.minEnergy = x.minJ; w.maxEnergy = x.maxJ; w.airPower = x.power;
+        w.budget = std::round(x.budget * (0.9 + 0.7 * rnd(c)) / 10) * 10;
+        w.prop = prop;
+        out.push_back(w);
+    }
+    c.rng = keep;
+    return out;
+}
+
 // (0.10.38) a cleaning job some of which was done by hand: the customer looks it over and pays
 static std::string jobPaid(Career& c, Job& jb) {
     double q = 0;
@@ -913,6 +952,7 @@ void endDay(Career& c) {
             c.walkins.push_back(w);
         }
         for (int i = 0, m = 1 + (rnd(c) < 0.6 ? 1 : 0) + (int)(c.reputation / 40); i < m; i++) { Walkin w = errand(c); w.prop = p.id; c.walkins.push_back(w); }   // (ammo, accessories, cleaning)
+        for (auto& w : airsoftWalkins(c, p.id)) c.walkins.push_back(w);   // (0.10.42) airsoft players: no paperwork
     }
     if (!c.props.empty() && c.accessories > 0) {   // accessories: the day's customers (and people who only came in for ammo)
         int sold = 0;
@@ -1020,6 +1060,7 @@ std::string careerToJson(const Career& c) {
         S[k] = {{"rated", s.rated}, {"jamRate", s.jamRate}, {"fired", s.fired}, {"manual", s.manual}, {"cheats", s.cheats}, {"caliber", s.caliber}, {"energy", s.energy},
                 {"velocity", s.velocity}, {"massKg", s.massKg}, {"recoil", s.recoil}, {"barrelMm", s.barrelMm}, {"moa", s.moa}, {"capacity", s.capacity},
                 {"twoHands", s.twoHands}, {"posed", s.posed}, {"parts", s.parts}, {"buildHours", s.buildHours}, {"materialCost", s.materialCost}};
+    for (auto& [k, s] : c.sheets) if (s.airsoft) { S[k]["airsoft"] = true; S[k]["airPower"] = s.airPower; }
     for (auto& [k, s] : c.sheets) {
         if (s.steps.empty()) continue;
         json A = json::array();
@@ -1071,6 +1112,7 @@ std::string careerToJson(const Career& c) {
         json& j = W[i];
         if (w.want != "gun") { j["want"] = w.want; j["qty"] = w.qty; }
         if (w.want == "cleaning") { j["theirGun"] = w.theirGun; j["jobHours"] = w.jobHours; j["jobPay"] = w.jobPay; }
+        if (!w.airPower.empty()) j["airPower"] = w.airPower;
         if (!w.typed[0].empty() || !w.typed[1].empty() || !w.typed[2].empty() || !w.typed[3].empty()) j["typed"] = {w.typed[0], w.typed[1], w.typed[2], w.typed[3]};
         if (w.step) j["step"] = w.step;
     }
@@ -1110,6 +1152,7 @@ bool careerFromJson(const std::string& text, Career& out) {
             s.caliber = j.value("caliber", ""); s.energy = j.value("energy", 0.0); s.velocity = j.value("velocity", 0.0); s.massKg = j.value("massKg", 0.0);
             s.recoil = j.value("recoil", 0.0); s.barrelMm = j.value("barrelMm", 0.0); s.moa = j.value("moa", 0.0); s.capacity = j.value("capacity", 0);
             s.twoHands = j.value("twoHands", false); s.posed = j.value("posed", true); s.parts = j.value("parts", 0); s.buildHours = j.value("buildHours", 1.0); s.materialCost = j.value("materialCost", 0.0);
+            s.airsoft = j.value("airsoft", false); s.airPower = j.value("airPower", "");
             if (j.contains("steps") && j["steps"].is_array())
                 for (auto& x : j["steps"]) {
                     StepNeed n; n.kind = x.value("kind", ""); n.parts = x.value("parts", 0); n.hours = x.value("hours", 0.0); n.part = x.value("part", "");
@@ -1160,6 +1203,7 @@ bool careerFromJson(const std::string& text, Career& out) {
         w.scanned = j.value("scanned", false); w.scan = j.value("scan", ""); w.txn = j.value("txn", ""); w.badPaper = j.value("badPaper", false);
         w.want = j.value("want", std::string("gun")); w.qty = j.value("qty", 1);
         w.theirGun = j.value("theirGun", ""); w.jobHours = j.value("jobHours", 0.0); w.jobPay = j.value("jobPay", 0.0);
+        w.airPower = j.value("airPower", "");
         if (j.contains("typed") && j["typed"].is_array()) for (size_t i = 0; i < 4 && i < j["typed"].size(); i++) if (j["typed"][i].is_string()) w.typed[i] = j["typed"][i].get<std::string>();
         w.step = j.value("step", 0);
         c.walkins.push_back(w);
@@ -1266,7 +1310,34 @@ bool sellToWalkin(Career& c, int id, const std::string& gun, double price, std::
     Walkin* w = findWalkin(c, id);
     auto no = [&](const std::string& t) { if (why) *why = t; return false; };
     if (!w || w->state != 0) return no("they've gone");
+    if (w->want == "airsoft") {   // (0.10.42) an airsoft gun: no form, no ID, no check
+        if (c.stock[gun] <= 0) return no("none in stock");
+        auto it = c.sheets.find(gun);
+        if (it == c.sheets.end()) return no("rate it first");
+        const GunSheet& s = it->second;
+        if (!s.airsoft) return no("\"That's a real gun! I'm after airsoft.\"");
+        if (w->hands == 1 && (!s.posed || s.twoHands)) return no("\"I wanted a pistol.\"");
+        if (w->hands == 2 && (!s.posed || !s.twoHands)) return no("\"I wanted a rifle.\"");
+        if (!w->airPower.empty() && w->airPower != s.airPower) return no(w->airPower == "gas" ? "\"I'm after a gas one.\"" : w->airPower == "electric" ? "\"I wanted an electric one.\"" : "\"I wanted a spring one.\"");
+        if (w->maxEnergy > 0 && s.energy > w->maxEnergy) { char b[120]; std::snprintf(b, sizeof b, "\"That shoots too hot for my field (%.1f J, %.1f J at most).\"", s.energy, w->maxEnergy); return no(b); }
+        if (w->minEnergy > 0 && s.energy < w->minEnergy) return no("\"Too weak: it won't reach.\"");
+        if (price > w->budget) return no("\"That's more than I can spend.\"");
+        bool bad = c.flawed[gun] > 0 && rnd(c) * c.stock[gun] < c.flawed[gun];
+        if (bad) c.flawed[gun]--;
+        c.stock[gun]--;
+        c.money += price; c.taxable += price;
+        w->state = 1;
+        c.reputation = std::min(100.0, c.reputation + 0.2);
+        char b[200];
+        std::snprintf(b, sizeof b, "Sold a %s (airsoft) to %s for %s.", gun.c_str(), w->name.c_str(), money(price).c_str());
+        c.news.push_back(b);
+        return true;
+    }
     if (w->want != "gun") return no("they're not after a gun");
+    {   // (0.10.42) someone after a real gun won't take an airsoft one
+        auto it = c.sheets.find(gun);
+        if (it != c.sheets.end() && it->second.airsoft) return no("\"That's a toy. I wanted a real gun.\"");
+    }
     if (!w->checked) return no("run the background check first");
     if (w->result == "DELAYED") return no("the check came back DELAYED: not today");
     if (w->result == "DENIED") return no("the check DENIED them");

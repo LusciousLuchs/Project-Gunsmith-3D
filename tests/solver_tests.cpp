@@ -2882,6 +2882,52 @@ static void careerManufacturing() {
     for (auto& n : sh.steps) if (n.kind != "mill") r = career::doStep(c, 0, n.kind, 0.9);
     CHECK(r.copyFinished && c.builds.empty() && c.stock["Test gun"] >= 3, "the rest by hand: the last copy finished");
 }
+// (0.10.42) airsoft customers at the counter: no form, no ID, no check; their own draws, so a career goes on as before
+static void careerAirsoft() {
+    career::Career c = career::newCareer(7);
+    unsigned r0 = c.rng; int id0 = c.nextId;
+    auto a = career::airsoftWalkins(c, 1);
+    CHECK(c.rng == r0, "airsoft customers don't use the career's own draws");
+    c.nextId = id0;
+    int n = 0, days = 0, pistols = 0, rifles = 0;
+    for (int d = 1; d <= 40; d++) { c.day = d; auto v = career::airsoftWalkins(c, 1); n += (int)v.size(); days += !v.empty(); for (auto& w : v) { pistols += w.hands == 1; rifles += w.hands == 2; } }
+    std::printf("  airsoft customers in 40 days: %d (on %d days), %d after pistols, %d after rifles\n", n, days, pistols, rifles);
+    CHECK(n >= 15 && n <= 45 && pistols > 0 && rifles > 0, "about one airsoft customer a day at a store, some after pistols and some after rifles");
+    // an airsoft gun's sheet
+    Design gas = loadPreset("airsoft:gas"), aeg = loadPreset("airsoft:electric");
+    career::GunSheet sg = career::sheetOf(gas), se = career::sheetOf(aeg);
+    sg.rated = se.rated = true; sg.jamRate = se.jamRate = 0; sg.posed = se.posed = true; sg.twoHands = false; se.twoHands = false;
+    std::printf("  gas pistol: %s, %.2f J, %.0f m/s, worth $%.0f; electric %.2f J worth $%.0f\n", sg.caliber.c_str(), sg.energy, sg.velocity, sg.value(), se.energy, se.value());
+    CHECK(sg.airsoft && se.airsoft && sg.airPower == "gas" && se.airPower == "electric", "an airsoft gun's sheet says so");
+    CHECK(sg.energy > 0.4 && sg.energy < 1.2 && sg.value() > 60 && sg.value() < 450, "it's rated in BB joules and priced like an airsoft gun");
+    career::GunSheet real = career::sheetOf(loadPreset("blowback")); real.rated = true; real.posed = true; real.twoHands = false;
+    CHECK(!real.airsoft, "a real gun isn't airsoft");
+    c.sheets["Gas pistol"] = sg; c.sheets["Real pistol"] = real; c.stock["Gas pistol"] = 2; c.stock["Real pistol"] = 1;
+    career::Walkin w;
+    w.id = c.nextId++; w.name = "Test Buyer"; w.want = "airsoft"; w.hands = 1; w.maxEnergy = 1.0; w.budget = 400; w.prop = 1;
+    c.walkins.push_back(w);
+    std::string why;
+    CHECK(!career::sellToWalkin(c, w.id, "Real pistol", 300, &why), "an airsoft player won't take a real gun");
+    double m0 = c.money;
+    bool sold = career::sellToWalkin(c, w.id, "Gas pistol", 200, &why);
+    std::printf("  sold %d (%s), money %+.0f\n", (int)sold, why.c_str(), c.money - m0);
+    CHECK(sold && c.stock["Gas pistol"] == 1 && c.money - m0 == 200, "sold over the counter with no paperwork");
+    career::Walkin hot = w; hot.id = c.nextId++; hot.maxEnergy = 0.3; hot.state = 0; c.walkins.push_back(hot);
+    CHECK(!career::sellToWalkin(c, hot.id, "Gas pistol", 100, &why) && why.find("too hot") != std::string::npos, "a gun over their field's limit is turned down");
+    career::Walkin real1; real1.id = c.nextId++; real1.want = "gun"; real1.checked = true; real1.result = "PROCEED"; real1.budget = 2000; real1.prop = 1;
+    c.walkins.push_back(real1);
+    CHECK(!career::sellToWalkin(c, real1.id, "Gas pistol", 100, &why), "someone after a real gun won't take an airsoft one");
+    career::Contract k; k.minEnergy = 0;
+    CHECK(!career::shortfalls(k, sg).empty(), "contracts want real guns");
+    career::Career back; career::careerFromJson(career::careerToJson(c), back);
+    bool kept = back.sheets.count("Gas pistol") && back.sheets["Gas pistol"].airsoft && back.sheets["Gas pistol"].airPower == "gas" && !back.sheets["Real pistol"].airsoft;
+    CHECK(kept, "airsoft sheets are saved");
+    // a whole day: the airsoft customers come in with the rest
+    career::Career d = career::newCareer(11);
+    int seen = 0;
+    for (int i = 0; i < 6; i++) { career::endDay(d); for (auto& x : d.walkins) seen += x.want == "airsoft"; }
+    CHECK(seen >= 2, "airsoft customers come into the shop over a few days");
+}
 static void careerEarlyIncome() {
     career::Career c = career::newCareer(5);
     career::Walkin* clean = nullptr; career::Walkin* ammo = nullptr; career::Walkin* gun = nullptr;
@@ -6831,7 +6877,7 @@ int main() {
         else if (o == "bolts") boltDesigner();
         else if (o == "cove") { roundOverCut(); mirroredCuts(); }
         else if (o == "welding") welding();
-        else if (o == "career") { careerEarlyIncome(); careerManufacturing(); careerCleaning(); gunDisplays(); }
+        else if (o == "career") { careerEarlyIncome(); careerAirsoft(); careerManufacturing(); careerCleaning(); gunDisplays(); }
         else if (o == "cleaning") careerCleaning();
         else if (o == "tripod") tripodAndLooks();
         else if (o == "alpha10") alphaTenChecks();
@@ -6932,6 +6978,7 @@ int main() {
     npcDesigns();
     careerRules();
     careerEarlyIncome();
+    careerAirsoft();
     careerManufacturing();
     careerCleaning();
     gunDisplays();

@@ -433,6 +433,7 @@ static void drawCounterPapers() {
         if (!at || w.idle > at->idle) at = &w;
     }
     if (!at) return;
+    for (auto& w : CAREER.walkins) if (w.id == at->person && w.want != "gun") return;   // (0.10.42: only a gun needs the form and ID)
     gmap::V3 f = frontOf(*counter);
     float sg = (at->pos.x - counter->pos.x) * f.x + (at->pos.z - counter->pos.z) * f.z > 0 ? 1.0f : -1.0f;   // (their side)
     Matrix R = MatrixRotateY(-(float)counter->yaw * DEG2RAD);
