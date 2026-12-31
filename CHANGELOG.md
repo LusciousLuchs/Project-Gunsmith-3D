@@ -8,6 +8,11 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.42-alpha
+
+- **Parkerized** finish redone: an even phosphate grain all over, with a few crystals catching the light. The old one had dark patches.
+- **Bead blasted** is now a smoother, finer satin, so it no longer looks like parkerizing.
+
 ## 0.10.41-alpha
 
 ### Every gun has its own hand moves now

@@ -19,8 +19,9 @@ y, x = np.mgrid[0:N, 0:N] / N    # 0..1, rows are y
 TAU = 2 * np.pi
 
 
-def noise(seed, sx, sy=None, power=0.0):
-    """Smooth noise that repeats every tile: white noise filtered to wavelengths around 1/sx across, 1/sy down."""
+def noise(seed, sx, sy=None, power=0.0, lo=0.0):
+    """Smooth noise that repeats every tile: white noise filtered to wavelengths around 1/sx across, 1/sy down.
+    lo > 0 takes out what's coarser than about lo repeats across (no blotches: an even finish)."""
     sy = sx if sy is None else sy
     r = np.random.default_rng(seed)
     f = np.fft.fft2(r.standard_normal((N, N)))
@@ -29,6 +30,8 @@ def noise(seed, sx, sy=None, power=0.0):
     g = np.exp(-((fx / sx) ** 2 + (fy / sy) ** 2))
     if power:
         g *= (1 + np.hypot(fx, fy)) ** -power
+    if lo:
+        g *= 1 - np.exp(-((fx / lo) ** 2 + (fy / lo) ** 2))
     n = np.real(np.fft.ifft2(f * g))
     return (n - n.mean()) / (n.std() + 1e-9)
 
@@ -197,12 +200,17 @@ def tri(v):
 
 # metals
 def bead_blasted():
-    return noise(50, 220) + 0.6 * noise(51, 120) + 0.25 * noise(52, 4)
+    # (0.10.42) a fine, even satin: tiny round dents, nothing coarse (a player read the old one as parkerizing)
+    return noise(50, 300, lo=40) + 0.35 * noise(51, 160, lo=24)
 
 
 def parkerized():
-    c = np.abs(noise(53, 140))
-    return 1.0 * c + 0.5 * noise(54, 70) + 0.5 * noise(55, 6)
+    # (0.10.42, a player's: "the parkerised metal looks wrong, it has patches") a phosphate coat: an even crystal
+    # grain over the whole part, a little coarser than bead blasting, with a few crystal faces catching the light;
+    # no blotches (the old one had a 6-across noise layer)
+    c = np.abs(noise(53, 170, lo=22))
+    glint = np.clip(noise(55, 240, lo=40) - 2.3, 0, None)
+    return 1.0 * c + 0.45 * noise(54, 80, lo=14) + 2.2 * glint
 
 
 def cerakote():
@@ -443,8 +451,8 @@ HEIGHTS = {
     'grain_fine': fine_straight,
     'brushed_metal': lambda: noise(34, 1.5, 200) + 0.5 * noise(35, 3, 80),
     'stippled_polymer': stipple, 'pebbled_grain': pebble,
-    'metal_bead_blasted': lambda: noise(50, 220) + 0.6 * noise(51, 120),
-    'metal_parkerized': lambda: np.abs(noise(53, 140)) + 0.5 * noise(54, 70),
+    'metal_bead_blasted': lambda: -np.abs(noise(50, 300, lo=40)) + 0.35 * noise(51, 160, lo=24),
+    'metal_parkerized': lambda: np.abs(noise(53, 170, lo=22)) + 0.45 * noise(54, 80, lo=14),
     'metal_cerakote': lambda: 0.6 * noise(56, 28) + 0.5 * noise(57, 90),
     'metal_flycut': lambda: np.sin(TAU * (36 * x + 5 * np.cos(TAU * y))) + 0.2 * noise(59, 2, 200),
     'metal_turned': lambda: np.sin(TAU * (140 * y + 0.3 * noise(61, 2, 1))) + 0.4 * noise(62, 1.5, 250),
@@ -493,7 +501,7 @@ if __name__ == '__main__':
     save('stippled_polymer.jpg', stipple(), 210, 16)
     save('pebbled_grain.jpg', pebble(), 212, 16)
     for name, f, mean, spread in [
-            ('metal_bead_blasted.jpg', bead_blasted, 212, 12), ('metal_parkerized.jpg', parkerized, 200, 16),
+            ('metal_bead_blasted.jpg', bead_blasted, 214, 8), ('metal_parkerized.jpg', parkerized, 200, 15),
             ('metal_cerakote.jpg', cerakote, 214, 9), ('metal_flycut.jpg', flycut, 214, 16),
             ('metal_turned.jpg', turned, 214, 14), ('metal_jeweled.jpg', jeweled, 210, 24),
             ('metal_knurled.jpg', knurled, 200, 30), ('metal_damascus.jpg', damascus, 196, 36),
