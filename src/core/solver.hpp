@@ -71,6 +71,7 @@ struct Body {
     bool loose = false;                  // free body under gravity (dropped magazine)
     bool grounded = false;
     int rounds = 0;                      // magazines: rounds inside
+    double gas = -1, gasC = 20;          // (0.10.42) airsoft gas magazines: grams left (-1: full) and its temperature, C
     std::string tmpl;                    // spawned copies: id of the design part they copy
     // loose cartridges
     bool isRound = false;                // a physical round you can pick up and load
@@ -167,7 +168,7 @@ enum class Ev { Bang, Eject, EjectLive, Click, Chambered, Malfunction, MagLoaded
 // What can go wrong when a gun cycles. Physical feeding lets these happen for real.
 enum class Malf { None, FailureToFeed, DoubleFeed, Stovepipe, FailureToEject, FailureToReturn, LightStrike, FailureToCock, LugsSheared, Overheated,
                   SplitCase, CaseRupture, PiercedPrimer, Squib, Burst, Cracked,
-                  FlashInPan, ChainFire, Count };   // (0.10.34: a pan lock's priming went off alone; a revolver's chambers went off together)   // (0.10.31: the round or the gun gave way, ammo.hpp)
+                  FlashInPan, ChainFire, LockedUp, Count };   // (0.10.42: an electric airsoft gun's motor couldn't pull its spring)   // (0.10.34: a pan lock's priming went off alone; a revolver's chambers went off together)   // (0.10.31: the round or the gun gave way, ammo.hpp)
 const char* malfName(Malf m);
 const char* malfAdvice(Malf m);
 struct Event { Ev kind; double t; };
@@ -177,6 +178,9 @@ struct Sim {
     // barrel heat (0.9.24, heat.hpp): degrees C; past heat::FAILS rounds misfire more and more (Malf::Overheated, a
     // click: pull again); past heat::RUINED the barrel is ruined (the range throws its shots wide and slow)
     double barrelC = 20, barrelPer = 0, barrelCool = 0;
+    // (0.10.42) airsoft (airsoft.hpp): the last BB's speed leaving the barrel (m/s), the gun's own gas when no magazine
+    // holds it (g, -1 full; its temperature), an electric gun's gearbox: when this turn lets the piston go (-1: at rest)
+    double airSpeed = 0, gunGas = -1, gunGasC = 20, gearT = -1;
     bool barrelRuined = false;
     int heatMisfires = 0;
     unsigned heatRng = 0x2545F491u;

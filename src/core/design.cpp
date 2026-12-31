@@ -1,5 +1,6 @@
 #include "carve.hpp"
 #include "design.hpp"
+#include "airsoft.hpp"
 #include "actionlessons.hpp"
 #include "muzzle.hpp"
 #include "ammo.hpp"
@@ -231,6 +232,16 @@ std::vector<V2> cartridgeOutline(const Cartridge& c, bool caseOnly) {
     double rim = c.rimDia / 2, base = c.baseDia / 2, sh = c.shoulderDia / 2, neck = c.neckDia / 2, bul = c.bulletDia / 2;
     double sAt = std::min(c.shoulderAt, c.caseLen), ogive = std::max(1.0, std::min(c.noseLen, c.oal - c.caseLen));
     std::vector<V2> top = {{0, rim}, {c.rimThick, rim}};
+    if (c.bb()) {   // (0.10.42) a ball: its outline is a circle (a sphere when turned)
+        double r = std::max(0.5, c.bulletDia / 2);
+        top.clear();
+        for (int k = 1; k < 16; k++) { double a = 3.14159265358979 * k / 16; top.push_back({r - r * std::cos(a), r * std::sin(a)}); }
+        std::vector<V2> out{{0, 0}};
+        for (auto& p : top) out.push_back({p.x, -p.y});
+        out.push_back({2 * r, 0});
+        for (int k = (int)top.size() - 1; k >= 0; k--) out.push_back(top[k]);
+        return out;
+    }
     if (c.kind == "shotshell") {  // straight hull, crimped shut (a fired one has opened up)
         top.push_back({c.rimThick, base});
         double cr = std::min(3.0, c.caseLen * 0.08);
@@ -395,10 +406,10 @@ BodyHold holdOf(const Design& d, int h) {
     }
     return o;
 }
-static const char* KIND_IDS[] = {"centerfire", "rimfire", "shotshell", "caseless", "paper", "recoilless", "rocket"};
-const char* cartKinds() { return "Centrefire\0Rimfire\0Shotshell\0Caseless\0Paper (percussion cap)\0Recoilless\0Rocket\0"; }
-const char* cartKindId(int i) { return KIND_IDS[std::clamp(i, 0, 6)]; }
-int cartKindIndex(const std::string& id) { for (int i = 0; i < 7; i++) if (id == KIND_IDS[i]) return i; return 0; }
+static const char* KIND_IDS[] = {"centerfire", "rimfire", "shotshell", "caseless", "paper", "recoilless", "rocket", "bb"};
+const char* cartKinds() { return "Centrefire\0Rimfire\0Shotshell\0Caseless\0Paper (percussion cap)\0Recoilless\0Rocket\0Airsoft BB\0"; }
+const char* cartKindId(int i) { return KIND_IDS[std::clamp(i, 0, 7)]; }
+int cartKindIndex(const std::string& id) { for (int i = 0; i < 8; i++) if (id == KIND_IDS[i]) return i; return 0; }
 static const char* FILL_IDS[] = {"", "he", "frag", "heat"};
 const char* fillNames() { return "Solid\0High explosive\0Fragmentation\0Shaped charge (anti-armour)\0"; }
 const char* fillId(int i) { return FILL_IDS[std::clamp(i, 0, 3)]; }
@@ -464,6 +475,7 @@ double spentCaseMass(const Cartridge& c) {
     return wall + head;
 }
 double cartridgeMass(const Cartridge& c) {
+    if (c.bb()) return c.bulletMass;
     if (c.burnsAway()) {  // the block of propellant (or the powder in its paper, or down the bore)
         double r = c.baseDia / 2;
         return c.payloadMass() + 3.14159 * r * r * c.caseLen * (c.kind == "caseless" ? 0.0012 : 0.0009);
@@ -477,6 +489,11 @@ const std::vector<Cartridge>& cartridgePresets() {
         auto shaped = [](Cartridge c, const char* nose, double tail = 0) { c.nose = nose; c.tailLen = tail; return c; };
         auto kinded = [](Cartridge c, const char* kind) { c.kind = kind; return c; };
         auto heavy = [](Cartridge c, const char* fill, double grams) { c.fill = fill; c.fillGrams = grams; return c; };
+        auto bbRound = [](const char* n, double g, unsigned col) {
+            Cartridge c = mk(n, 5.95, 5.95, 0, 5.95, 5.95, 5.95, 5.95, 5.95, 5.95, 3, g, 100 * std::pow(0.20 / g, 0.44), false);
+            c.kind = "bb"; c.nose = "ball"; c.bodyColor = col;
+            return c;
+        };
         // 12 gauge, 2 3/4 inch: about 63.5 mm long once crimped, bore 18.5 mm
         auto shell = [](const char* n, unsigned col, double shotDia, int count, double vel, double slug = 0) {
             Cartridge c = mk(n, 63.5, 22.80, 1.50, 20.60, 20.60, 63.5, 20.60, 18.50, 63.5, 0, slug, vel, true);
@@ -517,6 +534,10 @@ const std::vector<Cartridge>& cartridgePresets() {
                   c.kind = "rocket"; c.motorGrams = 110; c.motorBurn = 0.6; c.motorDelay = 0.05; c.fins = 6; c.armAt = 10; c.bodyColor = 0x4A5236FF; return c; }(),
             [&] { Cartridge c = heavy(shaped(mk("70mm rocket HE", 1060.0, 70.0, 0.0, 70.0, 70.0, 1060.0, 70.0, 70.0, 1400.0, 180.0, 10400.0, 45, false), "spitzer"), "he", 1050);
                   c.kind = "rocket"; c.motorGrams = 2700; c.motorBurn = 1.1; c.motorIsp = 190; c.fins = 4; c.finSpan = 180; c.armAt = 100; c.bodyColor = 0x6B6E4AFF; return c; }(),
+            // (0.10.42) airsoft BBs: 5.95 mm plastic balls by weight (velocity: what a 100 m/s spring gives them)
+            bbRound("6mm BB 0.20 g", 0.20, 0xF2F2EEFF), bbRound("6mm BB 0.25 g", 0.25, 0xF2F2EEFF), bbRound("6mm BB 0.28 g", 0.28, 0xE8E4D8FF),
+            bbRound("6mm BB 0.32 g", 0.32, 0xD8D4C8FF), bbRound("6mm BB 0.40 g", 0.40, 0x9AA0A8FF),
+            [&] { Cartridge c = bbRound("6mm tracer BB 0.25 g", 0.25, 0xB8F070FF); c.tracer = true; return c; }(),
             [&] { Cartridge c = heavy(shaped(mk("18mm hobby rocket", 70.0, 18.0, 0.0, 18.0, 18.0, 70.0, 18.0, 18.0, 150.0, 45.0, 40.0, 8, false), "spitzer"), "", 0);
                   c.kind = "rocket"; c.motorGrams = 12; c.motorBurn = 1.2; c.motorIsp = 80; c.fins = 3; c.finSpan = 60; c.finChord = 40; c.bodyColor = 0xE04030FF; return c; }(),
         };
@@ -855,6 +876,10 @@ void applyCartridge(BreechDef& b) {
     b.roundLen = b.cart.oal;
     b.roundDia = b.cart.headDia();
     if (b.cartImpulse) b.impulse = std::round(std::max(0.0, ventShot(b.cart, b.venturi).push) * 100) / 100;   // (a vent: what's left)
+    if (b.cartImpulse && air::isAir(b) && b.air.power == "gas" && b.air.blowback > 0) {   // (0.10.42) a gas blowback: the gas drives the breech
+        b.impulse = std::round(air::blowbackImpulse(b.air) * 1000) / 1000;
+        b.dur = std::round(air::dwellMs(b.air) * 10) / 10;
+    }
 }
 
 // ---------------------------------------------------------------- shapes
@@ -1997,6 +2022,22 @@ std::string designToJson(const Design& d, bool pretty) {
         if (!r.lock.empty()) jb["lock"] = r.lock;
         if (r.nippleSet) jb["nippleAt"] = v2j(r.nippleAt);
         if (r.venturi > 0) jb["venturi"] = r.venturi;
+        if (r.air.on) {   // (0.10.42) airsoft: only what isn't the default
+            const AirDef a0, &a = r.air;
+            json ja = {{"power", a.power}};
+            if (a.spring != a0.spring) ja["spring"] = a.spring;
+            if (a.cylinder != a0.cylinder) ja["cylinder"] = a.cylinder;
+            if (a.gas != a0.gas) ja["gas"] = a.gas;
+            if (a.hpaBar != a0.hpaBar) ja["hpaBar"] = a.hpaBar;
+            if (a.valve != a0.valve) ja["valve"] = a.valve;
+            if (a.blowback != a0.blowback) ja["blowback"] = a.blowback;
+            if (a.gasGrams != a0.gasGrams) ja["gasGrams"] = a.gasGrams;
+            if (a.rate != a0.rate) ja["rate"] = a.rate;
+            if (a.volts != a0.volts) ja["volts"] = a.volts;
+            if (a.motor != a0.motor) ja["motor"] = a.motor;
+            if (a.hop != a0.hop) ja["hop"] = a.hop;
+            jb["air"] = ja;
+        }
         if (r.holdOpen) { jb["holdOpen"] = true; if (r.holdAt > 0) jb["holdAt"] = r.holdAt; if (r.holdReleaseMag) jb["holdReleaseMag"] = true; }
         if (!r.gas.empty()) {
             json g = json::array();
@@ -2518,6 +2559,26 @@ bool designFromJson(const std::string& text, Design& out, std::string* err) {
         r.lock = opt<std::string>(jb, "lock", "");
         if (r.lock != "flint" && r.lock != "match" && r.lock != "wheel") r.lock.clear();
         r.venturi = std::max(0.0, opt<double>(jb, "venturi", 0.0));
+        if (jb.contains("air") && jb["air"].is_object()) {
+            const auto& ja = jb["air"];
+            AirDef& a = r.air;
+            a.on = true;
+            a.power = opt<std::string>(ja, "power", "spring");
+            if (a.power != "gas" && a.power != "electric") a.power = "spring";
+            a.spring = std::clamp(opt<double>(ja, "spring", 100.0), 30.0, 250.0);
+            a.cylinder = std::clamp(opt<double>(ja, "cylinder", 0.0), 0.0, 200.0);
+            a.gas = opt<std::string>(ja, "gas", "green");
+            if (a.gas != "co2" && a.gas != "hpa") a.gas = "green";
+            a.hpaBar = std::clamp(opt<double>(ja, "hpaBar", 7.0), 1.0, 25.0);
+            a.valve = std::clamp(opt<double>(ja, "valve", 1.0), 0.3, 3.0);
+            a.blowback = std::clamp(opt<double>(ja, "blowback", 0.0), 0.0, 30.0);
+            a.gasGrams = std::clamp(opt<double>(ja, "gasGrams", 0.0), 0.0, 100.0);
+            a.rate = std::clamp(opt<double>(ja, "rate", 15.0), 1.0, 60.0);
+            a.volts = std::clamp(opt<double>(ja, "volts", 11.1), 3.0, 16.8);
+            a.motor = opt<std::string>(ja, "motor", "standard");
+            if (a.motor != "torque" && a.motor != "speed") a.motor = "standard";
+            a.hop = std::clamp(opt<double>(ja, "hop", 0.5), 0.0, 1.0);
+        }
         if (jb.contains("nippleAt") && jb["nippleAt"].is_array() && jb["nippleAt"].size() >= 2) { r.nippleAt = {jb["nippleAt"][0].get<double>(), jb["nippleAt"][1].get<double>()}; r.nippleSet = true; }
         if (jb.contains("gas") && jb["gas"].is_array())
             for (auto& jg : jb["gas"]) {
@@ -2954,10 +3015,45 @@ static Design plainMusket(const std::string& lock) {
     return d;
 }
 
+// (0.10.42, tests and screenshots) airsoft guns made from the examples the way a player would: a BB, the air's settings,
+// a light aluminium slide with a soft spring for gas blowback (a steel one, as the 9 mm pistol has, barely moves)
+static Design airsoftExample(const std::string& kind) {
+    const bool gas = kind.rfind("gas", 0) == 0, electric = kind.rfind("electric", 0) == 0;
+    Design d = loadPreset(gas || electric ? "blowback" : "boltaction");
+    BreechDef& br = d.breech;
+    for (auto& c : cartridgePresets()) if (c.name == "6mm BB 0.20 g") br.cart = c;
+    br.air.on = true;
+    br.air.power = gas ? "gas" : electric ? "electric" : "spring";
+    br.feed = 8;
+    if (gas) {
+        br.air.blowback = 18;
+        if (kind != "gas:steel") {   // the slide's welded piece in aluminium, and its recoil spring (to the frame) soft
+            std::set<std::string> slide{"slide"};
+            int si = d.bodyIndex("slide");
+            if (si >= 0 && !d.bodies[si].weld.empty()) for (auto& b : d.bodies) if (b.weld == d.bodies[si].weld) slide.insert(b.id);
+            for (auto& b : d.bodies) if (slide.count(b.id)) { b.material = "aluminum"; if (b.mass > 0) b.mass *= 0.34; }
+            for (auto& j : d.joints) {
+                if (j.type != "spring") continue;
+                int ia = d.bodyIndex(j.a), ib = d.bodyIndex(j.b);
+                bool fa = ia >= 0 && d.bodies[ia].fixed, fb = ib >= 0 && d.bodies[ib].fixed;
+                if ((slide.count(j.a) && fb) || (slide.count(j.b) && fa)) j.k *= 0.4;
+            }
+        }
+        if (kind == "gas:co2") br.air.gas = "co2";
+        if (kind == "gas:hpa") br.air.gas = "hpa";
+    }
+    if (electric) { br.fireMode = "auto"; br.autoFire = true; if (kind == "electric:stiff") br.air.spring = 160; if (kind == "electric:7v") br.air.volts = 7.4; }
+    if (!gas && !electric) { br.air.spring = 130; br.cockAt = 30; }
+    applyCartridge(br);
+    for (size_t i = 0; i < d.bodies.size(); i++) if (d.bodies[i].magazine && d.bodies[i].gen.on) { d.bodies[i].magCap = 20; generateMagazine(d, (int)i); }
+    d.name = std::string("Airsoft ") + (gas ? "gas blowback pistol" : electric ? "electric pistol" : "spring rifle");
+    return d;
+}
 Design loadPreset(const std::string& key) {
     if (key.rfind("musket:", 0) == 0 || key == "musket") return plainMusket(key.size() > 7 ? key.substr(7) : "");
     if (key == "capandball") { Design d = loadPreset("revolver"); d.breech.cylinder.frontLoad = true; d.name = "Cap and ball revolver"; return d; }
     if (key.rfind("launcher:", 0) == 0) return plainLauncher(key.substr(9));
+    if (key.rfind("airsoft:", 0) == 0) return airsoftExample(key.substr(8));   // (tests and screenshots)
     if (key.rfind("lesson:", 0) == 0) return actlessons::buildAll(key.substr(7));   // (tests and screenshots) a lesson's gun, built
     if (key == "rotbarrel") {
         // the blowback pistol with its barrel freed: it slides back 5 mm in the frame, a cam in the frame turns it 20

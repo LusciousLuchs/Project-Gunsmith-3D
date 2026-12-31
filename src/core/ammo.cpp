@@ -52,7 +52,7 @@ int caseMatIndex(const std::string& id) {
 const CaseMat& caseMatOf(const std::string& id) { return caseMats()[caseMatIndex(id)]; }
 
 bool hasCase(const Cartridge& c) { return !c.burnsAway(); }
-bool checked(const Cartridge& c) { return !(c.rocket() || c.kind == "recoilless" || c.kind == "muzzle"); }
+bool checked(const Cartridge& c) { return !(c.rocket() || c.kind == "recoilless" || c.kind == "muzzle" || c.bb()); }
 double caseVolume(const Cartridge& c) { return PI / 4 * c.baseDia * c.baseDia * std::max(1.0, c.caseLen); }
 static double boreDia(const Cartridge& c) { return c.kind == "shotshell" ? c.baseDia * 0.92 : c.bulletDia; }
 // (measured against published maximum pressures: 9 mm 232 / 235 MPa, 5.56 389 / 380, .50 BMG 366 / 380, .45 134 / 148,

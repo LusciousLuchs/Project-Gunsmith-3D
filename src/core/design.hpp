@@ -32,6 +32,9 @@ struct Cartridge {
     //   paper       (0.10.2) powder and bullet wrapped in paper: burns away like caseless, and a percussion cap on a nipple
     //               fires it (put on as the breech closes, as a pellet primer would)
     //   muzzle      (0.10.2) a muzzle-loader's load (powder and ball down the bore): made by the barrel, never picked
+    //   bb          (0.10.42) an airsoft BB: a 6 mm plastic ball fired by air (BreechDef::air), nothing to extract.
+    //               bulletDia is the ball, bulletMass its weight (0.20 g and so on), bodyColor its colour, tracer a glow-in-
+    //               the-dark one
     std::string kind = "centerfire";
     int projectiles = 1;                // bullets, balls or pellets fired at once
     double shotDia = 0;                 // shotshells: pellet size, mm. 0 = a slug (bulletMass)
@@ -72,7 +75,8 @@ struct Cartridge {
     double pelletMass() const { double r = shotDia / 20.0; return 4.18879 * r * r * r * 11.34; }  // g, a lead ball
     double payloadMass() const { return (shot() ? pelletMass() : bulletMass) * (projectiles < 1 ? 1 : projectiles); }  // g, all of it
     double headDia() const { return rimDia > baseDia ? rimDia : baseDia; }
-    bool burnsAway() const { return kind == "caseless" || kind == "paper" || kind == "muzzle" || kind == "rocket"; }   // nothing left to extract
+    bool bb() const { return kind == "bb"; }
+    bool burnsAway() const { return kind == "caseless" || kind == "paper" || kind == "muzzle" || kind == "rocket" || kind == "bb"; }   // nothing left to extract
     bool capFired() const { return kind == "paper" || kind == "muzzle"; }                           // a percussion cap fires it
     double impulse() const { return payloadMass() / 1000.0 * velocity * 1.35; }  // N*s, payload plus a share for the gas
     double energy() const { return 0.5 * payloadMass() / 1000.0 * velocity * velocity; }  // J
@@ -477,6 +481,31 @@ struct CylinderDef {
     double bore = 0, powder = 0, ball = 0;
     bool grease = true;
 };
+// (0.10.42) Airsoft (the owner's: "add the airsoft stuff", after a player's suggestion: spring guns, electric guns, gas
+// blowback, hop-ups). The gun fires BBs (Cartridge kind "bb") with air instead of powder. What pushes the air is a
+// setting with real consequences, as the built-in fire control is, not parts to draw (a piston, a gearbox, a valve are
+// small and hidden); feeding, the breech and the rest are still the parts as drawn: a gas blowback's slide is driven by
+// the gas through the physics and short-strokes if it's too heavy or its spring too stiff. airsoft.hpp works it out.
+// JSON `air` only when on.
+struct AirDef {
+    bool on = false;
+    std::string power = "spring";   // spring: a piston and spring, cocked by opening the action and let go by the trigger
+                                    // gas: a valve lets gas from a reservoir in behind the BB (with blowback, some of it
+                                    //   drives the breech back: a gas blowback)
+                                    // electric: a motor turns a gearbox that pulls a piston and spring back and feeds a BB
+                                    //   each turn (an AEG): the breech can stay shut
+    double spring = 100;            // spring and electric: the spring's rating, m/s it gives a 0.20 g BB (70..200)
+    double cylinder = 0;            // the piston's swept volume, cm3 (0: right for the barrel)
+    std::string gas = "green";      // green (propane-based), co2, hpa (a line to a regulated tank)
+    double hpaBar = 7;              // hpa: the regulator's pressure, bar
+    double valve = 1;               // gas: how much the valve lets through against a usual one (0.3..3)
+    double blowback = 0;            // gas: the blowback piston's width, mm (0: the gas only fires the BB)
+    double gasGrams = 0;            // gas: a fill (a magazine's, or the gun's with none), g (0: the usual for the gas)
+    double rate = 15;               // electric: turns a second at 11.1 V with a 100 m/s spring
+    double volts = 11.1;            // electric: the battery
+    std::string motor = "standard"; // electric: standard, torque (pulls stiffer springs, slower), speed (faster, weaker)
+    double hop = 0.5;               // the hop-up: backspin rolled onto the BB, 0 off .. 1 the most (lift against its drop)
+};
 struct BreechDef {
     bool on = false;
     std::string breech, chamber = "world";
@@ -541,6 +570,7 @@ struct BreechDef {
     // its narrowest point; 0 = a closed breech, as before. Only rounds whose gas can get out backwards use it
     // (recoilless, rocket, caseless, paper); a brass case seals the breech whatever is behind it. JSON only when set.
     double venturi = 0;
+    AirDef air;                          // (0.10.42) airsoft: what fires the BB (off in older blueprints)
     bool fullAuto() const { return fireMode == "auto" || (autoFire && fireMode != "burst"); }
 };
 void applyCartridge(BreechDef& b);      // copy round size and impulse from the cartridge

@@ -160,7 +160,8 @@ void cartridgeFields(Cartridge& c) {
                      "Caseless: the round is a block of propellant that burns away. Nothing is left to extract.\n"
                      "Paper: powder and bullet wrapped in paper; it burns away too, and a percussion cap fires it.\n"
                      "Recoilless: a case with a blow-out back. With a vent behind the chamber (Firing tab) the gas goes out the back and\n  cancels the recoil; in a closed breech it just kicks very hard.\n"
-                     "Rocket: the projectile carries its own motor. The tube throws it clear, then the motor pushes it on. Nothing is left behind.");
+                     "Rocket: the projectile carries its own motor. The tube throws it clear, then the motor pushes it on. Nothing is left behind.\n"
+                     "Airsoft BB: a 6 mm plastic ball, fired by air (Operation tab, Airsoft).");
         if (ImGui::Combo("##kind", &ki, cartKinds())) {
             std::string was = c.kind;
             c.kind = cartKindId(ki);
@@ -176,7 +177,28 @@ void cartridgeFields(Cartridge& c) {
                 c.velocity = std::min(c.velocity, 150.0);
             }
             if (was == "shotshell" && c.kind != "shotshell") { c.shotDia = 0; c.oal = std::max(c.oal, c.caseLen + c.bulletDia); c.projectiles = 1; }
+            if (c.bb() && was != "bb") {   // (0.10.42) start from a 0.20 g BB
+                for (auto& p : cartridgePresets()) if (p.bb()) { std::string n = c.name; c = p; c.name = n; break; }
+            }
+            if (was == "bb" && !c.bb()) { std::string n = c.name, k = c.kind; c = Cartridge(); c.name = n; c.kind = k; }
         }
+    }
+    if (c.bb()) {   // (0.10.42) an airsoft BB: a plastic ball
+        ImGui::PushFont(gFontBold, 15.0f); ImGui::TextUnformatted("BB"); ImGui::PopFont();
+        pNumU("Diameter", c.bulletDia, 0.01, Q::Length, 2, "Airsoft BBs are 5.95 mm (6 mm guns); some are 8 mm.");
+        c.bulletDia = std::clamp(c.bulletDia, 3.0, 12.0);
+        c.caseLen = c.oal = c.rimDia = c.baseDia = c.shoulderDia = c.neckDia = c.shoulderAt = c.bulletDia; c.rimThick = 0; c.rimmed = false;
+        pNumU("Weight", c.bulletMass, 0.01, Q::BulletMass, -1, "0.20 g for most guns; 0.25-0.32 g fly steadier; 0.40 g and up for snipers (they need more hop).");
+        c.bulletMass = std::clamp(c.bulletMass, 0.08, 2.0);
+        unsigned col = c.bodyColor ? c.bodyColor : 0xF2F2EEFF;
+        float cf[3] = {(col >> 24) / 255.f, ((col >> 16) & 255) / 255.f, ((col >> 8) & 255) / 255.f};
+        prop("Colour");
+        if (ImGui::ColorEdit3("##bbcol", cf, ImGuiColorEditFlags_NoInputs))
+            c.bodyColor = ((unsigned)(cf[0] * 255) << 24) | ((unsigned)(cf[1] * 255) << 16) | ((unsigned)(cf[2] * 255) << 8) | 255u;
+        pCheck("Tracer (glows)", c.tracer, "A glow-in-the-dark BB: you can watch it fly.");
+        c.velocity = std::round(100 * std::pow(0.20 / c.bulletMass, 0.44));
+        ImGui::TextDisabled("Its speed comes from the gun's air (Operation tab, Airsoft): about %.0f m/s from a 100 m/s spring", c.velocity);
+        return;
     }
     bool shell = c.kind == "shotshell", caseless = c.burnsAway();
     ImGui::PushFont(gFontBold, 15.0f); ImGui::TextUnformatted(shell ? "Shell" : c.kind == "paper" ? "Paper tube" : c.rocket() ? "Motor" : caseless ? "Propellant block" : "Case"); ImGui::PopFont();

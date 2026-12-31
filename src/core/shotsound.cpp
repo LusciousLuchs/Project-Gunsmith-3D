@@ -94,3 +94,37 @@ std::vector<float> synthTail(int variant, int rate) {
     for (float& v : y) v *= 0.85f / pk;
     return y;
 }
+// (0.10.42) airsoft shots: a thump, a ring, a pop of air, a whirr; quiet next to powder
+std::vector<float> synthAirShot(int kind, int variant, int rate) {
+    const double PI2 = 2 * 3.14159265358979;
+    double len = kind == 2 ? 0.11 : 0.16;
+    int n = (int)(len * rate);
+    std::vector<float> y(n, 0.f);
+    Rng r{4321u + 97u * (unsigned)variant + 1009u * (unsigned)kind};
+    double hp = 0, prev = 0, lp = 0, ph = 0, ph2 = 0, ring = 620 + 45 * variant;
+    for (int i = 0; i < n; i++) {
+        double t = (double)i / rate, nz = r.next();
+        hp = 0.92 * (hp + nz - prev); prev = nz;       // bright noise: the air leaving the barrel
+        lp += (nz - lp) * 0.06;                         // dull noise: a body knock
+        double s = 0;
+        if (kind == 0) {        // spring: the piston slams forward (a low knock), the spring rings, the air pops
+            double f = 150 + 60 * std::exp(-t * 80);
+            ph += PI2 * f / rate; ph2 += PI2 * ring / rate;
+            s = std::sin(ph) * std::exp(-t * 55) * 0.9 + lp * 2.2 * std::exp(-t * 90)
+              + std::sin(ph2) * std::exp(-t * 26) * 0.22 + hp * 0.5 * std::exp(-t * 140);
+        } else if (kind == 1) { // gas: a sharp hiss-pop
+            double d = std::max(0.0, t - 0.0015);
+            s = hp * 1.3 * std::exp(-d * 95) * std::min(1.0, t / 0.0008) + lp * 1.0 * std::exp(-t * 120);
+        } else {                // electric: the gearbox's short whirr (a buzzing tone), then the piston's thwip
+            double f = 165 + 12 * variant, w = std::min(1.0, t / 0.01) * (t < 0.06 ? 1.0 : std::exp(-(t - 0.06) * 120));
+            ph += PI2 * f / rate;
+            double saw = 2 * (ph / PI2 - std::floor(ph / PI2 + 0.5));
+            double d = std::max(0.0, t - 0.055);
+            s = saw * 0.18 * w + (t > 0.055 ? hp * 1.1 * std::exp(-d * 120) + lp * 0.9 * std::exp(-d * 140) : 0);
+        }
+        y[i] = (float)std::tanh(1.3 * s) * 0.8f;
+    }
+    for (int i = 0; i < std::min(n, rate / 200); i++) y[n - 1 - i] *= (float)i / (rate / 200);   // (no click at the end)
+    return y;
+}
+

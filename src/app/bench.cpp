@@ -1,5 +1,6 @@
 // Gunsmith3D - Test mode: running the simulation, grabbing parts, shot effects.
 #include "app/app.hpp"
+#include "core/airsoft.hpp"
 #include "muzzle.hpp"
 #include "ammo.hpp"
 #include "moves.hpp"
@@ -151,7 +152,7 @@ void stepSim(float dt) {
     for (auto& e : S.events) {
         auto& br = A.design.breech;
         if (e.kind == sim::Ev::Bang) {
-            A.flash = 0.12f;
+            A.flash = air::isAir(A.design) ? 0.f : 0.12f;   // (0.10.42: air makes no flash)
             int heard = 0;
             float vol = S.squibShot ? 0.22f : 1.f;   // (0.10.31) a squib only pops
             for (size_t k = 0; k <= br.more.size(); k++) {  // the shot from each chamber that fired just now
@@ -166,6 +167,7 @@ void stepSim(float dt) {
                 const std::string& chb = k == 0 ? br.chamber : br.more[k - 1].chamber;
                 V2 mz = k == 0 ? br.muzzle : br.more[k - 1].muzzle;
                 if (!fired || !(k == 0 ? br.hasMuzzle : br.more[k - 1].hasMuzzle)) continue;
+                if (air::isAir(A.design)) continue;   // (0.10.42) air leaves no smoke
                 Vector3 m = W3(curMM(chb, mz), 0);
                 for (int i = 0; i < 6; i++) A.puffs.push_back({Vector3Add(m, {1.5f + i * 0.9f, 0, 0}), {2.5f + GetRandomValue(0, 30) / 10.f, 0.8f + GetRandomValue(0, 10) / 10.f, GetRandomValue(-10, 10) / 10.f}, 0.35f + i * 0.08f, 1.3f, 1.3f});
                 for (int i = 0; i < (int)(smoke * 22); i++)   // (0.10.31) black powder's white cloud, rolling out and hanging

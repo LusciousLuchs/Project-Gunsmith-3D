@@ -3,6 +3,7 @@
 #include "heat.hpp"
 #include "muzzle.hpp"
 #include "ammo.hpp"
+#include "airsoft.hpp"
 #include "moves.hpp"
 #include <algorithm>
 #include <chrono>
@@ -358,8 +359,10 @@ static void fireChamber(Sim& S) {  // the chamber that's swapped in goes off
             return;
         }
     }
+    const bool airGun = air::isAir(S.design);
+    if (airGun && !air::shot(S)) return;   // (0.10.42) an airsoft gun out of gas: the valve opens on nothing
     S.barrelC += S.barrelPer;
-    S.shotPower = 1;
+    if (!airGun) S.shotPower = 1;          // (air::shot set it: the gas's push on the breech, weaker as it cools)
     S.fireT = S.t;
     if (!S.chambers.empty()) S.chambers[S.cur].shotT = S.t;
     S.chambered = false; S.spent = leavesCase(S); S.shots++; S.recoilPeak = 0; S.recoilImpulse = 0;
@@ -403,6 +406,35 @@ static bool strike(Sim& S) {
     if (S.chambered) { fireChamber(S); return true; }
     S.events.push_back({Ev::Click, S.t});
     return false;
+}
+// (0.10.42) An electric airsoft gun's gearbox (airsoft.hpp): a pull (or a trigger held in auto, or a burst) turns it
+// once. The nozzle draws back and a BB comes up into the hop-up, the piston is pulled back, and at the end of the turn
+// it's let go: the shot (a puff of air with no BB). A spring too stiff for the motor stalls it: it locks up.
+static void gearboxStep(Sim& S) {
+    const BreechDef& br = S.design.breech;
+    bool burst = br.fireMode == "burst", full = br.fullAuto();
+    if (!S.fcgOk || br.fireMode == "safe") { S.pressed = false; S.burstLeft = 0; full = burst = false; }
+    if (S.gearT >= 0) {
+        if (S.t < S.gearT) return;
+        S.gearT = -1;
+        if (S.chambered && inBattery(S)) { if (strike(S) && burst) S.burstLeft--; }
+        else S.events.push_back({Ev::Click, S.t});
+    }
+    bool fresh = S.pressed;
+    if (!(fresh || (S.trigger && (full || (burst && S.burstLeft > 0))))) return;
+    S.pressed = false;
+    if (fresh && burst) S.burstLeft = std::max(1, br.burst);
+    double rate = air::rateOf(br.air);
+    if (rate <= 0) {
+        if (fresh) { S.malfCount[(int)Malf::LockedUp]++; S.events.push_back({Ev::Malfunction, S.t}); S.events.push_back({Ev::Click, S.t}); }
+        S.burstLeft = 0;
+        return;
+    }
+    if (!S.chambered && !S.inTransit) {   // a BB up from the magazine (or the gun's own hopper)
+        if (S.feedMode == "magazine") { Body* m = seatedMag(S); if (m && m->rounds > 0) { m->rounds--; S.chambered = true; S.spent = false; } }
+        else if (S.feedMode == "internal" && S.rounds > 0) { S.rounds--; S.chambered = true; S.spent = false; }
+    }
+    S.gearT = S.t + 1 / rate;
 }
 static constexpr int MAX_SPAWNED = 200;  // magazines and loose rounds added during a test
 static void reshapeRolled(Body& b);
@@ -826,6 +858,7 @@ std::unique_ptr<Sim> finishBuild(std::unique_ptr<Sim>& S) {
         s.chambered = false; s.searHeld = true; s.searUp = true;
     }
     muzzle::setup(s);   // muzzle-loaded chambers and percussion caps (nothing for other guns)
+    air::setup(s);      // (0.10.42) airsoft: the gas, the gearbox
     return std::move(S);
 }
 
@@ -2079,7 +2112,9 @@ void substep(Sim& S) {
             if (m && m->rounds > 0 && m->d && m->d->roundStyle == "line" && m->d->roundPath.size() >= 2 && m->d->tubeFeed != "physical") { m->rounds--; S.inTransit = true; }
         }
         if (gap < 1 && S.inTransit) { S.inTransit = false; S.chambered = true; }
-        if (S.strikerIgnition) {  // fires when the striker's tip hits the primer hard enough
+        if (air::isAir(br) && br.air.power == "electric") {
+            gearboxStep(S);   // (0.10.42) an electric airsoft gun: the gearbox feeds and fires (a drawn striker has nothing to do)
+        } else if (S.strikerIgnition) {  // fires when the striker's tip hits the primer hard enough
             // (with several chambers: whichever primer it comes down on)
             Body& st = *S.STR;
             V2 tip = wpt(st, S.strTip);
@@ -2155,7 +2190,9 @@ void substep(Sim& S) {
             if (S.searUp && !S.searHeld && gap >= at) { S.searHeld = true; S.boltFree = false; }
         } else {
             // The built-in hammer or striker: no parts, but the action must open far enough to cock it again.
-            if (S.matchLock || (!S.handCocked && (br.cockAt <= 0 || gap >= br.cockAt))) S.cocked = true;   // (a muzzle loader's is cocked by the thumb)
+            // (0.10.42: an airsoft spring gun's piston is pulled back by opening the action at least 10 mm)
+            const double cockAt = air::isAir(br) && br.air.power == "spring" ? std::max(br.cockAt, 10.0) : br.cockAt;
+            if (S.matchLock || (!S.handCocked && (cockAt <= 0 || gap >= cockAt))) S.cocked = true;   // (a muzzle loader's is cocked by the thumb)
             auto ignite = [&]() {  // the hammer reaches the primer
                 S.igniteAt = -1;
                 int n = chamberCount(S);
@@ -2209,7 +2246,7 @@ void substep(Sim& S) {
                     if (fresh && burst) S.burstLeft = std::max(1, br.burst);
                     if (S.cocked || br.doubleAction) {
                         if (fresh && hasCylinder(S) && br.cylinder.indexBy.empty()) cylinderIndex(S);   // double action: the pull turns the cylinder first
-                        S.cocked = S.matchLock || (!S.handCocked && br.cockAt <= 0);  // it falls; older designs are cocked again at once (a match comes back up)
+                        S.cocked = S.matchLock || (!S.handCocked && cockAt <= 0);  // it falls; older designs are cocked again at once (a match comes back up)
                         S.deadPull = false;
                         if (burst) S.burstLeft--;
                         S.igniteAt = S.t + br.lockTime / 1000;
@@ -2550,6 +2587,7 @@ int run(Sim& S, double dt, int maxSteps, double budgetMs) {
         if (budgetMs > 0 && (i & 7) == 7 && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() > budgetMs) break;
     }
     muzzle::tick(S, done * H);   // loading by hand, step by step
+    air::tick(S, done * H);      // (0.10.42) an airsoft gun's gas warming back up
     if (S.barrelC > heat::AMBIENT) {   // the barrel cools toward the room
         if (S.barrelC > heat::RUINED) S.barrelRuined = true;   // (the steel loses its temper: it stays ruined)
         S.barrelC -= (S.barrelC - heat::AMBIENT) * std::min(1.0, S.barrelCool * done * H);

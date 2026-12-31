@@ -3,6 +3,7 @@
 #include "app/faces.hpp"
 #include "app/pieces.hpp"
 #include "app/pose.hpp"
+#include "core/airsoft.hpp"
 #include "app/app.hpp"
 #include "app/points3d.hpp"
 #include "app/carvetool.hpp"
@@ -202,6 +203,7 @@ void handleKeys() {
         if (actPressed(Act::Reload) || actPressed(Act::WorkAction) || actPressed(Act::LooseRound) || actPressed(Act::NewMag))
             toast("Wiggle is only for moving parts: the Test bench loads and fires it.");
     } else if (A.mode == Mode::Test) {
+        if (actPressed(Act::Reload) && A.S && air::topUp(*A.S)) toast("Gas filled.");   // (0.10.42) a gas airsoft gun: R fills it
         if (actPressed(Act::Reload) && A.S && muzzle::anyMuzzle(*A.S)) {   // (0.10.2) loaded from the muzzle: step by step
             if (muzzle::busy(*A.S) || sim::animPlaying(*A.S)) toast(muzzle::busy(*A.S) ? "Still loading: " + muzzle::doing(*A.S) : std::string("Still loading."));
             else if (muzzle::reload(*A.S) >= 0) {

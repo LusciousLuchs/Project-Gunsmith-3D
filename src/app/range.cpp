@@ -14,6 +14,7 @@
 #include "app/doors.hpp"
 #include "app/furnish.hpp"
 #include "core/penetrate.hpp"
+#include "core/airsoft.hpp"
 #include "app/fitbench.hpp"
 #include "app/view.hpp"
 #include "app/perf.hpp"
@@ -60,7 +61,10 @@ struct Bullet { V3 p, v; double k = 0, travelled = 0, life = 0; double mass = 0.
     double thrust = 0, burn = 0, delay = 0, mdot = 0;   // N, s left burning, s before it lights, kg/s
     Blast blast; double fuzeT = 0, arm = 0;             // goes off on a hit past `arm` m, or at fuzeT s in the air (0: never)
     bool tracer = false; double len = 0; Color body{}; float puffT = 0;
-    int shot = 0; };   // shot: (0.10.35) which of your shots it is (for the level's accuracy; 0: not yours)   // dia: the bullet's, m (how far it gets through wood)   // dmg: an NPC gun's set damage to you (0: by energy)   // npc: fired by that NPC (-1: by you)
+    int shot = 0;
+    // (0.10.42) an airsoft BB: the hop-up's backspin lifts it along `liftDir` (liftK m/s2 for each m/s it still goes, the
+    // spin dying away over seconds); it bounces off what it hits
+    bool bb = false; V3 liftDir{0, 1, 0}; double liftK = 0; Color col{240, 240, 236, 255}; };   // shot: (0.10.35) which of your shots it is (for the level's accuracy; 0: not yours)   // dia: the bullet's, m (how far it gets through wood)   // dmg: an NPC gun's set damage to you (0: by energy)   // npc: fired by that NPC (-1: by you)
 struct Impact { V3 p, n; bool steel = false; double r = 0.005; int tgt = -1; };   // tgt: a hole in a moving target (p is then from its middle)
 struct Target { V3 c, n; double size = 0.6; V3 base; double travel = 0, speed = 0, phase = 0; };   // travel > 0: it slides side to side
 
@@ -506,6 +510,12 @@ void fireBullets(int chamber) {
     // (0.10.31) the load and powder: velocity in this barrel (a standard powder at the usual charge: as typed)
     const double barrelMM = std::hypot(mz.x - fc.x, mz.y - fc.y);
     double velK = vs.velK, v0 = ammo::checked(cart) ? ammo::velocityIn(cart, barrelMM) : cart.velocity;
+    const bool bbShot = cart.bb() && air::isAir(A.design);   // (0.10.42) a BB fired by air
+    if (bbShot) {
+        v0 = A.S && A.S->airSpeed > 0 ? A.S->airSpeed : air::velocity(A.design, cart);
+        cd = 0.47; k = 0.5 * 1.2 * cd * 3.14159 * dia * dia / 4 / std::max(1e-5, mass);
+        spread = 0.0035f;   // (a ball isn't spun straight: a BB wanders more than a bullet)
+    }
     bool ml = false;   // (0.10.2) a muzzle load: whatever was down the bore (no ball, two balls, a double charge)
     if (A.S) {
         double mv, mg; int nb;
@@ -523,11 +533,11 @@ void fireBullets(int chamber) {
     }
     {   // (0.10.31) powder smoke at the muzzle: black powder a white cloud and sparks, the rest a wisp
         const ammo::Powder& pw = ammo::powderOf(cart.powder);
-        int nSmoke = (int)(pw.smoke * 18) + (A.S && A.S->squibShot ? 2 : 0);
+        int nSmoke = bbShot ? 0 : (int)(pw.smoke * 18) + (A.S && A.S->squibShot ? 2 : 0);
         for (int i = 0; i < nSmoke; i++)
             puff(m + dir * (0.05 + 0.08 * i) + V3{rnd(0.05f), rnd(0.05f), rnd(0.05f)}, dir * (2.5 + rnd(1.5f)) + V3{rnd(0.4f), 0.3 + rnd(0.2f), rnd(0.4f)} + R.pl.vel,
                  3.5f + rnd(1.0f), 0.08f + 0.02f * i, Color{228, 228, 232, 255});
-        if (pw.smoke > 0.5)
+        if (pw.smoke > 0.5 && !bbShot)
             for (int i = 0; i < 10; i++)   // sparks: burning grains thrown out ahead
                 puff(m + dir * 0.03, dir * (9 + rnd(4.f)) + V3{rnd(2.f), rnd(2.f), rnd(2.f)}, 0.25f + rnd(0.1f), 0.006f, Color{255, 190, 90, 255});
     }
@@ -535,7 +545,7 @@ void fireBullets(int chamber) {
     // the barrel's rifling: a bullet spun too slowly (or not at all) tumbles, goes wide and slows; shot spreads more if spun
     if (finned) { if (cart.rocket()) spread += 0.003f; }   // (a rocket's motor never pushes quite straight)
     else if (cart.rocket() && !(ci >= 0 && A.design.bodies[ci].barrel.on && A.design.bodies[ci].barrel.rifled)) { spread += 0.06f; k *= 3; }   // nothing keeps it straight
-    if (!finned && ci >= 0 && A.design.bodies[ci].barrel.on && !ml) {   // (a muzzle load's fit already gave its spread)
+    if (!finned && ci >= 0 && A.design.bodies[ci].barrel.on && !ml && !bbShot) {   // (a muzzle load's fit already gave its spread)
         const BarrelDef& bd = A.design.bodies[ci].barrel;
         if (cart.shot()) { if (bd.rifled) spread *= 1.6f; }
         else if (!(cart.kind == "shotshell" && !bd.rifled)) {
@@ -565,7 +575,14 @@ void fireBullets(int chamber) {
         }
         if (cart.explosive()) { b.blast = blastOf(cart); b.arm = cart.armAt; b.fuzeT = cart.fuzeTime; }
         b.tracer = cart.tracer;
-        if (bodyDia >= 15 || cart.explosive() || cart.rocket()) {   // big enough to see in the air
+        if (bbShot) {   // the hop-up lifts it along the gun's up as it left
+            b.bb = true; b.tracer = false;
+            b.liftDir = upv; b.liftK = air::liftK(A.design.breech.air, v0 * velK, cart.bulletMass);
+            if (cart.bodyColor) b.col = GetColor(cart.bodyColor);
+            if (cart.tracer) { b.col = Color{150, 255, 90, 255}; b.tracer = true; }
+            b.dia = cart.bulletDia / 1000;
+        }
+        if (!bbShot && (bodyDia >= 15 || cart.explosive() || cart.rocket())) {   // big enough to see in the air
             b.len = (cart.rocket() ? cart.oal : bulletLength(cart)) / 1000;
             b.body = cart.bodyColor ? GetColor(cart.bodyColor) : cart.explosive() ? Color{88, 94, 62, 255} : Color{150, 110, 70, 255};
         }
@@ -575,6 +592,11 @@ void fireBullets(int chamber) {
     // recoil: the cartridge's push against the gun's weight, felt less in the shoulder than in one hand (what a vent behind
     // the chamber leaves of it: a recoilless gun hardly moves, and an over-sized vent even pushes it forward)
     double v = vs.push * (A.S ? A.S->shotPower : 1.0) / std::max(0.3, R.mass);
+    if (bbShot) {   // (0.10.42) air: the BB's own push, a spring piston's slam, or a gas blowback slide's knock
+        const auto& a = A.design.breech.air;
+        double push = cart.bulletMass / 1000 * v0 + (a.power == "spring" ? 0.025 : a.power == "gas" && a.blowback > 0 ? 0.5 * A.design.breech.impulse * (A.S ? A.S->shotPower : 1.0) : 0.004);
+        v = push / std::max(0.3, R.mass);
+    }
     if (vs.vented > 0.02 && vs.blastJ > 0) backBlast(back, dir, vs.blastJ);
     double feel = (R.twoHands ? 0.9 : 1.7) * (R.rested ? 0.6 : 1.0) * (R.deployed ? 0.15 : 1.0)   // (rested on a bipod: the ground takes some)
                 * (R.pl.stance == gmap::Stance::Prone ? 0.7 : R.pl.stance == gmap::Stance::Crouch ? 0.85 : 1.0);   // (down low: steadier)
@@ -850,6 +872,12 @@ void stepBullets(double dt) {
         for (int s = 0; s < sub && b.life >= 0; s++) {
             double sp = gmap::len(b.v);
             V3 acc = V3{0, -9.81, 0} - b.v * (b.k * sp);
+            if (b.bb && b.liftK > 0) {   // (0.10.42) the hop-up's backspin: Magnus lift, square to its way, dying slowly
+                V3 dv = b.v * (1 / std::max(1e-6, sp));
+                V3 up = b.liftDir - dv * gmap::dot(b.liftDir, dv);
+                double ul = gmap::len(up);
+                if (ul > 1e-6) acc = acc + up * (b.liftK * sp * std::exp(-b.life / 2.5) / ul);
+            }
             if (b.thrust > 0 && b.burn > 0) {   // (0.10.17) a rocket's motor: once it's lit, it pushes along its way, lighter as it burns
                 if (b.delay > 0) b.delay -= h;
                 else {
@@ -969,6 +997,19 @@ void stepBullets(double dt) {
                         R.lastHit = what + "  at " + d;
                         R.lastHitT = 3;
                     }
+                    if (b.bb) {   // (0.10.42) a BB bounces off whatever it hits (a hole only in paper: the target was hit)
+                        if (!R.impacts.empty() && what.empty()) R.impacts.pop_back();
+                        else if (!R.impacts.empty()) R.impacts.back().r = 0.003;
+                        V3 n = hit.n, vin = b.v;
+                        double vn = gmap::dot(vin, n);
+                        V3 vt = vin - n * vn;
+                        b.v = vt * 0.6 - n * (vn * 0.35);
+                        b.p = at + n * 0.004;
+                        b.travelled += hit.t;
+                        b.liftK *= 0.3;   // (it lost most of its spin)
+                        if (gmap::len(b.v) < 3 || !what.empty()) { b.life = -1; break; }
+                        continue;
+                    }
                     if (pen::woodLike(mn)) {   // wood: through it if it's thin enough, out the other side slower
                         V3 dir = step * (1 / L);
                         double thick = pen::brushExit(R.map.brushes[hit.brush], at, dir);
@@ -1055,6 +1096,7 @@ static int loadOpenChambers(sim::Sim& S) {
 }
 void reload() {
     if (!A.S) return;
+    if (air::topUp(*A.S)) toast("Gas filled.");   // (0.10.42) a gas airsoft gun: the gas topped up as well
     if (R.reserve <= 0) { toast("Out of ammunition: find an ammo box."); return; }
     auto& S = *A.S;
     if (muzzle::anyMuzzle(S)) {   // (0.10.2) loaded from the muzzle, step by step: a load from the reserve for each empty bore
@@ -1140,6 +1182,7 @@ static void armGun() {
             } else if (at.job == "grip" && !gripped) { R.swayK *= 0.75; gripped = true; }
             else if (at.job == "stock" && !stocked) { stocked = true; if (!R.twoHands) { R.twoHands = true; R.swayK *= 0.7; } }
         }
+        if (air::isAir(A.design)) { R.flashK = 0; R.hearM = std::min(R.hearM, 8.0); }   // (0.10.42) air: no flash, and heard only close by
         R.beams.clear(); R.bipodItem = -1; R.rested = false; R.bayonet = false; R.stabDmg = 12; R.reach = 0.25;
         R.mounted = -1; R.deployed = false; R.deployU = 0;   // (a gun changed in your hands: off any tripod)
         R.needTripod = needsTripod(A.design, &R.heavyKg, &R.heavyMm);
@@ -2561,6 +2604,8 @@ static void drawRangeThings() {
             float r = (float)std::max(0.004, b.dia / 2);
             DrawCylinderEx(rv(b.p - d * b.len), rv(b.p - d * (b.len * 0.3)), r, r, 10, b.body);
             DrawCylinderEx(rv(b.p - d * (b.len * 0.3)), rv(b.p), r, r * 0.2f, 10, b.body);
+        } else if (b.bb) {   // (0.10.42) a BB: a little ball (drawn a bit bigger, or it would vanish)
+            DrawSphereEx(rv(b.p), 0.006f, 6, 8, b.col);
         } else DrawLine3D(rv(b.p), rv(b.p - b.v * 0.004), Color{255, 236, 190, 120});
     }
     bool glow = false;
@@ -2577,7 +2622,8 @@ static void drawRangeThings() {
                 DrawCylinderEx(rv(tail), rv(tail - d * (b.dia * 6 + 0.15)), r, 0.002f, 8, Color{255, 170, 70, 220});
                 DrawSphereEx(rv(tail), r * 1.4f, 6, 8, Color{255, 230, 160, 200});
             }
-            if (b.tracer) DrawCylinderEx(rv(tail), rv(tail - d * std::min(6.0, std::min(b.travelled, sp * 0.02))), 0.012f, 0.004f, 6, Color{255, 90, 50, 230});
+            if (b.tracer && b.bb) DrawSphereEx(rv(b.p), 0.012f, 6, 8, Color{120, 255, 80, 200});   // (a tracer BB glows green)
+            else if (b.tracer) DrawCylinderEx(rv(tail), rv(tail - d * std::min(6.0, std::min(b.travelled, sp * 0.02))), 0.012f, 0.004f, 6, Color{255, 90, 50, 230});
         }
         rlEnableDepthMask();
         EndBlendMode();

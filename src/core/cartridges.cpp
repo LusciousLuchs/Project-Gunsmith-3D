@@ -35,6 +35,7 @@ const char* malfName(Malf m) {
     case Malf::Cracked: return "Cracked breech";
     case Malf::FlashInPan: return "Flash in the pan";
     case Malf::ChainFire: return "Chain fire";
+    case Malf::LockedUp: return "Locked up (the motor stalled)";
     default: return "";
     }
 }
@@ -57,6 +58,7 @@ const char* malfAdvice(Malf m) {
     case Malf::Cracked: return "The breech slammed into its stop faster than its material can take, and cracked. Slow it down: a heavier breech, a stronger spring, a locked action for this round, or a stronger material.";
     case Malf::FlashInPan: return "The priming in the pan went off but its flash didn't reach the charge. Pan locks do this now and then (a flintlock most, a wheellock least); a worn flint does it more: change it. Pull again after priming the pan again: the charge is still there.";
     case Malf::ChainFire: return "The flash of one chamber set off the one beside it: its ball hit the frame. Use balls a little bigger than the chamber, so its mouth shaves a ring off and seals it, and grease over them.";
+    case Malf::LockedUp: return "The gearbox's motor couldn't pull the spring back, so it stalled. Use a softer spring, a bigger battery, or a torque motor (Operation tab, Airsoft).";
     default: return "";
     }
 }
@@ -125,7 +127,8 @@ void cartridgeSetup(Sim& S) {
             S.gunBox[2] = std::max(S.gunBox[2], w.x); S.gunBox[3] = std::max(S.gunBox[3], w.y);
         }
     }
-    S.physicalFeed = S.design.breech.on && S.design.breech.physicalFeed && S.hasFace && S.feedMode != "internal" && !S.cheatFeed;
+    S.physicalFeed = S.design.breech.on && S.design.breech.physicalFeed && S.hasFace && S.feedMode != "internal" && !S.cheatFeed
+                  && !S.design.breech.cart.bb();   // (0.10.42: a BB is nudged up into the hop-up, not fed as a round)
 }
 
 static void setState(Body& b, RS s) {

@@ -10,6 +10,7 @@
 #include "kits.hpp"
 #include "scale.hpp"
 #include "heat.hpp"
+#include "airsoft.hpp"
 #include "app/careermode.hpp"
 #include "app/app.hpp"
 #include "app/points3d.hpp"
@@ -3108,6 +3109,94 @@ static void firstCartridge(const Cartridge& c) {
     for (size_t i = 0; i < D.bodies.size(); i++) if (D.bodies[i].magazine && D.bodies[i].gen.on) generateMagazine(D, (int)i);
     editedAny = true;
 }
+// (0.10.42) Airsoft: what fires the BB (airsoft.hpp). The feeding, breech and the rest stay the parts as drawn.
+static void airsoftSection() {
+    auto& D = A.design;
+    auto& br = D.breech;
+    AirDef& a = br.air;
+    if (!tutAnchorAfter(section("Airsoft", a.on || br.cart.bb()), "firing:airsoft")) return;
+    bool was = a.on;
+    pCheck("Fires BBs by air (airsoft)", a.on, "An airsoft gun: 6 mm plastic BBs, fired by a spring and piston, by gas, or by a motor-driven\n"
+                                              "gearbox, instead of powder. The magazine, the breech and the rest are still the parts you draw:\n"
+                                              "a gas blowback's slide is pushed back by the gas through the physics.");
+    if (a.on && !was) {   // a BB in the chamber, and the BB comes up into the hop-up once the action opens a little
+        if (!br.cart.bb()) for (auto& c : cartridgePresets()) if (c.name == "6mm BB 0.20 g") { firstCartridge(c); break; }
+        if (br.feed > 10) br.feed = 8;
+        editedAny = true;
+    }
+    if (!a.on) {
+        if (br.cart.bb()) ImGui::TextColored(colBad(), "Its round is a BB: tick this so air fires it.");
+        return;
+    }
+    static const char* POW[] = {"spring", "gas", "electric"};
+    int pi = a.power == "gas" ? 1 : a.power == "electric" ? 2 : 0;
+    prop("Powered by", "Spring: a piston and spring, pulled back by opening the action (a bolt, a slide, a pump) and let go\n"
+                       "  by the trigger: one shot each time it's worked.\n"
+                       "Gas: a valve lets gas in behind the BB. With a blowback piston, some of it drives the slide back to\n"
+                       "  feed the next BB and cock the hammer. It weakens as the gas cools, and every shot cools it.\n"
+                       "Electric: a motor turns a gearbox that pulls a piston back and feeds a BB each turn (an AEG).\n"
+                       "  The breech can stay shut; the fire mode (semi, burst, auto) is the gun's.");
+    if (ImGui::Combo("##airpow", &pi, "Spring\0Gas\0Electric (gearbox)\0")) { a.power = POW[pi]; editedAny = true; }
+    if (a.power != "gas") {
+        pNum("Spring", a.spring, 1, "M%.0f", "The spring's rating: the speed it gives a 0.20 g BB, m/s (M100: 100 m/s, about 330 fps).");
+        a.spring = std::clamp(a.spring, 50.0, 220.0);
+        bool matched = a.cylinder <= 0;
+        if (pCheck("Cylinder right for the barrel", matched, "The piston's cylinder holds the air for the shot. About 1.8 times the barrel's volume is right;\n"
+                                                               "too small and the BB slows before it leaves, too big and the extra is wasted.")) {
+            a.cylinder = matched ? 0 : std::round(air::cylinderCC(D) * 10) / 10;
+            editedAny = true;
+        }
+        if (!matched) { pNum("Cylinder", a.cylinder, 0.2, "%.1f cm3"); a.cylinder = std::clamp(a.cylinder, 1.0, 200.0); }
+        ImGui::TextDisabled("Cylinder %.1f cm3, %.1f times the barrel's volume", air::cylinderCC(D), air::volumeRatio(D));
+    }
+    if (a.power == "gas") {
+        static const char* GAS[] = {"green", "co2", "hpa"};
+        int gi = a.gas == "co2" ? 1 : a.gas == "hpa" ? 2 : 0;
+        prop("Gas", "Green gas: propane-based, about 7 bar. Gentle; loses pressure quickly as it cools.\n"
+                    "CO2: about 56 bar. Hot and steady; a 12 g bulb lasts longer.\n"
+                    "HPA: air from a tank through a regulator: as much as you set it to, it never cools or runs out.");
+        if (ImGui::Combo("##airgas", &gi, "Green gas\0CO2\0HPA (air from a tank)\0")) { a.gas = GAS[gi]; editedAny = true; }
+        if (a.gas == "hpa") { pNum("Regulator", a.hpaBar, 0.1, "%.1f bar"); a.hpaBar = std::clamp(a.hpaBar, 1.0, 25.0); }
+        double vp = a.valve * 100;
+        if (pNum("Valve", vp, 1, "%.0f%%", "How much gas the valve lets through for each shot, against a usual one: more power, more gas used.")) a.valve = std::clamp(vp / 100, 30.0 / 100, 3.0);
+        pNumU("Blowback piston", a.blowback, 0.5, Q::Length, 1, "The piston behind the nozzle that the gas pushes back, with the slide (a gas blowback).\n"
+                                                               "0: no blowback: the gas only fires the BB (work the action by hand).\n"
+                                                               "Wider pushes harder: a heavy slide or a stiff spring needs more.");
+        a.blowback = std::clamp(a.blowback, 0.0, 30.0);
+        if (a.gas != "hpa") {
+            pNum("A fill", a.gasGrams, 0.1, a.gasGrams > 0 ? "%.1f g" : "usual", "Gas in a magazine (or the gun, with none). 0: the usual for the gas.");
+            a.gasGrams = std::clamp(a.gasGrams, 0.0, 100.0);
+            ImGui::TextDisabled("About %.0f shots a fill; each shot cools it %.1f C", air::gasFill(a) / std::max(1e-6, air::gasPerShot(a)), air::coolPerShot(a));
+        }
+    }
+    if (a.power == "electric") {
+        static const double VOLTS[] = {7.4, 9.6, 11.1, 14.8};
+        int vi = 2; for (int i = 0; i < 4; i++) if (std::fabs(a.volts - VOLTS[i]) < 0.05) vi = i;
+        prop("Battery", "The motor's speed and pull go with the battery's voltage.");
+        if (ImGui::Combo("##airv", &vi, "7.4 V\0" "9.6 V\0" "11.1 V\0" "14.8 V\0")) { a.volts = VOLTS[vi]; editedAny = true; }
+        static const char* MOT[] = {"standard", "torque", "speed"};
+        int mi = a.motor == "torque" ? 1 : a.motor == "speed" ? 2 : 0;
+        prop("Motor", "Standard: a bit of both.\nHigh torque: pulls stiffer springs, turns slower.\nHigh speed: fires faster, struggles with stiff springs.");
+        if (ImGui::Combo("##airmot", &mi, "Standard\0High torque\0High speed\0")) { a.motor = MOT[mi]; editedAny = true; }
+        pNum("Gears", a.rate, 0.5, "%.1f a second", "How fast the gearbox turns with an 11.1 V battery and an M100 spring (the gear ratio).");
+        a.rate = std::clamp(a.rate, 2.0, 60.0);
+        double r = air::rateOf(a);
+        if (r > 0) ImGui::TextDisabled("Fires %.1f a second (%.0f a minute)", r, r * 60);
+    }
+    {
+        double hp = a.hop * 100;
+        double v = air::velocity(D, br.cart), want = air::hopFor(v, br.cart.bulletMass);
+        if (pNum("Hop-up", hp, 1, "%.0f%%", "The hop-up's rubber rolls backspin onto the BB, which lifts it against its drop.\n"
+                                           "Heavier BBs need more; too much and it climbs over what you aimed at.")) a.hop = std::clamp(hp / 100, 0.0, 1.0);
+        if (want <= 1) ImGui::TextDisabled("About %.0f%% holds this BB level as it leaves", want * 100);
+        else ImGui::TextDisabled("Even the most hop won't hold this BB up: it's too heavy for its speed");
+    }
+    applyCartridge(br);   // (a gas blowback's push on the slide follows the settings)
+    double v = air::velocity(D, br.cart), j = air::joules(D, br.cart);
+    ImGui::Text("%.0f m/s (%.0f fps) with a %.2f g BB, %.2f J", v, air::fps(v), br.cart.bulletMass, j);
+    if (a.power == "gas" && a.blowback > 0) ImGui::TextDisabled("Pushes the slide %s", fmtQ(Q::Impulse, br.impulse).c_str());
+    for (auto& w : air::warnings(D)) ImGui::TextColored(ImVec4{1.f, 0.62f, 0.3f, 1.f}, "%s", w.c_str());
+}
 // (0.10.33, a player's rifle read 21 kg: its stock, grip and handguard had polymer finishes but were still steel) the
 // material a built-in finish looks like: the Polymer, Rubber and Wood groups; "" for metal finishes and the player's pictures
 static const char* finishLooksLike(const std::string& file) {
@@ -3416,6 +3505,7 @@ static void firingTab() {
         feedHelpRow();
         pCheck("Starts loaded", br.loaded, "Begin each test with a round in the chamber.");
     }
+    airsoftSection();
     {   // (0.10.15, the owner's: "why is the Bolt tab still separate from the Operation tab?")
         bool anyBolt = false;
         for (auto& b : D.bodies) if (!b.fixed && !b.magazine && (b.rollOn || b.bolt || (br.on && br.breech == b.id))) anyBolt = true;

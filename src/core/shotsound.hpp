@@ -24,6 +24,9 @@ ShotMix shotMix(const Cartridge& c, double barrelMm);
 // The made-up layers, mono float samples at `rate` (variant 0..2 differ a little). Built once, pitched when played.
 std::vector<float> synthBoom(int variant, int rate);
 std::vector<float> synthTail(int variant, int rate);
+// (0.10.42) an airsoft shot (kind 0 spring: the piston slams and the spring rings; 1 gas: a sharp pop of gas; 2 electric:
+// the gearbox whirrs and the piston thwips). Quiet against a gunshot: play it well down.
+std::vector<float> synthAirShot(int kind, int variant, int rate);
 
 struct ActionMix { float gain = 0.8f, pitch = 1; };
 // A part of the action slamming home or a case flying out: mass kg of what moved, its speed m/s (<0 if unknown)

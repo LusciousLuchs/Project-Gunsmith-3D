@@ -35,6 +35,7 @@
 #include "kits.hpp"
 #include "actionlessons.hpp"
 #include "ammo.hpp"
+#include "airsoft.hpp"
 #include "muzzle.hpp"
 #include "json.hpp"
 #include <algorithm>
@@ -6599,6 +6600,108 @@ static void pistolStanceTest() {
 }
 
 // (0.10.42) the designer's 3D points: every corner on both faces moves along, up and across
+// (0.10.42) Airsoft: BBs fired by a spring, gas or a motor (airsoft.hpp). The numbers against real ones, then the guns
+// through the physics: a gas blowback's slide cycles when it's light and soft-sprung and short-strokes as drawn in steel,
+// the gas cools shot by shot, an electric gun fires full auto from its magazine and locks up on a spring too stiff.
+static void airsoftTest() {
+    std::printf("Airsoft\n");
+    Cartridge bb20, bb28;
+    for (auto& c : cartridgePresets()) { if (c.name == "6mm BB 0.20 g") bb20 = c; if (c.name == "6mm BB 0.28 g") bb28 = c; }
+    CHECK(bb20.bb() && bb20.burnsAway() && std::fabs(bb20.bulletMass - 0.20) < 1e-9, "the BB rounds are in the list");
+    {
+        AirDef g; g.power = "gas";
+        double p20 = air::gasBar(g, 20), p5 = air::gasBar(g, 5);
+        AirDef c = g; c.gas = "co2";
+        std::printf("  green gas %.2f bar at 20 C, %.2f at 5 C; CO2 %.1f bar\n", p20, p5, air::gasBar(c, 20));
+        CHECK(p20 > 6.5 && p20 < 7.5 && p5 < p20 * 0.75, "green gas: about 7 bar at room temperature, far less when cold");
+        CHECK(air::gasBar(c, 20) > 50 && air::gasBar(c, 20) < 60, "CO2: some 56 bar");
+    }
+    {   // the hop-up: lift = gravity at the muzzle for 0.20 g at 100 m/s with the hop at a half; a heavier BB needs more
+        AirDef a; a.hop = 0.5;
+        CHECK(std::fabs(air::liftK(a, 100, 0.20) * 100 - 9.81) < 0.05, "half the hop holds a 0.20 g BB at 100 m/s level");
+        CHECK(air::hopFor(100, 0.28) > 0.65, "a 0.28 g BB needs more hop");
+    }
+    auto fire = [](Design d, int pulls, double hold, double gap, int* fedAfter = nullptr, double* slideBack = nullptr, std::vector<double>* speeds = nullptr) {
+        auto S = sim::build(d); sim::run(*S, 0.05);
+        int bi = S->design.bodyIndex(S->design.breech.breech);
+        double x0 = bi >= 0 ? S->bodies[bi].x : 0, most = 0;
+        int fed = 0;
+        for (int i = 0; i < pulls; i++) {
+            int before = S->shots;
+            S->pressed = true; S->trigger = true; sim::setKey(*S, "fire", true);
+            for (int k = 0; k < (int)(hold / 0.002); k++) { sim::run(*S, 0.002); if (bi >= 0) most = std::max(most, x0 - S->bodies[bi].x); }
+            S->trigger = false; sim::setKey(*S, "fire", false);
+            for (int k = 0; k < (int)(gap / 0.002); k++) { sim::run(*S, 0.002); if (bi >= 0) most = std::max(most, x0 - S->bodies[bi].x); }
+            if (S->shots > before && S->chambered) fed++;
+            if (speeds && S->shots > before) speeds->push_back(S->airSpeed);
+        }
+        if (fedAfter) *fedAfter = fed;
+        if (slideBack) *slideBack = most * 1000;
+        return S->shots;
+    };
+    {   // gas blowback: aluminium slide, soft spring; and as drawn in steel
+        Design gb = loadPreset("airsoft:gas"), steel = loadPreset("airsoft:gas:steel");
+        double v = air::velocity(gb, gb.breech.cart);
+        std::printf("  gas blowback: %.0f m/s (%.0f fps), %.2f J, push on the slide %.3f N s over %.1f ms\n", v, air::fps(v), air::joules(gb, gb.breech.cart), gb.breech.impulse, gb.breech.dur);
+        CHECK(v > 75 && v < 100, "a green gas pistol: some 80-95 m/s (260-310 fps)");
+        int fed = 0; double back = 0; std::vector<double> sp;
+        int shots = fire(gb, 15, 0.15, 0.25, &fed, &back, &sp);
+        std::printf("  aluminium slide: %d shots of 15 pulls, chambered after %d, the slide went back %.1f mm; first %.0f last %.0f m/s\n", shots, fed, back, sp.empty() ? 0 : sp.front(), sp.empty() ? 0 : sp.back());
+        CHECK(shots >= 14 && fed >= 13, "the light slide cycles: every pull a shot");
+        CHECK(sp.size() > 5 && sp.back() < sp.front() - 2, "shot after shot the gas cools and the BBs slow");
+        int sfed = 0; double sback = 0;
+        int sshots = fire(steel, 6, 0.15, 0.25, &sfed, &sback);
+        std::printf("  steel slide, 9 mm spring: %d shots of 6 pulls, chambered after %d, the slide went back %.1f mm\n", sshots, sfed, sback);
+        CHECK(sshots <= 2 && sback < 15, "the heavy steel slide short-strokes: no next BB");
+        sim::ReliabilityOptions o; o.rounds = 20; o.stallSeconds = 20;
+        auto r = sim::runReliability(gb, o);
+        std::printf("  reliability: %d fired, %d jams%s", r.fired, r.jams, r.gaveUp ? " (gave up)" : "");
+        for (int m = 1; m < (int)sim::Malf::Count; m++) if (r.byType[m]) std::printf(", %d %s", r.byType[m], sim::malfName((sim::Malf)m));
+        std::printf("\n");
+        CHECK(r.fired >= 18 && r.jams <= 1, "the gas blowback runs through the reliability test");
+    }
+    {   // electric: full auto from the magazine; a stiff spring locks it up; a small battery slows it
+        Design e = loadPreset("airsoft:electric"), stiff = loadPreset("airsoft:electric:stiff"), small = loadPreset("airsoft:electric:7v");
+        std::printf("  electric: %.1f shots a second, %.0f m/s; 7.4 V %.1f a second; stiff spring %s\n", air::rateOf(e.breech.air), air::velocity(e, e.breech.cart),
+                    air::rateOf(small.breech.air), air::locksUp(stiff.breech.air) ? "locks up" : "runs");
+        auto S = sim::build(e); sim::run(*S, 0.05);
+        int b0 = S->shots;
+        S->trigger = true; S->pressed = true; sim::run(*S, 1.0); S->trigger = false; sim::run(*S, 0.2);
+        int burst = S->shots - b0;
+        std::printf("  held 1 s: %d shots\n", burst);
+        CHECK(burst >= 12 && burst <= 17, "held for a second it fires its rate");
+        auto T = sim::build(stiff); sim::run(*T, 0.05);
+        T->trigger = true; T->pressed = true; sim::run(*T, 0.5); T->trigger = false;
+        CHECK(T->shots == 0 && T->malfCount[(int)sim::Malf::LockedUp] == 1, "a spring too stiff for the motor: it locks up");
+        CHECK(air::rateOf(small.breech.air) < air::rateOf(e.breech.air) * 0.75, "a smaller battery fires slower");
+        sim::ReliabilityOptions o; o.rounds = 20; o.stallSeconds = 20;
+        auto r = sim::runReliability(e, o);
+        std::printf("  reliability: %d fired, %d jams%s\n", r.fired, r.jams, r.gaveUp ? " (gave up)" : "");
+        CHECK(r.fired >= 18 && r.jams == 0, "the electric gun runs through the reliability test");
+    }
+    {   // spring: cocked by working the bolt
+        Design sp = loadPreset("airsoft:spring");
+        double v = air::velocity(sp, sp.breech.cart);
+        std::printf("  spring rifle: %.0f m/s (%.0f fps) %.2f J, cylinder/barrel %.2f\n", v, air::fps(v), air::joules(sp, sp.breech.cart), air::volumeRatio(sp));
+        CHECK(std::fabs(v - 130) < 3, "a 130 m/s spring gives a 0.20 g BB 130 m/s with a suited cylinder");
+        Design small = sp; small.breech.air.cylinder = air::cylinderCC(sp) * 0.4;
+        CHECK(air::velocity(small, small.breech.cart) < v * 0.8, "a cylinder too small for the barrel: slower");
+        Design heavy = sp; heavy.breech.cart = bb28;
+        CHECK(air::joules(heavy, bb28) > air::joules(sp, bb20) && air::velocity(heavy, bb28) < v, "a heavier BB: a little more energy, less speed");
+        sim::ReliabilityOptions o; o.rounds = 10; o.stallSeconds = 20;
+        auto r = sim::runReliability(sp, o);
+        std::printf("  reliability (worked between shots): %d fired, %d jams%s\n", r.fired, r.jams, r.gaveUp ? " (gave up)" : "");
+        CHECK(r.fired >= 9 && r.jams <= 1, "the spring rifle runs through the reliability test, cocked by its bolt");
+    }
+    {   // saved and read back; an older blueprint has no air
+        Design gb = loadPreset("airsoft:gas");
+        gb.breech.air.hop = 0.7; gb.breech.air.gas = "co2";
+        Design back; designFromJson(designToJson(gb), back);
+        CHECK(back.breech.air.on && back.breech.air.power == "gas" && back.breech.air.gas == "co2" && std::fabs(back.breech.air.hop - 0.7) < 1e-9 && back.breech.cart.bb(), "saved and read back");
+        Design old = loadPreset("blowback");
+        CHECK(!old.breech.air.on && designToJson(old).find("\"air\"") == std::string::npos, "an older gun has no air and saves none");
+    }
+}
 static void points3DTest() {
     std::printf("\n== 3D points (Points and Edges in the designer)\n");
     auto block = []() { BodyDef b; b.id = "p"; b.name = "Block"; b.pts = {{0, 0}, {40, 0}, {40, 20}, {0, 20}}; b.thick = 10; b.z = 3; fixShape(b); return b; };
@@ -6696,6 +6799,7 @@ int main() {
         if (o == "liveproblems") liveProblemTests(); else
         if (o == "mesh") { meshParts(); meshEditing(); meshHoles(); }
         else if (o == "points3d") points3DTest();
+        else if (o == "airsoft") airsoftTest();
         else if (o == "revolver") revolverCylinder();
         else if (o == "sidemags") sideMagazines();
         else if (o == "gas") gasPistol();
@@ -6752,6 +6856,7 @@ int main() {
     }
     shotSounds();
     points3DTest();
+    airsoftTest();
     ordnanceTests();
     meshHoles();
     muzzleLoaders();

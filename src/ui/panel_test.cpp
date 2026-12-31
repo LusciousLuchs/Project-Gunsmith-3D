@@ -6,6 +6,7 @@
 #include "app/app.hpp"
 #include "heat.hpp"
 #include "muzzle.hpp"
+#include "airsoft.hpp"
 #include "ammo.hpp"
 #include "app/range.hpp"
 #include "mounts.hpp"
@@ -744,6 +745,23 @@ void testPanel() {
             ImGui::TextColored(S.fouling > 20 ? colWarn() : ImGui::GetStyle().Colors[ImGuiCol_TextDisabled], "%s", st.c_str());
             if (S.fouling >= 1) { ImGui::SameLine(); if (ImGui::SmallButton("Clean it")) { ammo::clean(S); toast("Cleaned."); } }
         }
+    }
+    if (air::isAir(S.design)) {   // (0.10.42) airsoft: the last BB's speed, the gas and how cold it's got
+        ImGui::Spacing();
+        ImGui::SeparatorText("Airsoft");
+        const auto& a = S.design.breech.air;
+        double v = S.airSpeed > 0 ? S.airSpeed : air::velocity(S.design, S.design.breech.cart);
+        double j = 0.5 * S.design.breech.cart.bulletMass / 1000 * v * v;
+        ImGui::Text("%s %.0f m/s (%.0f fps), %.2f J", S.airSpeed > 0 ? "Last BB" : "A BB leaves at", v, air::fps(v), j);
+        double g = air::gasLeft(S);
+        if (g >= 0) {
+            double fill = air::gasFill(a), per = air::gasPerShot(a), T = air::gasTemp(S);
+            ImGui::Text("Gas: about %.0f shots left, %.0f C", per > 0 ? g / per : 0.0, T);
+            ImGui::ProgressBar((float)std::clamp(g / std::max(1e-6, fill), 0.0, 1.0), ImVec2(-1, 6), "");
+            if (T < 12) ImGui::TextColored(colWarn(), "Cold: the gas pushes less, the BBs slow and the slide may not cycle. Rest it, or swap magazines.");
+            if (g < per) { if (ImGui::SmallButton("Fill it (R)")) { air::topUp(S); toast("Gas filled."); } }
+        }
+        if (a.power == "electric") ImGui::TextDisabled("Gearbox: %.1f a second", air::rateOf(a));
     }
     if (muzzle::anyMuzzle(S)) {   // (0.10.2) a muzzle loader: what's down each bore, and loading it step by step
         ImGui::Spacing();

@@ -3,6 +3,7 @@
 #include "app/audio.hpp"
 
 #include "app/settings.hpp"
+#include "core/airsoft.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -52,6 +53,7 @@ struct Pool {
 };
 Pool gPistol, gRifle, gCrack, gAction, gBoom, gTail;
 Pool gBoltLift, gBoltBack, gBoltFwd, gBoltLock;
+Pool gAirShot[3];   // (0.10.42) airsoft: spring, gas, electric
 Pool gSlideBack, gSlideFwd;   // the owner's slide racked by hand: drawn back to its stop, sent home   // the owner's Mosin worked by hand: lifted, pulled back, pushed home, turned down
 Sound fromSamples(const std::vector<float>& y, int rate) {
     short* d = (short*)MemAlloc((unsigned)(y.size() * sizeof(short)));
@@ -85,6 +87,7 @@ static void loadRecordings() {
         p->voices.push_back(v);
     }
     for (int k = 0; k < 3; k++) { addSynth(gBoom, synthBoom(k, 48000)); addSynth(gTail, synthTail(k, 48000)); }
+    for (int kind = 0; kind < 3; kind++) for (int k = 0; k < 3; k++) addSynth(gAirShot[kind], synthAirShot(kind, k, 48000));
     SFX.recorded = !gPistol.empty() && !gRifle.empty();
 }
 
@@ -107,6 +110,13 @@ void playShotMix(const ShotMix& m, float vol) {
 }
 void playShot(const Design& d, int k, float vol) {
     const auto& br = d.breech;
+    if (air::isAir(d)) {   // (0.10.42) an airsoft gun: a thwack, a pop or a whirr, louder the more energy it gives
+        if (!SFX.ok || !A.sound) return;
+        int kind = br.air.power == "gas" ? 1 : br.air.power == "electric" ? 2 : 0;
+        double j = air::joules(d, br.cart);
+        gAirShot[kind].play(vol * CFG.volGunfire * (float)std::clamp(0.35 + 0.25 * j, 0.25, 0.9), (float)std::clamp(1.1 - 0.05 * j, 0.8, 1.15));
+        return;
+    }
     const Cartridge& c = k > 0 && k - 1 < (int)br.more.size() && br.more[k - 1].ownCart ? br.more[k - 1].cart : br.cart;
     playShotMix(shotMix(c, barrelLength(d, k)), vol);
 }
