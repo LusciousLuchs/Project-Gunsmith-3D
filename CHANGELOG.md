@@ -8,6 +8,30 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.43-alpha
+
+### Walking
+
+- Your head now **bobs and sways** with each step, rolls a touch into a strafe, and the view widens a little at a sprint.
+- Landing after a jump or a drop **dips** the view and it springs back. Stairs and kerbs glide up instead of jumping.
+- **Footsteps** sound like what you walk on: concrete, wood, metal, grass, gravel or carpet.
+- On the range the gun swings with your walk, less as you aim.
+- Settings: **Head bob** (Controls) and **Footsteps** volume (Sound).
+
+### Career
+
+- **Customers come at random**: anywhere from none to a cap each day. The cap grows with the store's size, its rating and your reputation. The properties page and the counter show it.
+- **Workstations, displays and decorations**: click a wall and they stand with their back to it, facing out. Racks and posters hang flush. Nothing lands inside a wall or inside another thing. The preview shows the real thing, red when it won't fit.
+- You can't walk through counters, benches, machines or displays any more.
+- Shops with things stuck in a wall have them moved out when you walk in.
+
+### Debug menu (F7)
+
+- **F7**, or **Debug menu** in the pause menu: cheats and quick testing.
+- **Career**: money, reputation, skip days, get any property free and go there, send in any kind of customer, stock, finished builds, staff and machines.
+- **Range**: nothing hurts you, endless ammunition, refill health, drop every enemy, restart the level.
+- A career that used it is marked.
+
 ## 0.10.42-alpha
 
 ### Edit in 3D, not just from the side

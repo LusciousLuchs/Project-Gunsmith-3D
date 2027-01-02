@@ -11,6 +11,8 @@ extern Sfx SFX;
 void initSfx();
 // A shot from this gun's chamber k (its cartridge and barrel); vol scales it (distance, say)
 void playShot(const Design& d, int chamber = 0, float vol = 1);
+// (0.10.43) a footstep on that surface (gmap::footSurface), or landing on it (harder: louder and lower)
+void playFootstep(int surface, float loud, bool landing = false);
 void playShotMix(const ShotMix& m, float vol = 1);
 // The action: a part of mass kg (its whole welded assembly) slamming home or throwing a case; speed m/s, <0 unknown
 void playAction(double massKg, double speed = -1, float vol = 1);

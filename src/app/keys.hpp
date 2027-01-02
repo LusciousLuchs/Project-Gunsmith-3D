@@ -23,6 +23,7 @@ enum class Act {
     Shape3D,
     Deploy,
     Browser,
+    DebugMenu,
     Count
 };
 

@@ -54,6 +54,8 @@ void layerStrip();
 void poseStrip();    // Pose and animations: rings / arrows on or off, Fingers mode (panel_test.cpp)   // the design's layers at a glance, top right of the designer's view
 void toastOverlay();
 // browser.cpp (0.10.34): the in-game browser
+void debugTick();         // (0.10.43) every frame: F7 shows or hides the debug menu
+void debugWindow();       // the debug menu (every screen, inside the ImGui frame): cheats, career testing, the range
 void browserTick();       // every frame: its key, in the game or inside the page
 void browserToggle();     // shown / hidden (hidden, what it plays keeps playing)
 void browserWindow();     // its bar and the page's place (every screen, inside the ImGui frame)

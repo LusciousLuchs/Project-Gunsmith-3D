@@ -267,6 +267,18 @@ std::vector<std::string> displayGuns(const Entity& e);       // one per place
 void setDisplayGun(Entity& e, int slot, const std::string& gun);
 int displayGunCount(const Entity& e);
 bool isDecor(const std::string& type);     // decor_*
+// (0.10.43) the space a workstation, display or decoration takes (as drawn): its local x from the back to the front (it
+// faces +x turned by its yaw), z across, y from the floor. `wall`: it hangs on a wall (a rack, a poster); `solid`: you
+// can't walk through it.
+struct ThingBox { double back = 0, front = 0, zMin = 0, zMax = 0, y0 = 0, y1 = 0; bool wall = false, solid = false; };
+bool thingBox(const std::string& type, ThingBox& out);
+bool thingBoxFree(const Map& m, const std::string& type, V3 pos, double yawDeg, int skipEnt = -1);   // clear of blocks and other things
+// A thing standing in a wall or another thing moved the least way out (up to 0.6 m; `wallN`, if set, the wall it's on:
+// never back into it); a rack or poster that's sunk into its wall is put back on its face. False if nothing fits.
+bool settleThing(const Map& m, const std::string& type, V3& pos, double yawDeg, int skipEnt = -1, V3 wallN = {0, 0, 0});
+int settleThings(Map& m);   // every thing in the map that stands in something, moved out; how many moved
+// Push a walker's circle (radius r, feet at `feet`, `height` tall) out of every solid thing it's standing in
+bool pushOutOfThings(const Map& m, V3& feet, double r, double height);
 // career mode: the workstations placed in a workshop map (entities station_bench/lathe/mill/qc, shop_counter -> counter)
 std::map<std::string, int> workshopStations(const Map& m);
 

@@ -1284,6 +1284,139 @@ static Map builtinRangeInCode() {
     return m;
 }
 
+// ---------------------------------------------------------------- (0.10.43) the space things take
+bool thingBox(const std::string& t, ThingBox& b) {
+    struct Row { const char* t; double back, front, zMin, zMax, y0, y1; bool wall, solid; };
+    static const Row rows[] = {
+        {"station_bench", -0.375, 0.375, -0.9, 0.9, 0, 1.75, false, true},
+        {"station_lathe", -0.25, 0.25, -0.85, 0.85, 0, 1.36, false, true},
+        {"station_mill", -0.35, 0.45, -0.5, 0.5, 0, 1.83, false, true},
+        {"station_qc", -0.35, 0.35, -0.7, 0.7, 0, 1.21, false, true},
+        {"station_weld", -0.4, 0.4, -0.65, 1.32, 0, 1.25, false, true},
+        {"station_press", -0.4, 0.5, -1.03, 1.03, 0, 2.0, false, true},
+        {"station_furnace", -0.45, 0.4, -0.65, 0.95, 0, 1.4, false, true},
+        {"station_clean", -0.375, 0.375, -0.9, 0.9, 0, 1.6, false, true},
+        {"station_blast", -0.375, 0.375, -0.63, 1.15, 0, 1.52, false, true},
+        {"station_cnc", -0.65, 0.56, -0.8, 1.13, 0, 2.0, false, true},
+        {"station_autolathe", -0.55, 0.35, -0.95, 1.95, 0, 1.7, false, true},
+        {"station_printer", -0.3, 0.3, -0.4, 0.4, 0, 1.25, false, true},
+        {"station_robotweld", -0.95, 0.5, -0.6, 0.75, 0, 1.62, false, true},
+        {"shop_counter", -0.31, 0.31, -1.21, 1.21, 0, 1.21, false, true},
+        {"shop_computer", -0.35, 0.98, -0.7, 0.7, 0, 1.23, false, true},
+        {"shop_door", -0.3, 0.3, -0.5, 0.5, 0, 0.02, false, false},
+        {"display_case", -0.31, 0.31, -0.71, 0.71, 0, 1.1, false, true},
+        {"display_rack", -0.07, 0.12, -0.65, 0.65, 0.95, 1.95, true, false},
+        {"display_tallrack", -0.17, 0.17, -0.57, 0.57, 0, 1.61, false, true},
+        {"display_shortrack", -0.17, 0.17, -0.45, 0.45, 0, 0.84, false, true},
+        {"display_cabinet", -0.26, 0.27, -0.49, 0.49, 0, 1.95, false, true},
+        {"display_pedestal", -0.34, 0.34, -0.34, 0.34, 0, 1.12, false, true},
+        {"display_stand", -0.17, 0.16, -0.5, 0.5, 0, 1.6, false, true},
+        {"decor_plant", -0.25, 0.25, -0.25, 0.25, 0, 1.0, false, true},
+        {"decor_poster", -0.03, 0.015, -0.33, 0.33, 1.15, 2.05, true, false},
+        {"decor_rug", -0.8, 0.8, -1.2, 1.2, 0, 0.013, false, false},
+        {"decor_sign", -0.03, 0.03, -0.65, 0.65, 2.0, 2.9, false, false},
+        {"decor_seat", -0.23, 0.23, -0.7, 0.7, 0, 1.0, false, true}};
+    for (auto& r : rows) if (t == r.t) { b = {r.back, r.front, r.zMin, r.zMax, r.y0, r.y1, r.wall, r.solid}; return true; }
+    return false;
+}
+namespace {
+// a point in a thing's own frame to the world (its front along +x turned by yaw, as drawStation draws it)
+V3 thingToWorld(V3 pos, double yawDeg, double x, double y, double z) {
+    double a = yawDeg * 3.14159265358979 / 180, c = std::cos(a), s = std::sin(a);
+    return {pos.x + x * c - z * s, pos.y + y, pos.z + x * s + z * c};
+}
+void thingLocal(V3 pos, double yawDeg, V3 p, double& x, double& z) {
+    double a = yawDeg * 3.14159265358979 / 180, c = std::cos(a), s = std::sin(a), dx = p.x - pos.x, dz = p.z - pos.z;
+    x = dx * c + dz * s; z = -dx * s + dz * c;
+}
+}  // namespace
+bool thingBoxFree(const Map& m, const std::string& type, V3 pos, double yaw, int skipEnt) {
+    ThingBox b;
+    if (!thingBox(type, b) || (!b.solid && !b.wall)) return true;
+    const double in = 0.02;   // (a touch inside its edges: standing against a wall is fine)
+    double x0 = b.back + in, x1 = b.front - in, z0 = b.zMin + in, z1 = b.zMax - in, y0 = b.y0 + 0.03, y1 = std::max(y0 + 0.02, b.y1 - 0.02);
+    int nx = std::max(2, (int)std::ceil((x1 - x0) / 0.12)), nz = std::max(2, (int)std::ceil((z1 - z0) / 0.12));
+    double hy = (y1 - y0) / 2;
+    for (int i = 0; i <= nx; i++) for (int k = 0; k <= nz; k++) {
+        V3 p = thingToWorld(pos, yaw, x0 + (x1 - x0) * i / nx, y0 + hy, z0 + (z1 - z0) * k / nz);
+        if (!boxFree(m, p, {0.01, hy, 0.01})) return false;
+    }
+    if (!b.solid) return true;
+    for (int e = 0; e < (int)m.ents.size(); e++) {   // other things: their footprints mustn't overlap
+        if (e == skipEnt) continue;
+        ThingBox o;
+        const Entity& en = m.ents[e];
+        if (!thingBox(en.type, o) || !o.solid) continue;
+        if (std::fabs(en.pos.y - pos.y) > 1.5) continue;
+        // sample this one's footprint in the other's frame
+        bool hit = false;
+        for (int i = 0; i <= nx && !hit; i++) for (int k = 0; k <= nz && !hit; k++) {
+            V3 p = thingToWorld(pos, yaw, x0 + (x1 - x0) * i / nx, 0, z0 + (z1 - z0) * k / nz);
+            double lx, lz; thingLocal(en.pos, en.yaw, p, lx, lz);
+            hit = lx > o.back && lx < o.front && lz > o.zMin && lz < o.zMax;
+        }
+        if (hit) return false;
+    }
+    return true;
+}
+bool settleThing(const Map& m, const std::string& type, V3& pos, double yaw, int skip, V3 wallN) {
+    ThingBox b;
+    if (!thingBox(type, b) || thingBoxFree(m, type, pos, yaw, skip)) return true;
+    if (b.wall) {   // (on a wall: its back onto the wall's face behind it, or in front of it)
+        V3 f = thingToWorld({0, 0, 0}, yaw, 1, 0, 0), from = thingToWorld(pos, yaw, 0.4, b.y0 + 0.3, 0);
+        Hit h = rayMap(m, from, f * -1.0, 1.0);
+        if (h.brush >= 0) {
+            V3 face = from - f * h.t;
+            V3 t{face.x - f.x * (b.back - 0.004), pos.y, face.z - f.z * (b.back - 0.004)};
+            if (thingBoxFree(m, type, t, yaw, skip)) { pos = t; return true; }
+        }
+    }
+    for (double r = 0.05; r <= 0.601; r += 0.05)
+        for (int k = 0; k < 16; k++) {
+            double a = k * 3.14159265358979 / 8;
+            V3 dir{std::cos(a), 0, std::sin(a)};
+            if (dot(wallN, wallN) > 0 && dot(dir, wallN) < -0.1) continue;   // (never back into the wall it's on)
+            V3 t = pos + dir * r;
+            if (thingBoxFree(m, type, t, yaw, skip)) { pos = t; return true; }
+        }
+    return false;
+}
+int settleThings(Map& m) {
+    int moved = 0;
+    for (int i = 0; i < (int)m.ents.size(); i++) {
+        Entity& e = m.ents[i];
+        ThingBox b;
+        if (!thingBox(e.type, b)) continue;
+        V3 p = e.pos;
+        if (settleThing(m, e.type, p, e.yaw, i) && len(p - e.pos) > 1e-6) { e.pos = p; moved++; }
+    }
+    return moved;
+}
+bool pushOutOfThings(const Map& m, V3& feet, double r, double height) {
+    bool moved = false;
+    for (auto& e : m.ents) {
+        ThingBox b;
+        if (!thingBox(e.type, b) || !b.solid) continue;
+        if (feet.y + height < e.pos.y + b.y0 || feet.y > e.pos.y + b.y1 - 0.05) continue;   // (over or under it)
+        double lx, lz; thingLocal(e.pos, e.yaw, feet, lx, lz);
+        double x0 = b.back - r, x1 = b.front + r, z0 = b.zMin - r, z1 = b.zMax + r;
+        if (lx <= x0 || lx >= x1 || lz <= z0 || lz >= z1) continue;
+        double d[4] = {lx - x0, x1 - lx, lz - z0, z1 - lz};   // out the nearest side that isn't into a wall
+        int order[4] = {0, 1, 2, 3};
+        std::sort(order, order + 4, [&](int a, int c) { return d[a] < d[c]; });
+        for (int k : order) {
+            double ox = lx, oz = lz;
+            if (k == 0) ox = x0; else if (k == 1) ox = x1; else if (k == 2) oz = z0; else oz = z1;
+            V3 w = thingToWorld(e.pos, e.yaw, ox, 0, oz);
+            if (!boxFree(m, {w.x, feet.y + height / 2 + 0.05, w.z}, {r * 0.9, height / 2 - 0.1, r * 0.9})) continue;
+            feet.x = w.x; feet.z = w.z;
+            moved = true;
+            break;
+        }
+    }
+    return moved;
+}
+
 }  // namespace gmap
 
 namespace gmap {

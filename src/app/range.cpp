@@ -97,6 +97,10 @@ struct Range {
     unsigned rng = 12345;
     double health = 100;                 // yours
     double armor = 0;                    // your armour bar (core/armor.hpp), filled by plates
+    bool god = false;                    // (0.10.43, the debug menu) nothing hurts you
+    gmap::WalkFeel feel;                 // (0.10.43) the walk's bob, sway, footsteps and landings
+    gmap::WalkFx fx;
+    bool endlessAmmo = false;            // (the debug menu) the reserve never runs down
     std::vector<int> plates;             // per map entity: armour plates still lying there
     std::vector<double> plateBack;       // ...and how long until taken ones come back (respawning spots)
     float armorT = 0;                    // a blue flash when you pick plates up
@@ -1913,6 +1917,7 @@ void rangeUpdate(float dt, bool modal) {
     // moving
     gmap::PlayerInput in;
     in.forward = (actDown(Act::MoveFwd) ? 1 : 0) - (actDown(Act::MoveBack) ? 1 : 0);
+    if (std::getenv("GUNSMITH_WALKFWD")) in.forward = 1;   // (screenshots) walking forward
     in.right = (actDown(Act::MoveRight) ? 1 : 0) - (actDown(Act::MoveLeft) ? 1 : 0);
     in.sprint = actDown(Act::Sprint) && R.aim < 0.2f;
     in.jump = actPressed(Act::Jump);
@@ -1935,6 +1940,15 @@ void rangeUpdate(float dt, bool modal) {
     in.lean = R.deployed ? 0 : (actDown(Act::LeanRight) ? 1 : 0) - (actDown(Act::LeanLeft) ? 1 : 0);
     if (R.dead) { in = gmap::PlayerInput(); in.want = gmap::Stance::Prone; }   // (down)
     gmap::playerStep(R.pl, R.map, in, dt);
+    {   // (0.10.43) how walking feels: the head's bob and sway (less while aiming, none on a tripod), footsteps, landings
+        double k = CFG.headBob * (1 - 0.75 * R.aim) * (R.deployed ? 0 : 1) * (R.dead ? 0 : 1);
+        R.fx = gmap::walkFeelStep(R.feel, R.pl, dt, k);
+        if ((R.fx.step || R.fx.landed > 0) && !R.dead) {
+            int surf = gmap::footSurface(R.map, R.pl.feet);
+            if (R.fx.step) playFootstep(surf, (float)R.fx.stepLoud);
+            if (R.fx.landed > 0) playFootstep(surf, (float)(0.45 + 0.55 * R.fx.landed), true);
+        }
+    }
     doors::step(R.map, R.pl, dt);
     // aiming: right mouse; a heavy gun comes up more slowly
     bool aimWant = IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && !R.freeMouse;
@@ -2189,6 +2203,8 @@ void rangeUpdate(float dt, bool modal) {
                 playShotMix(shotMix(6000, 300, 60));   // a blast: the rifle recording, deep and loud
             }
         }
+        if (R.god) R.health = 100;   // (0.10.43, the debug menu)
+        if (R.endlessAmmo) R.reserve = R.reserveMax;
         if (!R.dead && R.health <= 0) { R.health = 0; R.dead = true; R.deadT = 0; if (A.S) { A.S->trigger = false; sim::setKey(*A.S, "fire", false); } }
         if (R.dead) {
             R.deadT += dt;
@@ -2819,11 +2835,17 @@ void rangeRender() {
     double roll;
     V3 eye = gmap::playerEye(R.pl, R.map, &roll);
     V3 f = gmap::playerForward(R.pl), r = gmap::norm(gmap::cross(f, {0, 1, 0})), u = gmap::cross(r, f);
+    // (0.10.43) the walk: the eye bobs and sways; the gun swings a little more than the view (down at each footfall,
+    // out over the foot), so it moves on the screen, less and less as you aim
+    V3 gunOff = R.fx.off * (1.0 + 0.45 * (1 - R.aim));
+    eye = eye + R.fx.off;
+    roll += R.fx.roll;
+    f = gmap::norm(f * std::cos(R.fx.pitch) + u * std::sin(R.fx.pitch)); u = gmap::cross(r, f);
     V3 up = u * std::cos(roll) + r * std::sin(roll);
     {   // (0.10.5) on a tripod: your eye goes where the gun, swung on the tripod's head, puts its sights
         static V3 delta{};
         if (R.mounted >= 0 && R.mounted < (int)R.tripods.size() && R.cur >= 0) {
-            placeGun(eye, f, gmap::norm(gmap::cross(f, up)), up);
+            placeGun(eye - R.fx.off + gunOff, f, gmap::norm(gmap::cross(f, up)), up);
             delta = tripodHeadAt(R.tripods[R.mounted]) - gunToMap(R.gunMount, (float)(R.gunMountZ * U));
         }
         float k = R.deployU * R.deployU * (3 - 2 * R.deployU);
@@ -2836,7 +2858,7 @@ void rangeRender() {
     R.lagYaw += std::sin(R.t * 1.1) * sway * 0.02;
     R.lagPitch += std::sin(R.t * 1.7 + 1) * sway * 0.015;
     Camera3D cam{};
-    cam.position = rv(eye); cam.target = rv(eye + f); cam.up = rv(up); cam.fovy = CFG.fov - 12 * R.aim; cam.projection = CAMERA_PERSPECTIVE;
+    cam.position = rv(eye); cam.target = rv(eye + f); cam.up = rv(up); cam.fovy = CFG.fov - 12 * R.aim + (float)R.fx.fovAdd; cam.projection = CAMERA_PERSPECTIVE;
     float skyPitch = (float)R.pl.pitch;
     if (A.S && R.cur >= 0 && sim::animPlaying(*A.S)) {   // (0.10.41) a move's look: your eyes go part way down to the work
         static float lookK = 0;   // (eased, so the view doesn't snap when a move starts or ends)
@@ -2882,7 +2904,7 @@ void rangeRender() {
         R.wallU += (want - R.wallU) * k;
     }
     // the gun, in the hands (placed first: its light shines on everything)
-    placeGun(eye, f, gmap::norm(gmap::cross(f, up)), up);
+    placeGun(eye - R.fx.off + gunOff, f, gmap::norm(gmap::cross(f, up)), up);
     bool shown = R.cur >= 0 && R.holsterU < 0.98f;   // (put away: out of sight)
     auto drawArms = [&] {   // your arms and hands on it (in the gun's frame)
         if (!(shown && CFG.fpArms && A.design.pose.firing.on)) return;
@@ -3246,4 +3268,22 @@ std::vector<std::pair<std::string, std::string>> rangeDebugLines() {
     if (A.S) out.push_back({"Gun in hand", TextFormat("%s: %d bodies", A.design.name.c_str(), (int)A.S->bodies.size())});
     out.push_back({"You", TextFormat("at %.1f, %.1f, %.1f m, health %.0f", R.pl.feet.x, R.pl.feet.y, R.pl.feet.z, R.health)});
     return out;
+}
+
+// (0.10.43) the debug menu's range section (ui/debugmenu.cpp draws it inside its window)
+void rangeDebugSection() {
+    ImGui::Checkbox("Nothing hurts you", &R.god);
+    ImGui::SameLine(); ImGui::Checkbox("Endless spare ammunition", &R.endlessAmmo);
+    if (ImGui::Button("Health and armour full")) { R.health = 100; R.armor = armor::MAX; R.dead = false; R.deadT = 0; }
+    ImGui::SameLine();
+    if (ImGui::Button("Spare ammunition full")) R.reserve = R.reserveMax;
+    int up = 0; for (auto& a : R.actors) up += !a.dead;
+    ImGui::BeginDisabled(up == 0);
+    if (ImGui::Button(TextFormat("Every enemy falls (%d up)", up))) for (auto& a : R.actors) if (!a.dead) npcai::hurt(a, 1e6, V3{1, 0, 0});
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Start the level again")) restartLevel();
+    if (ImGui::Button(rangeIsNight() ? "Make it day" : "Make it night")) rangeSetHour(rangeIsNight() ? 14 : 22);
+    ImGui::SameLine();
+    if (ImGui::Button("Back to the start")) { gmap::playerSpawn(R.pl, R.map); R.lastYaw = R.pl.yaw; R.lastPitch = R.pl.pitch; }
 }

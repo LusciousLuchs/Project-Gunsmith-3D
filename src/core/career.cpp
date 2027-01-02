@@ -393,10 +393,10 @@ Contract offer(Career& c) {
 int shopStations(int tier) { static const int n[] = {3, 6, 10, 16}; return n[std::max(0, std::min(3, tier))]; }
 const std::vector<PropertyKind>& propertyKinds() {
     static const std::vector<PropertyKind> k = {
-        {"garage", "Home garage", "Your own garage at home: a bench or two and a table by the door to sell from. No room for staff.", 0, 0, 3, 0},
-        {"shack", "Workshop shack", "A shed of your own on a cheap lot: room for a few machines, a couple of hands and a small counter.", 18000, 30, 5, 3},
-        {"retail", "Strip-mall unit", "A shopfront in a strip mall: a proper store at the front, a workshop out back.", 65000, 120, 9, 7},
-        {"warehouse", "Warehouse", "A warehouse with an office store by the entrance and a big floor for a production line.", 240000, 350, 20, 18}};
+        {"garage", "Home garage", "Your own garage at home: a bench or two and a table by the door to sell from. No room for staff.", 0, 0, 3, 0, 7},
+        {"shack", "Workshop shack", "A shed of your own on a cheap lot: room for a few machines, a couple of hands and a small counter.", 18000, 30, 5, 3, 10},
+        {"retail", "Strip-mall unit", "A shopfront in a strip mall: a proper store at the front, a workshop out back.", 65000, 120, 9, 7, 16},
+        {"warehouse", "Warehouse", "A warehouse with an office store by the entrance and a big floor for a production line.", 240000, 350, 20, 18, 24}};
     return k;
 }
 const PropertyKind& propertyKind(const std::string& id) {
@@ -704,16 +704,7 @@ Walkin errand(Career& c) {
 }
 }  // namespace
 
-std::vector<Walkin> airsoftWalkins(Career& c, int prop) {
-    // their own numbers (a hash of the day, the store and the career's first seed), and the career's draws put back
-    // after: a career without airsoft goes on exactly as before
-    unsigned h = 2166136261u;
-    for (unsigned v : {(unsigned)c.day, (unsigned)prop, 0xA1250F7u}) { h = (h ^ v) * 16777619u; h ^= h >> 13; h *= 2246822519u; }
-    unsigned keep = c.rng;
-    c.rng = h ? h : 1;
-    std::vector<Walkin> out;
-    int n = rnd(c) < 0.55 ? 1 : 0;
-    if (rnd(c) < 0.18) n++;
+Walkin airsoftBuyer(Career& c, int prop) {
     struct Want { const char* text; int hands; double minJ, maxJ; const char* power; double budget; };
     static const std::vector<Want> W = {
         {"An airsoft pistol for skirmishes. Nothing over 1 J: my field's strict.", 1, 0, 1.0, "", 160},
@@ -723,17 +714,39 @@ std::vector<Walkin> airsoftWalkins(Career& c, int prop) {
         {"Something to plink cans in the yard with. Airsoft's fine.", 0, 0, 2.0, "", 140},
         {"My kid's starting airsoft. Something light and gentle.", 0, 0, 0.9, "", 150},
         {"A spring pistol as a backup. Cheap is good.", 1, 0, 1.0, "spring", 100}};
-    for (int i = 0; i < n; i++) {
-        Walkin w = walkin(c);   // (a name and a face; the form and the ID aren't needed)
-        w.trouble.clear(); w.flaws.clear(); w.interest.clear();
-        const Want& x = pick(c, W);
-        w.want = "airsoft"; w.request = x.text; w.hands = x.hands; w.minEnergy = x.minJ; w.maxEnergy = x.maxJ; w.airPower = x.power;
-        w.budget = std::round(x.budget * (0.9 + 0.7 * rnd(c)) / 10) * 10;
-        w.prop = prop;
-        out.push_back(w);
+    Walkin w = walkin(c);   // (a name and a face; the form and the ID aren't needed)
+    w.trouble.clear(); w.flaws.clear(); w.interest.clear();
+    const Want& x = pick(c, W);
+    w.want = "airsoft"; w.request = x.text; w.hands = x.hands; w.minEnergy = x.minJ; w.maxEnergy = x.maxJ; w.airPower = x.power;
+    w.budget = std::round(x.budget * (0.9 + 0.7 * rnd(c)) / 10) * 10;
+    w.prop = prop;
+    return w;
+}
+Walkin customerOfKind(Career& c, const std::string& want, int prop) {
+    Walkin w;
+    if (want == "airsoft") return airsoftBuyer(c, prop);
+    if (want == "gun" || want == "trouble") {
+        for (int i = 0; i < 200; i++) { w = walkin(c); if ((want == "trouble") == !w.trouble.empty()) break; }
+    } else for (int i = 0; i < 200; i++) { w = errand(c); if (w.want == want) break; }
+    w.prop = prop;
+    return w;
+}
+int finishAllBuilds(Career& c) {
+    int n = 0;
+    for (auto& bd : c.builds) {
+        auto it = c.sheets.find(bd.gun);
+        while (bd.qty > 0) {
+            if (it != c.sheets.end()) finishCopy(c, bd, it->second);
+            else { bd.qty--; bd.hoursDone = 0; c.stock[bd.gun]++; }
+            n++;
+        }
     }
-    c.rng = keep;
-    return out;
+    c.builds.clear();
+    return n;
+}
+int customerCap(const Career& c, const Property& p) {
+    double k = 0.4 + 0.45 * std::clamp(p.rating, 0.0, 5.0) / 5 + 0.15 * std::clamp(c.reputation, 0.0, 100.0) / 100;   // (five stars: about twice the people of a bare store, as before)
+    return std::max(2, (int)std::lround(propertyKind(p.kind).customers * k));
 }
 
 // (0.10.38) a cleaning job some of which was done by hand: the customer looks it over and pays
@@ -940,26 +953,28 @@ void endDay(Career& c) {
             int n = std::min(5, 1 + (int)(c.reputation / 25) + (rnd(c) < 0.5 ? 1 : 0));
             for (int i = 0; i < n; i++) c.walkins.push_back(walkin(c));
         }
-    } else for (auto& p : c.props) {   // each store: more come in the better it looks, and some ask after what's on display
+    } else for (auto& p : c.props) {   // (0.10.43) each store: a random number of people, none up to what its size, rating and your name allow
         if (!p.sells() || !p.stations.count("counter") || p.stations.at("counter") <= 0) continue;
-        double base = 1 + c.reputation / 25 + (rnd(c) < 0.5 ? 1 : 0);
-        int n = std::min(8, (int)std::lround(base * (0.75 + 0.25 * std::clamp(p.rating, 0.0, 5.0))));   // (bare: three quarters of before; five stars: twice)
+        int n = rndInt(c, 0, customerCap(c, p));
+        double gunK = 0.45 + 0.15 * std::clamp(c.reputation, 0.0, 100.0) / 100;   // (better known: more come for a gun)
         for (int i = 0; i < n; i++) {
-            Walkin w = walkin(c);
-            w.prop = p.id;
-            w.budget = std::round(w.budget * (1 + 0.04 * std::clamp(p.rating, 0.0, 5.0)) / 10) * 10;
-            if (!p.shown.empty() && rnd(c) < 0.35 + 0.08 * p.rating) w.interest = p.shown[rndInt(c, 0, (int)p.shown.size() - 1)];
-            c.walkins.push_back(w);
+            double r = rnd(c);
+            if (r < gunK) {
+                Walkin w = walkin(c);
+                w.prop = p.id;
+                w.budget = std::round(w.budget * (1 + 0.04 * std::clamp(p.rating, 0.0, 5.0)) / 10) * 10;
+                if (!p.shown.empty() && rnd(c) < 0.35 + 0.08 * p.rating) w.interest = p.shown[rndInt(c, 0, (int)p.shown.size() - 1)];   // (some ask after what's on display)
+                c.walkins.push_back(w);
+            } else if (r < gunK + 0.15) c.walkins.push_back(airsoftBuyer(c, p.id));   // (airsoft players: no paperwork)
+            else { Walkin w = errand(c); w.prop = p.id; c.walkins.push_back(w); }   // (ammo, accessories, cleaning)
         }
-        for (int i = 0, m = 1 + (rnd(c) < 0.6 ? 1 : 0) + (int)(c.reputation / 40); i < m; i++) { Walkin w = errand(c); w.prop = p.id; c.walkins.push_back(w); }   // (ammo, accessories, cleaning)
-        for (auto& w : airsoftWalkins(c, p.id)) c.walkins.push_back(w);   // (0.10.42) airsoft players: no paperwork
     }
     if (!c.props.empty() && c.accessories > 0) {   // accessories: the day's customers (and people who only came in for ammo)
         int sold = 0;
         for (auto& p : c.props) {
             if (!p.sells() || !p.stations.count("counter")) continue;
             int people = 0;
-            for (auto& w : c.walkins) if (w.prop == p.id && w.want != "airsoft") people++;   // (0.10.42: airsoft players kept out, so the draws are as before)
+            for (auto& w : c.walkins) if (w.prop == p.id && w.want != "airsoft") people++;   // (airsoft players don't buy these)
             people += 1 + (int)(p.rating) + (rnd(c) < 0.5 ? 1 : 0);   // (browsers who don't want a gun)
             double priceK = std::clamp(std::pow(45.0 / std::max(1.0, c.accPrice), 1.5), 0.1, 1.6);   // (dearer: fewer buy)
             for (int i = 0; i < people && c.accessories > 0; i++) if (rnd(c) < accessoryChance(p) * priceK) { c.accessories--; sold++; }
@@ -1132,6 +1147,7 @@ std::string careerToJson(const Career& c) {
     }
     o["properties"] = P; o["here"] = c.here;
     o["badForms"] = c.badForms;
+    if (c.debugUsed) o["debugUsed"] = true;
     if (!c.machines.empty()) o["machines"] = c.machines;
     o["taxable"] = c.taxable; o["taxesPaid"] = c.taxesPaid; o["taxDay"] = c.taxDay; o["accessories"] = c.accessories; o["accPrice"] = c.accPrice;
     o["news"] = c.news;
@@ -1220,6 +1236,7 @@ bool careerFromJson(const std::string& text, Career& out) {
     }
     c.here = o.value("here", 1);
     c.badForms = o.value("badForms", 0);
+    c.debugUsed = o.value("debugUsed", false);
     c.taxable = o.value("taxable", 0.0); c.taxesPaid = o.value("taxesPaid", 0.0); c.taxDay = o.value("taxDay", c.day);
     c.accessories = o.value("accessories", 0); c.accPrice = o.value("accPrice", 45.0);
     if (o.contains("machines") && o["machines"].is_object()) for (auto& [k, n] : o["machines"].items()) if (n.is_number()) c.machines[k] = n.get<int>();

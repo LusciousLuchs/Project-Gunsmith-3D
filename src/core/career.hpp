@@ -162,7 +162,7 @@ const std::vector<std::string>& formQuestions();
 // and a warehouse, and can own several at once. Each is a fixed building (its walls and storefront come with it) that
 // you fill as you like, up to its size; each is set to sell (a store: walk-ins, displays), make (a workshop: its
 // workstations and staff count) or both.
-struct PropertyKind { const char* id; const char* name; const char* blurb; double price, upkeep; int stations, staff; };
+struct PropertyKind { const char* id; const char* name; const char* blurb; double price, upkeep; int stations, staff, customers; };   // customers: the most in a day, a five-star store with a famous name
 const std::vector<PropertyKind>& propertyKinds();   // garage, shack, retail, warehouse
 const PropertyKind& propertyKind(const std::string& id);
 struct Property {
@@ -204,6 +204,7 @@ struct Career {
     // stage 3
     std::vector<Walkin> walkins;
     int badForms = 0;                       // sales made on forms with mistakes, since the last inspection
+    bool debugUsed = false;                 // (0.10.43) the debug menu changed this career (JSON only when true)
     // properties (0.8)
     std::vector<Property> props;
     int here = 1;                           // the property you're in
@@ -276,7 +277,10 @@ std::string scanId(Career& c, int walkinId);   // VALID, EXPIRED or NOT VALID
 std::string submitCheck(Career& c, int walkinId, const std::string& last, const std::string& first, const std::string& dob, const std::string& idNumber);
 // (0.10.42) the day's airsoft customers at a store: drawn from their own numbers (day, store, the career's seed), so
 // the rest of the career's draws are as they were. 0..2 of them.
-std::vector<Walkin> airsoftWalkins(Career& c, int prop);
+Walkin airsoftBuyer(Career& c, int prop);   // (0.10.42) someone after an airsoft gun: no paperwork
+// (0.10.43) the most customers a store can get in a day: its size (the kind of place), its rating and your reputation.
+// Each day brings a random number from none up to this, each one after a gun, an errand or an airsoft gun.
+int customerCap(const Career& c, const Property& p);
 bool sellToWalkin(Career& c, int walkinId, const std::string& gun, double price, std::string* why = nullptr);
 void refuseWalkin(Career& c, int walkinId, bool police);
 // Stage 4: a big order's range demonstration: hits on paper out of the rounds fired. Paid if it passes.
@@ -314,4 +318,8 @@ void soldToProhibited(Career& c);
 
 // (tests, screenshots) n more customers at that property's counter
 void addWalkins(Career& c, int n, int prop);
+// (0.10.43, the debug menu) a customer of this kind for this store: "gun", "trouble" (a gun buyer who can't pass the
+// check), "ammo", "accessory", "cleaning", "airsoft"
+Walkin customerOfKind(Career& c, const std::string& want, int prop);
+int finishAllBuilds(Career& c);   // every copy on the bench finished at once (the debug menu); how many
 }  // namespace career

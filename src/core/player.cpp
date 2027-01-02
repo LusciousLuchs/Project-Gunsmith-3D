@@ -142,4 +142,74 @@ V3 playerEye(const Player& p, const Map& m, double* roll, const PlayerTuning& T)
     return base + off * (h.brush >= 0 ? h.t : 1.0);
 }
 
+WalkFx walkFeelStep(WalkFeel& w, const Player& p, double dt, double strength, const PlayerTuning& T) {
+    WalkFx fx;
+    dt = std::clamp(dt, 0.0, 0.05);
+    const double PI = 3.14159265358979;
+    if (!w.started) { w.started = true; w.lastY = p.feet.y; w.wasGround = p.onGround; }
+    w.t += dt;
+    double speed = std::hypot(p.vel.x, p.vel.z);
+    bool ground = p.onGround;
+    double stanceK = p.stance == Stance::Prone ? 0.45 : p.stance == Stance::Crouch ? 0.65 : 1.0;
+    // a step up a stair or a kerb (or down one) glided over instead of jumping the view
+    double dy = p.feet.y - w.lastY;
+    if (ground && w.wasGround && std::fabs(dy) > 0.01 && std::fabs(dy) < 0.5) w.stepY = std::clamp(w.stepY - dy, -0.45, 0.45);
+    else if (std::fabs(dy) >= 0.5) w.stepY = 0;   // (put somewhere else: no glide)
+    w.stepY *= std::exp(-dt * 13);
+    w.lastY = p.feet.y;
+    // landing: a dip as the knees take it, springing back
+    if (ground && !w.wasGround) {
+        double v = -w.airVy;
+        if (v > 1.2) { w.landV -= 0.3 * std::min(v, 10.0); fx.landed = std::clamp((v - 1.2) / 6, 0.05, 1.0); }
+    }
+    if (!ground) w.airVy = p.vel.y;
+    w.wasGround = ground;
+    double k = 170, c = 16;
+    w.landV += (-k * w.land - c * w.landV) * dt;
+    w.land = std::clamp(w.land + w.landV * dt, -0.3, 0.1);
+    // the stride
+    double want = ground ? std::clamp(speed / T.walk, 0.0, 1.7) : 0;
+    w.amp += (want - w.amp) * std::min(1.0, dt * (want > w.amp ? 6 : 9));
+    if (ground && speed > 0.15) {
+        double cycle = (1.2 + 0.32 * speed) * (p.stance == Stance::Prone ? 0.8 : 1.0);   // metres for two steps (longer strides when faster)
+        double before = w.phase;
+        w.phase += speed / cycle * 2 * PI * dt;
+        if (std::floor(w.phase / PI) != std::floor(before / PI)) {   // a foot comes down
+            w.foot++;
+            fx.step = (w.foot % 2) ? 2 : 1;
+            fx.stepLoud = std::clamp(speed / T.sprint, 0.2, 1.0) * (p.stance == Stance::Prone ? 0.35 : p.stance == Stance::Crouch ? 0.55 : 1.0);
+        }
+    } else if (w.amp < 0.05) w.phase = std::fmod(w.phase, 2 * PI);
+    w.sprint += ((ground && speed > T.walk * 1.15 ? 1.0 : 0.0) - w.sprint) * std::min(1.0, dt * 4);
+    // strafing leans you into it a touch
+    V3 right{-std::sin(p.yaw), 0, std::cos(p.yaw)};
+    double side = ground ? dot(p.vel, right) / T.walk : 0;
+    w.roll += (std::clamp(side, -1.5, 1.5) * 0.012 - w.roll) * std::min(1.0, dt * 6);
+    double a = w.amp * stanceK * strength;
+    double bobY = -0.026 * a * 0.5 * (1 + std::cos(2 * w.phase));   // lowest as the foot lands, highest passing over it
+    double bobX = 0.016 * a * std::sin(w.phase);                     // over the foot it's standing on
+    double idle = std::max(0.0, 1 - w.amp * 2) * strength;          // breathing when still
+    double breathe = 0.0035 * idle * std::sin(w.t * 2 * PI * 0.23);
+    fx.off = right * bobX + V3{0, bobY + breathe + (w.land + w.stepY) * std::min(1.0, strength), 0};
+    fx.roll = (0.006 * a * std::sin(w.phase) + w.roll) * strength;
+    fx.pitch = 0.004 * a * std::cos(2 * w.phase) + 0.0015 * idle * std::sin(w.t * 2 * PI * 0.23 + 0.6) + w.land * 0.12 * strength;
+    fx.fovAdd = 5.0 * w.sprint * strength;
+    return fx;
+}
+
+int footSurface(const Map& m, V3 feet) {
+    Hit h = rayMap(m, feet + V3{0, 0.2, 0}, {0, -1, 0}, 0.6);
+    if (h.brush < 0 || h.face < 0 || h.face >= (int)m.brushes[h.brush].faces.size()) return -1;
+    int mat = m.brushes[h.brush].faces[h.face].mat;
+    const auto& names = materialNames();
+    if (mat < 0 || mat >= (int)names.size()) return 0;
+    const std::string& n = names[mat];
+    if (n == "plywood" || n == "wood_planks" || n == "parquet" || n == "door_wood" || n == "formwork" || n == "shingles") return 1;
+    if (n == "metal_plate" || n == "corrugated" || n == "steel" || n == "metal_panels" || n == "rust" || n == "door_metal") return 2;
+    if (n == "grass" || n == "dirt") return 3;
+    if (n == "gravel" || n == "sand") return 4;
+    if (n == "carpet") return 5;
+    return 0;
+}
+
 }  // namespace gmap

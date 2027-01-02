@@ -128,3 +128,57 @@ std::vector<float> synthAirShot(int kind, int variant, int rate) {
     return y;
 }
 
+// (0.10.43) footsteps: a heel strike then the toe a moment later, coloured by what's underfoot
+std::vector<float> synthFootstep(int kind, int variant, int rate) {
+    const double PI2 = 2 * 3.14159265358979;
+    double len = kind == 2 ? 0.28 : kind == 3 || kind == 4 ? 0.2 : 0.14;
+    int n = (int)(len * rate);
+    std::vector<float> y(n, 0.f);
+    Rng r{7331u + 131u * (unsigned)variant + 2003u * (unsigned)kind};
+    double toe = 0.045 + 0.012 * variant + (kind == 3 || kind == 4 ? 0.02 : 0);   // heel to toe
+    double lp = 0, lp2 = 0, hp = 0, prev = 0, ph = 0, ph1 = 0, ph2 = 0, ph3 = 0;
+    double grit = 0;
+    for (int i = 0; i < n; i++) {
+        double t = (double)i / rate, nz = r.next();
+        hp = 0.9 * (hp + nz - prev); prev = nz;
+        double heel = t < toe ? t : -1, tt = t - toe;   // time since the heel, and since the toe
+        auto env = [&](double since, double decay) { return since < 0 ? 0.0 : std::min(1.0, since / 0.0015) * std::exp(-since * decay); };
+        double s = 0;
+        if (kind == 0) {          // hard: a dull knock and a sharp scuff
+            lp += (nz - lp) * 0.25;
+            ph += PI2 * (110 - 20 * t * 8) / rate;
+            s = (lp * 1.6 + std::sin(ph) * 0.9) * env(t, 70) + (lp * 1.0 + hp * 0.25) * env(tt, 90) * 0.55;
+        } else if (kind == 1) {   // wood: a hollow knock, the board giving a little
+            lp += (nz - lp) * 0.18;
+            ph += PI2 * (165 + 12 * variant) / rate; ph1 += PI2 * (290 + 20 * variant) / rate;
+            s = (std::sin(ph) * 1.0 + std::sin(ph1) * 0.35 + lp * 0.9) * env(t, 38) + (std::sin(ph) * 0.5 + lp * 0.6) * env(tt, 55) * 0.6;
+        } else if (kind == 2) {   // metal: a clank, the plate ringing on
+            lp += (nz - lp) * 0.3;
+            ph1 += PI2 * (720 + 40 * variant) / rate; ph2 += PI2 * (1170 + 55 * variant) / rate; ph3 += PI2 * (1930 + 70 * variant) / rate;
+            ph += PI2 * 130 / rate;
+            double ring = std::sin(ph1) * 0.35 + std::sin(ph2) * 0.22 + std::sin(ph3) * 0.12;
+            s = (lp * 1.3 + std::sin(ph) * 0.7) * env(t, 60) + ring * env(t, 14) + (lp * 0.8 + ring * 0.6) * env(tt, 30) * 0.5;
+        } else if (kind == 3) {   // grass: a soft swish and a muffled thump
+            lp += (nz - lp) * 0.08; lp2 += (hp - lp2) * 0.35;
+            double sw = t < 0.004 ? t / 0.004 : std::exp(-(t - 0.004) * 22);
+            s = lp * 1.4 * env(t, 55) + lp2 * 0.55 * sw + lp2 * 0.35 * (tt < 0 ? 0 : std::exp(-tt * 28));
+        } else if (kind == 4) {   // gravel: a crunch of little stones
+            lp += (nz - lp) * 0.2;
+            double dens = env(t, 18) + env(tt, 24) * 0.8;
+            if (r.next() > 1 - 0.09 * dens) grit = (r.next() > 0 ? 1 : -1) * (0.4 + 0.6 * std::fabs(r.next()));
+            grit *= 0.82;
+            s = grit * 0.9 * dens + lp * 0.9 * env(t, 60);
+        } else {                  // carpet: a muffled pad
+            lp += (nz - lp) * 0.05; lp2 += (lp - lp2) * 0.2;
+            ph += PI2 * 85 / rate;
+            s = (lp2 * 3.0 + std::sin(ph) * 0.5) * env(t, 50) + lp2 * 1.6 * env(tt, 60) * 0.5;
+        }
+        (void)heel;
+        y[i] = (float)std::tanh(1.2 * s);
+    }
+    float pk = 1e-6f;
+    for (float v : y) pk = std::max(pk, std::fabs(v));
+    for (float& v : y) v *= 0.7f / pk;
+    for (int i = 0; i < std::min(n, rate / 100); i++) y[n - 1 - i] *= (float)i / (rate / 100);   // (no click at the end)
+    return y;
+}

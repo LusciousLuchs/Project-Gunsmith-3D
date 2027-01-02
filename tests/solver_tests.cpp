@@ -9,6 +9,7 @@
 #include "cleaning.hpp"
 #include "places.hpp"
 #include "npcai.hpp"
+#include "player.hpp"
 #include "spawn.hpp"
 #include "level.hpp"
 #include "charmesh.hpp"
@@ -2716,6 +2717,98 @@ static void neonGone() {   // (the owner's) the Neon city career is gone
     Career old;
     CHECK(careerFromJson("{\"gunsmithCareer\":1,\"kind\":\"neon\",\"day\":4,\"strangerServed\":true}", old) && old.day == 4, "its file still reads without trouble");
 }
+static void walkingFeel() {   // (0.10.43) the head's bob and sway, footfalls, landings, stair glides, the footstep sounds
+    gmap::Map m;
+    m.brushes.push_back(gmap::makeBox({-50, -0.2, -5}, {50, 0, 5}, gmap::materialIndex("concrete")));
+    m.brushes.push_back(gmap::makeBox({20, 0, -5}, {50, 0.3, 5}, gmap::materialIndex("wood_planks")));    // a step up at x 20
+    gmap::Player p; p.feet = {0, 0.05, 0}; p.yaw = 0;
+    gmap::WalkFeel w;
+    gmap::PlayerInput in; in.forward = 1;
+    const double dt = 1.0 / 60;
+    for (int i = 0; i < 30; i++) { gmap::playerStep(p, m, in, dt); gmap::walkFeelStep(w, p, dt); }   // (up to speed)
+    double x0 = p.feet.x, lo = 1, hi = -1, sideLo = 1, sideHi = -1; int steps = 0;
+    for (int i = 0; i < 180; i++) {
+        gmap::playerStep(p, m, in, dt);
+        gmap::WalkFx fx = gmap::walkFeelStep(w, p, dt);
+        if (p.feet.x > 18) break;
+        lo = std::min(lo, fx.off.y); hi = std::max(hi, fx.off.y);
+        sideLo = std::min(sideLo, fx.off.z); sideHi = std::max(sideHi, fx.off.z);
+        steps += fx.step != 0;
+    }
+    double walked = p.feet.x - x0;
+    std::printf("  walking %.1f m: %d footfalls (%.2f m a step), head %.1f mm up and down, %.1f mm side to side\n", walked, steps, walked / std::max(1, steps), (hi - lo) * 1000, (sideHi - sideLo) * 1000);
+    CHECK(steps > 0 && walked / steps > 0.8 && walked / steps < 1.5, "a footfall about every metre at walking pace");
+    CHECK(hi - lo > 0.015 && hi - lo < 0.04, "the head bobs a couple of centimetres");
+    CHECK(sideHi - sideLo > 0.01 && sideHi - sideLo < 0.05, "and sways over each foot");
+    CHECK(gmap::footSurface(m, p.feet) == 0, "concrete underfoot sounds hard");
+    // the step up at x 20: the view glides up instead of jumping
+    double before = p.feet.y, jump = 0, eyePrev = p.feet.y + p.eye;
+    for (int i = 0; i < 400 && p.feet.x < 22; i++) {
+        gmap::playerStep(p, m, in, dt);
+        gmap::WalkFx fx = gmap::walkFeelStep(w, p, dt);
+        double eye = p.feet.y + p.eye + fx.off.y;
+        jump = std::max(jump, eye - eyePrev);
+        eyePrev = eye;
+    }
+    std::printf("  a 30 cm step: the feet went up %.0f mm (at x %.2f), the view at most %.0f mm in a frame\n", (p.feet.y - before) * 1000, p.feet.x, jump * 1000);
+    CHECK(p.feet.y - before > 0.25 && jump < 0.1, "stepping up a stair glides the view up");
+    CHECK(gmap::footSurface(m, p.feet) == 1, "the boards sound like wood");
+    // standing still: only breathing
+    in.forward = 0;
+    double still = 0;
+    for (int i = 0; i < 240; i++) { gmap::playerStep(p, m, in, dt); gmap::WalkFx fx = gmap::walkFeelStep(w, p, dt); if (i > 120) still = std::max(still, std::fabs(fx.off.y - w.stepY)); }
+    CHECK(still < 0.006, "standing still the head only breathes");
+    // a drop off a ledge: a landing, and a dip that springs back
+    gmap::Map drop;
+    drop.brushes.push_back(gmap::makeBox({-5, -0.2, -5}, {5, 0, 5}, gmap::materialIndex("gravel")));
+    gmap::Player q; q.feet = {0, 2.0, 0}; q.vel = {0, 0, 0};
+    gmap::WalkFeel wq; gmap::PlayerInput none;
+    double landed = 0, dip = 0, back = 1;
+    for (int i = 0; i < 180; i++) {
+        gmap::playerStep(q, drop, none, dt);
+        gmap::WalkFx fx = gmap::walkFeelStep(wq, q, dt);
+        landed = std::max(landed, fx.landed);
+        dip = std::min(dip, fx.off.y);
+        if (i == 179) back = fx.off.y;
+    }
+    std::printf("  a 2 m drop: landing %.2f, the head dipped %.0f mm, %.1f mm off after 3 s\n", landed, -dip * 1000, back * 1000);
+    CHECK(landed > 0.3 && dip < -0.04 && dip > -0.3 && std::fabs(back) < 0.006, "landing dips the view and it springs back");
+    CHECK(gmap::footSurface(drop, q.feet) == 4, "gravel underfoot");
+    gmap::WalkFeel wz; gmap::WalkFx z = gmap::walkFeelStep(wz, p, dt, 0);
+    CHECK(gmap::len(z.off) == 0 && z.roll == 0 && z.fovAdd == 0, "head bob off: nothing moves");
+    // the sounds: something there, no clicks at the ends, each surface different
+    std::vector<float> first;
+    bool ok = true, differ = true;
+    for (int k = 0; k < 6; k++) for (int v = 0; v < 4; v++) {
+        auto y = synthFootstep(k, v, 48000);
+        float pk = 0; for (float f : y) { if (!std::isfinite(f)) ok = false; pk = std::max(pk, std::fabs(f)); }
+        if (y.empty() || pk < 0.3f || std::fabs(y.back()) > 0.01f) ok = false;
+        if (v == 0) { if (k > 0 && y.size() == first.size() && std::equal(y.begin(), y.end(), first.begin())) differ = false; if (k == 0) first = y; }
+    }
+    CHECK(ok && differ, "24 footstep sounds, clean, each surface its own");
+}
+static void thingPlacement() {   // (0.10.43) workstations and displays: the space they take, walls, each other, walking into them
+    gmap::Map m;
+    m.brushes.push_back(gmap::makeBox({-5, -0.2, -5}, {5, 0, 5}, 0));     // a floor
+    m.brushes.push_back(gmap::makeBox({-5, 0, 2}, {5, 3, 2.2}, 0));       // a wall along z = 2
+    gmap::ThingBox b;
+    CHECK(gmap::thingBox("station_bench", b) && b.solid && gmap::thingBox("decor_poster", b) && b.wall && !b.solid, "every kind of thing has its space");
+    // a bench clicked right at the wall, centred on it: standing in it
+    CHECK(!gmap::thingBoxFree(m, "station_bench", {0, 0, 2.0}, 90), "a bench centred on a wall stands in it");
+    // its back against the wall: facing out (-z, yaw 270), its back 0.375 from its middle
+    CHECK(gmap::thingBoxFree(m, "station_bench", {0, 0, 2.0 - 0.38}, 270), "with its back to the wall it fits");
+    gmap::Entity counter; counter.type = "shop_counter"; counter.pos = {0, 0, 0}; counter.yaw = 0; m.ents.push_back(counter);
+    CHECK(!gmap::thingBoxFree(m, "display_case", {0.2, 0, 0.5}, 0), "a display on top of the counter doesn't fit");
+    CHECK(gmap::thingBoxFree(m, "display_case", {0, 0, -2.5}, 0), "beside it, it does");
+    CHECK(gmap::thingBoxFree(m, "shop_counter", {0, 0, 0}, 0, 0), "a thing doesn't count against itself");
+    // walking into the counter: pushed out the nearest side, not into the wall
+    gmap::V3 feet{0.1, 0, 0.3};
+    bool pushed = gmap::pushOutOfThings(m, feet, 0.24, 1.7);
+    std::printf("  walked into the counter at 0.1, 0.3: put at %.2f, %.2f\n", feet.x, feet.z);
+    CHECK(pushed && std::fabs(feet.x) >= 0.31 + 0.24 - 1e-6, "you can't walk through a counter");
+    gmap::V3 clear{3, 0, 0};
+    CHECK(!gmap::pushOutOfThings(m, clear, 0.24, 1.7), "away from it nothing happens");
+}
 static void gunDisplays() {
     std::printf("gunDisplays\n");
     using namespace gmap;
@@ -2883,16 +2976,44 @@ static void careerManufacturing() {
     CHECK(r.copyFinished && c.builds.empty() && c.stock["Test gun"] >= 3, "the rest by hand: the last copy finished");
 }
 // (0.10.42) airsoft customers at the counter: no form, no ID, no check; their own draws, so a career goes on as before
+static void careerCustomers() {   // (0.10.43) how many come in: random, none up to a cap from the store's size, its rating and your name
+    career::Career c = career::newCareer(21);
+    career::Property& g = c.props.front();
+    int cap0 = career::customerCap(c, g);
+    career::Property big = g; big.kind = "warehouse"; big.rating = 5;
+    career::Career famous = c; famous.reputation = 100;
+    int capBig = career::customerCap(famous, big), capRated = 0;
+    { career::Property r = g; r.rating = 5; capRated = career::customerCap(c, r); }
+    std::printf("  most a day: new garage %d, five-star garage %d, famous five-star warehouse %d\n", cap0, capRated, capBig);
+    CHECK(cap0 >= 2 && capRated > cap0 && capBig > capRated, "a bigger, better-rated store and a better name let more people in");
+    std::map<int, int> seen;
+    int over = 0;
+    for (int d = 0; d < 300; d++) {
+        career::endDay(c);
+        int n = 0;
+        for (auto& w : c.walkins) if (w.prop == g.id) n++;
+        seen[n]++;
+        if (n > career::customerCap(c, c.props.front())) over++;
+        c.money = 1e6;   // (keep the lights on)
+    }
+    std::printf("  300 days:"); for (auto& [n, k] : seen) std::printf(" %d people %d days,", n, k); std::printf("\n");
+    CHECK(over == 0, "never more than the cap");
+    CHECK(seen.count(0) && seen.size() >= 3, "the number is random: some days nobody, some days a few");
+}
 static void careerAirsoft() {
     career::Career c = career::newCareer(7);
-    unsigned r0 = c.rng; int id0 = c.nextId;
-    auto a = career::airsoftWalkins(c, 1);
-    CHECK(c.rng == r0, "airsoft customers don't use the career's own draws");
-    c.nextId = id0;
     int n = 0, days = 0, pistols = 0, rifles = 0;
-    for (int d = 1; d <= 40; d++) { c.day = d; auto v = career::airsoftWalkins(c, 1); n += (int)v.size(); days += !v.empty(); for (auto& w : v) { pistols += w.hands == 1; rifles += w.hands == 2; } }
+    {   // (0.10.43) a random share of each day's customers
+        career::Career t = career::newCareer(7);
+        for (int d = 1; d <= 40; d++) {
+            career::endDay(t);
+            int k = 0;
+            for (auto& w : t.walkins) if (w.want == "airsoft") { k++; pistols += w.hands == 1; rifles += w.hands == 2; }
+            n += k; days += k > 0;
+        }
+    }
     std::printf("  airsoft customers in 40 days: %d (on %d days), %d after pistols, %d after rifles\n", n, days, pistols, rifles);
-    CHECK(n >= 15 && n <= 45 && pistols > 0 && rifles > 0, "about one airsoft customer a day at a store, some after pistols and some after rifles");
+    CHECK(n >= 4 && n <= 45 && pistols > 0 && rifles > 0, "airsoft customers come in now and then, some after pistols and some after rifles");
     // an airsoft gun's sheet
     Design gas = loadPreset("airsoft:gas"), aeg = loadPreset("airsoft:electric");
     career::GunSheet sg = career::sheetOf(gas), se = career::sheetOf(aeg);
@@ -2957,7 +3078,9 @@ static void careerEarlyIncome() {
     std::printf("  cleaning paid %.0f (news %d), money %.0f -> %.0f, errands tomorrow %d\n", pay, (int)paid, m1, c.money,
                 (int)std::count_if(c.walkins.begin(), c.walkins.end(), [](const career::Walkin& w) { return w.want != "gun"; }));
     CHECK(paid && c.jobs.empty(), "the cleaning is done at the end of the day and paid");
-    CHECK(std::count_if(c.walkins.begin(), c.walkins.end(), [](const career::Walkin& w) { return w.want != "gun"; }) >= 1, "more errands the next day");
+    int errands = 0;   // (0.10.43: the day's customers are random now, so over a few days)
+    for (int d = 0; d < 8 && !errands; d++) { errands = (int)std::count_if(c.walkins.begin(), c.walkins.end(), [](const career::Walkin& w) { return w.want == "ammo" || w.want == "accessory" || w.want == "cleaning"; }); if (!errands) career::endDay(c); }
+    CHECK(errands >= 1, "more errands over the next few days");
 }
 static void careerRules() {
     std::printf("Career mode\n");
@@ -3599,6 +3722,7 @@ static void taxesAndAccessories() {
     for (int d = 0; d < 8; d++) career::endDay(c);
     CHECK(c.taxesPaid > 0 && c.money < m0, "a week's profit is taxed at the week's end");
     CHECK(!career::buyAccessories(c, 1000000), "can't buy more accessories than you can pay for");
+    c.money = std::max(c.money, 5000.0); c.accessories = 0;   // (the week's takings and sales are random now: a fresh start)
     CHECK(career::buyAccessories(c, 100) && c.accessories == 100, "a hundred boxes of accessories in stock");
     double before = c.money;
     for (int d = 0; d < 10; d++) career::endDay(c);
@@ -6878,7 +7002,9 @@ int main() {
         else if (o == "cove") { roundOverCut(); mirroredCuts(); }
         else if (o == "welding") welding();
         else if (o == "careerrules") careerRules();
-        else if (o == "career") { careerEarlyIncome(); careerAirsoft(); careerManufacturing(); careerCleaning(); gunDisplays(); }
+        else if (o == "properties") { propertiesTest(); taxesAndAccessories(); }
+        else if (o == "walk") walkingFeel();
+        else if (o == "career") { careerEarlyIncome(); careerCustomers(); careerAirsoft(); careerManufacturing(); careerCleaning(); gunDisplays(); thingPlacement(); }
         else if (o == "cleaning") careerCleaning();
         else if (o == "tripod") tripodAndLooks();
         else if (o == "alpha10") alphaTenChecks();
@@ -6979,10 +7105,13 @@ int main() {
     npcDesigns();
     careerRules();
     careerEarlyIncome();
+    careerCustomers();
     careerAirsoft();
     careerManufacturing();
     careerCleaning();
     gunDisplays();
+    thingPlacement();
+    walkingFeel();
     energyGone();
     tripodAndLooks();
     alphaTenChecks();

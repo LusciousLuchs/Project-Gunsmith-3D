@@ -21,6 +21,7 @@ void openRangeFitting();   // an attachment crate: the held gun on the fitting b
 void backToRange();
 void rangeTakeTripod(const std::string& file);   // (0.10.5) a tripod taken at the attachment crate: carried when you're back
 void rangeGadgetWindow();
+void rangeDebugSection();   // (0.10.43) the debug menu's range controls (ImGui, inside its window)
 // career mode: a range demonstration (hits on the paper targets over `limit` rounds), reported by `done` when it ends
 void rangeDemoStart(const std::string& client, int need, int limit, std::function<void(int, int)> done);
 bool rangeDemoOver();   // the course is shot (a moment after the last round)   // Alt held on the range: switch the attachments on and off

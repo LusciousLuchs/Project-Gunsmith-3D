@@ -34,6 +34,8 @@ struct Settings {
     bool editArrows = true;              // the designer, NPC editor and level editor: move arrows on picked corners and points (their toolbars' switch)
     bool editRings = true;               // the NPC editor and character maker: the picked bone's rotation rings (its toolbar's switch)   // Pose and animations: the rotation rings and move arrows on a picked point
     bool fpArms = true;                  // the range: your arms and hands on the gun
+    float headBob = 1.0f;                // (0.10.43) walking: how much the head bobs and sways (0 none, 2 twice)
+    float volSteps = 0.6f;               // (0.10.43) footsteps' volume
     bool devTools = false;               // developer tools (the owner's, Settings > Files): set the game's built-in maps and new players' settings
     int paperHelp = 0;                   // career counter paperwork: 0 by hand, 1 filled in and problems spelled out, 2 done for you
     bool cheatAutoFeed = false;          // cheats (Settings > Cheats): sim::cheats() follows these

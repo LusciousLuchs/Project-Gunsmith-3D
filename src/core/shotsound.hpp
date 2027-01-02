@@ -27,6 +27,9 @@ std::vector<float> synthTail(int variant, int rate);
 // (0.10.42) an airsoft shot (kind 0 spring: the piston slams and the spring rings; 1 gas: a sharp pop of gas; 2 electric:
 // the gearbox whirrs and the piston thwips). Quiet against a gunshot: play it well down.
 std::vector<float> synthAirShot(int kind, int variant, int rate);
+// (0.10.43) a footstep on a surface (gmap::footSurface: 0 hard, 1 wood, 2 metal, 3 grass, 4 gravel, 5 carpet);
+// variants 0..3 differ; a heel then the toe
+std::vector<float> synthFootstep(int kind, int variant, int rate);
 
 struct ActionMix { float gain = 0.8f, pitch = 1; };
 // A part of the action slamming home or a case flying out: mass kg of what moved, its speed m/s (<0 if unknown)

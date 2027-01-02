@@ -360,6 +360,10 @@ void shopEnter() {
     gmap::addShopBasics(ME.map);
     gmap::shopRepair(ME.map);
     if (int n = (int)(ME.map.ents.size() - had); n > 0) toast(TextFormat("Your shop was missing %d thing%s it needs: put back near where you start.", n, n == 1 ? "" : "s"));
+    if (int n = gmap::settleThings(ME.map); n > 0) {   // (0.10.43) workstations and displays put into walls (or each other) by older versions
+        toast(TextFormat("Moved %d workstation%s or display%s out of the wall%s it stood in.", n, n == 1 ? "" : "s", n == 1 ? "" : "s", n == 1 ? "" : "s"));
+        meSaveQuiet();
+    }
     ME.version++;
     gOpen = -1;
     careerNoteMap(ME.map, CAREER.here);
@@ -570,6 +574,7 @@ void shopHud() {
         where = hp->name.empty() ? career::placeName(hp->kind) : hp->name;
         if (hp->sells()) where += TextFormat("   store %.1f / 5", hp->rating);
     }
+    if (C.debugUsed) where += "    (debug menu used)";   // (0.10.43) a career helped along by the debug menu says so
     const char* top = TextFormat("Day %d  %s%s    %s    %s    %s", C.day, gmap::clockText(shopLightHour()).c_str(), gShopHour >= 24 ? " (closed: end the day at the door)" : "", TextFormat("$%.0f", C.money), career::tierName(C.reputation), where.c_str());
     float w = viewTextWidth(top, 15);
     DrawRectangleRounded({12 * s, 12 * s, w + 24 * s, 30 * s}, 0.4f, 6, Color{20, 23, 28, 170});
@@ -668,7 +673,7 @@ void cursorGuard() {
     bool walkingMap = A.screen == Screen::MapEditor && ME.walking;
     if (A.screen == Screen::Range) return;   // (the range keeps its own: Alt frees it)
     bool want = walkingMap;
-    if (walkingMap && A.showBrowser) want = false;   // (the browser up: the mouse is for it)
+    if (walkingMap && (A.showBrowser || A.showDebug)) want = false;   // (the browser or the debug menu up: the mouse is for it)
     else if (walkingMap && shopActive()) want = gOpen < 0 && !miniActive() && !gAskMissing && !A.showPause && !A.showSettings && !A.showTutorials;
     else if (walkingMap) want = !A.showPause && !A.showSettings && !A.showTutorials && !A.showBrowser;
     if (want != IsCursorHidden()) { if (want) DisableCursor(); else EnableCursor(); }

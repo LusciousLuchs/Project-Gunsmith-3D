@@ -400,6 +400,8 @@ static void workshopTab() {
             ImGui::TextDisabled("Store rating:"); ImGui::SameLine();
             stars((int)std::lround(p.rating));
             ImGui::SameLine(); ImGui::TextDisabled("(%.1f)%s", p.rating, p.shown.empty() ? "" : TextFormat("   %d gun%s on display", (int)p.shown.size(), p.shown.size() == 1 ? "" : "s"));
+            ImGui::TextDisabled("Customers: up to %d a day (a random number each day)", career::customerCap(C, p));
+            if (tipHover()) ImGui::SetTooltip("How many can come in is set by the size of the place, its store rating and your reputation.\nEach day it's anything from nobody up to that.");
         }
         int ri = p.role == "store" ? 0 : p.role == "workshop" ? 1 : 2;
         ImGui::SetNextItemWidth(230 * CFG.uiScale);
@@ -692,23 +694,19 @@ static void counterTab() {
         static bool once = false;
         if (!once && std::getenv("GUNSMITH_AIRSOFTBUYER")) {
             once = true;
-            for (int d = C.day; d < C.day + 40; d++) {
-                int keep = C.day; C.day = d;
-                auto v = career::airsoftWalkins(C, C.here);
-                C.day = keep;
-                if (!v.empty()) { C.walkins.insert(C.walkins.begin(), v[0]); sel = v[0].id; break; }
-            }
+            career::Walkin w = career::airsoftBuyer(C, C.here);
+            C.walkins.insert(C.walkins.begin(), w); sel = w.id;
         }
     }
     int waiting = 0;
     for (auto& w : C.walkins) if (w.state == 0 && hereW(w)) waiting++;
     if (const career::Property* hp = career::propertyById(C, C.here)) {
         if (!hp->sells()) { wrappedDim("This property is set up as a workshop only: customers go to your stores. Change it under Properties & staff on the computer."); return; }
-        ImGui::TextDisabled("Store"); ImGui::SameLine(); stars((int)std::lround(hp->rating)); ImGui::SameLine(); ImGui::TextDisabled("%.1f", hp->rating);
+        ImGui::TextDisabled("Store"); ImGui::SameLine(); stars((int)std::lround(hp->rating)); ImGui::SameLine(); ImGui::TextDisabled("%.1f   up to %d customers a day", hp->rating, career::customerCap(C, *hp));
         if (shopActive() && tipHover()) {
             std::vector<std::string> tips;
             gmap::storeRating(ME.map, &tips);
-            std::string t = "Store rating " + std::string(TextFormat("%.1f", hp->rating)) + " of 5.";
+            std::string t = "Store rating " + std::string(TextFormat("%.1f", hp->rating)) + " of 5.\nA random number of customers comes in each day, up to " + std::to_string(career::customerCap(C, *hp)) + " (bigger places, better ratings and a better name let more in).";
             for (auto& x : tips) t += "\n- " + x;
             ImGui::SetTooltip("%s", t.c_str());
         }

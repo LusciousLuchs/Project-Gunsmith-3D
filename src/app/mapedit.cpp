@@ -778,6 +778,44 @@ static double floorBelow(V3 p, V3 n) {
     gmap::Hit h = gmap::rayMap(ME.map, p + V3{n.x, 0, n.z} * 0.3 + V3{0, 0.05, 0}, {0, -1, 0}, 200);
     return h.brush >= 0 ? p.y + 0.05 - h.t : 0;
 }
+// (0.10.43, the owner's: "weird placement of furniture") where a workstation, display or decoration lands with the
+// mouse at p on a surface facing n. On a wall: its back against it, facing out, on the floor below (a rack or a poster
+// hangs at its own height). A rack or a poster put on the floor goes on the nearest wall within a metre. On a floor:
+// the grid spot, facing `facing`. Then it's moved the least way (up to 0.6 m) out of any wall or other thing it would
+// stand in. False if it couldn't be made to fit (it's left where it was asked). skip: its own index when moving it.
+static bool placeThing(const std::string& type, V3 p, V3 n, double facing, int skip, bool snap, V3& pos, double& yaw) {
+    gmap::ThingBox b;
+    bool known = gmap::thingBox(type, b);
+    bool wall = std::fabs(n.y) < 0.3;
+    if (known && b.wall && !wall) {   // (a thing for a wall, let go over the floor: the nearest wall)
+        double best = 1.0; V3 hitN, hitP;
+        for (int k = 0; k < 16; k++) {
+            double a = k * PI / 8;
+            V3 dir{std::cos(a), 0, std::sin(a)};
+            gmap::Hit h = gmap::rayMap(ME.map, p + V3{0, b.y0 + 0.4, 0}, dir, best);
+            if (h.brush >= 0 && h.t < best && std::fabs(h.n.y) < 0.3) { best = h.t; hitN = h.n; hitP = p + dir * h.t; }
+        }
+        if (best < 1.0) { p = {hitP.x, p.y, hitP.z}; n = hitN; wall = true; }
+    }
+    V3 q = snap ? V3{snapG(p.x), p.y, snapG(p.z)} : p;
+    V3 nh = wall ? norm(V3{n.x, 0, n.z}) : V3{0, 0, 0};
+    if (wall && known) {
+        q = q - nh * dot(q - p, nh);          // (snapped along the wall, not off it)
+        q = q + nh * (-b.back + 0.004);       // (its back just off the wall)
+        yaw = std::atan2(nh.z, nh.x) * RAD2DEG;
+    } else yaw = facing;
+    if (wall) {
+        gmap::Hit fl = gmap::rayMap(ME.map, V3{q.x, p.y + 0.05, q.z}, {0, -1, 0}, 200);
+        pos = {q.x, fl.brush >= 0 ? p.y + 0.05 - fl.t : 0, q.z};
+    } else pos = {q.x, floorBelow(p, n), q.z};
+    if (!known) return true;
+    return gmap::settleThing(ME.map, type, pos, yaw, skip, nh);
+}
+static bool isThing(const std::string& t) { gmap::ThingBox b; return gmap::thingBox(t, b); }
+static std::string stationType(const std::string& kind) {
+    if (kind.rfind("display_", 0) == 0 || kind.rfind("decor_", 0) == 0) return kind;
+    return (kind == "counter" || kind == "computer" || kind == "door" ? "shop_" : "station_") + kind;
+}
 // (0.10.35) health packs lying side by side; a trigger's area, its name, and lines to what it sets off
 static void drawHealthPacks(const gmap::Entity& e, Color tint = Color{0, 0, 0, 0}) {
     double y = e.yaw * DEG2RAD;
@@ -1100,15 +1138,14 @@ static void toolInput() {
             ME.clipPts.push_back(s);
             break;
         }
-        case MTool::Station: {   // a workstation (career mode): it stands on the floor, facing you
+        case MTool::Station: {   // a workstation (career mode): it stands on the floor, facing you; clicked on a wall, its back to it
             V3 p, n; int b, f;
             if (!surfaceUnderMouse(p, n, b, f)) break;
             meSnapshot();
             gmap::Entity e;
-            if (ME.stationKind.rfind("display_", 0) == 0 || ME.stationKind.rfind("decor_", 0) == 0) e.type = ME.stationKind;
-            else e.type = (ME.stationKind == "counter" || ME.stationKind == "computer" || ME.stationKind == "door" ? "shop_" : "station_") + ME.stationKind;
-            e.pos = {snapG(p.x), floorBelow(p, n), snapG(p.z)};
-            e.yaw = ME.top ? 0 : std::fmod(std::round(ME.yaw * RAD2DEG / 45) * 45 + 180 + 720, 360);
+            e.type = stationType(ME.stationKind);
+            double facing = ME.top ? 0 : std::fmod(std::round(ME.yaw * RAD2DEG / 45) * 45 + 180 + 720, 360);
+            if (!placeThing(e.type, p, n, facing, -1, true, e.pos, e.yaw)) toast("It doesn't quite fit there: it's standing in something.");
             ME.map.ents.push_back(e);
             ME.ent = (int)ME.map.ents.size() - 1; ME.sel.clear();
             meChanged();
@@ -1262,18 +1299,24 @@ static void toolInput() {
                     gmap::Entity& en = ME.map.ents[ME.ent];
                     V3 np = dragEntOrig + dl;
                     bool onSurface = !dragVertical && !ME.top && en.type != "light" && en.type != "target_paper";
+                    double ny = en.yaw;
                     if (onSurface) {   // stand it on whatever is under the mouse (skipping its own blocks and anything it carries)
                         V3 so = o; double gone = 0;
                         for (int k = 0; k < 6; k++) {
                             gmap::Hit sh = gmap::rayMap(ME.map, so, d, 5000);
                             if (sh.brush < 0) break;
                             if (ME.map.brushes[sh.brush].furn == ME.ent + 1) { so = so + d * (sh.t + 0.002); gone += sh.t + 0.002; continue; }
-                            if (sh.n.y > 0.7) { V3 q = so + d * sh.t; np = {dragEntOrig.x + snapG(q.x - dragHit.x), q.y, dragEntOrig.z + snapG(q.z - dragHit.z)}; }
+                            V3 q = so + d * sh.t;
+                            if (isThing(en.type) && std::fabs(sh.n.y) < 0.3) { placeThing(en.type, q, sh.n, en.yaw, ME.ent, true, np, ny); break; }   // (0.10.43) onto a wall: its back to it
+                            if (sh.n.y > 0.7) {
+                                np = {dragEntOrig.x + snapG(q.x - dragHit.x), q.y, dragEntOrig.z + snapG(q.z - dragHit.z)};
+                                if (isThing(en.type)) placeThing(en.type, np, sh.n, en.yaw, ME.ent, false, np, ny);   // (out of any wall it would stand in)
+                            }
                             break;
                         }
                         (void)gone;
                     }
-                    en.pos = np;
+                    en.pos = np; en.yaw = ny;
                     if (en.type == "furniture") rebake();
                 }
                 if (gmap::len(dl) > 0) { dragChanged = true; ME.version++; }
@@ -1465,13 +1508,46 @@ static void keyInput() {
 
 // ---------------------------------------------------------------- walking
 static double gWalkHour = -1;   // walking a map with a running day: its clock (from the map's time when you start)
+static gmap::WalkFeel gFeel;   // (0.10.43) how walking feels: the head's bob and sway, footsteps, landings
+static gmap::WalkFx gFx;
+static void walkFeel(float dt, bool moving) {
+    gmap::Player p = ME.pl;
+    if (!moving) p.vel = {0, p.vel.y, 0};   // (a shop screen open: standing still)
+    gFx = gmap::walkFeelStep(gFeel, p, dt, CFG.headBob);
+    if (gFx.step || gFx.landed > 0) {
+        int surf = gmap::footSurface(ME.map, ME.pl.feet);
+        if (gFx.step) playFootstep(surf, (float)gFx.stepLoud);
+        if (gFx.landed > 0) playFootstep(surf, (float)(0.45 + 0.55 * gFx.landed), true);
+    }
+}
 static void walkUpdate(float dt) {
     if (shopActive()) shopClockTick(dt);
     else if (ME.map.look.time >= 0 && ME.map.look.dayMinutes > 0) {
         if (gWalkHour < 0) gWalkHour = ME.map.look.time;
         gWalkHour = std::fmod(gWalkHour + dt * 24.0 / (ME.map.look.dayMinutes * 60), 24.0);
     }
-    if (shopActive() && shopWalkUpdate(dt)) return;   // (your shop in career mode: F uses things, B builds, Esc is the menu)
+    if (const char* e = std::getenv("GUNSMITH_PLACE")) {   // (tests, screenshots) "kind,x,y,z,dx,dy,dz;...": each placed where that ray meets the map, as the Workstation tool does
+        static bool done = false;
+        if (!done) {
+            done = true;
+            std::string all = e;
+            for (size_t a = 0; a < all.size();) {
+                size_t b = all.find(';', a); if (b == std::string::npos) b = all.size();
+                std::string one = all.substr(a, b - a); a = b + 1;
+                char kind[64] = {0}; double x, y, z, dx, dy, dz;
+                if (std::sscanf(one.c_str(), "%63[^,],%lf,%lf,%lf,%lf,%lf,%lf", kind, &x, &y, &z, &dx, &dy, &dz) != 7) continue;
+                gmap::Hit h = gmap::rayMap(ME.map, {x, y, z}, norm(V3{dx, dy, dz}), 50);
+                if (h.brush < 0) { std::printf("PLACE %s: the ray hit nothing\n", kind); continue; }
+                gmap::Entity en; en.type = stationType(kind);
+                V3 p = V3{x, y, z} + norm(V3{dx, dy, dz}) * h.t;
+                bool fit = placeThing(en.type, p, h.n, 0, -1, true, en.pos, en.yaw);
+                std::printf("PLACE %s: hit %.2f %.2f %.2f (normal %.2f %.2f %.2f) -> at %.2f %.2f %.2f yaw %.0f fits %d\n", en.type.c_str(), p.x, p.y, p.z, h.n.x, h.n.y, h.n.z, en.pos.x, en.pos.y, en.pos.z, en.yaw, (int)fit);
+                ME.map.ents.push_back(en);
+            }
+            ME.version++;
+        }
+    }
+    if (shopActive() && shopWalkUpdate(dt)) { walkFeel(dt, false); return; }   // (your shop in career mode: F uses things, B builds, Esc is the menu)
     if (IsKeyPressed(KEY_ESCAPE)) { stopWalking(); return; }
     Vector2 md = GetMouseDelta();
     double s = 0.0021 * CFG.mouseSens;
@@ -1479,6 +1555,7 @@ static void walkUpdate(float dt) {
     ME.pl.pitch = std::clamp(ME.pl.pitch - md.y * s * (CFG.invertMouse ? -1 : 1), -1.5, 1.5);
     gmap::PlayerInput in;
     in.forward = (actDown(Act::MoveFwd) ? 1 : 0) - (actDown(Act::MoveBack) ? 1 : 0);
+    if (std::getenv("GUNSMITH_WALKFWD")) in.forward = 1;   // (screenshots) walking forward
     in.right = (actDown(Act::MoveRight) ? 1 : 0) - (actDown(Act::MoveLeft) ? 1 : 0);
     in.sprint = actDown(Act::Sprint);
     in.jump = actPressed(Act::Jump);
@@ -1488,6 +1565,8 @@ static void walkUpdate(float dt) {
     in.want = wantStance;
     in.lean = (actDown(Act::LeanRight) ? 1 : 0) - (actDown(Act::LeanLeft) ? 1 : 0);
     gmap::playerStep(ME.pl, ME.map, in, dt);
+    gmap::pushOutOfThings(ME.map, ME.pl.feet, 0.24, ME.pl.eye + 0.12);   // (0.10.43) workstations, counters and displays are solid
+    walkFeel(dt, true);
     doors::step(ME.map, ME.pl, dt);
     if (actPressed(Act::Use)) {
         int d = doors::facing(ME.map, gmap::playerEye(ME.pl, ME.map), gmap::playerForward(ME.pl));
@@ -1652,7 +1731,36 @@ static void drawEditor3D() {
                 if (wall && (ME.tool == MTool::Furniture || ME.tool == MTool::Light || ME.tool == MTool::Target)) yaw = std::atan2(n.z, n.x) * RAD2DEG;
                 V3 f{std::cos(yaw * DEG2RAD), 0, std::sin(yaw * DEG2RAD)};
                 if (ME.tool == MTool::Light || ME.tool == MTool::Target) { DrawSphereWires(rv(at), 0.12f, 6, 8, gc); DrawLine3D(rv(p), rv(at), gc); }
-                else {
+                else if (ME.tool == MTool::Station) {   // (0.10.43) the thing itself, where and how it will stand: green, red if it's standing in something
+                    static std::string lastKey; static V3 gp; static double gy = 0; static bool gfit = true;
+                    double facing = ME.top ? 0 : std::fmod(std::round(ME.yaw * RAD2DEG / 45) * 45 + 180 + 720, 360);
+                    std::string type = stationType(ME.stationKind);
+                    std::string key = TextFormat("%s|%.3f|%.3f|%.3f|%.2f|%.2f|%.0f|%d", type.c_str(), snapG(p.x), p.y, snapG(p.z), n.x, n.z, facing, ME.version);
+                    if (key != lastKey) { lastKey = key; gfit = placeThing(type, p, n, facing, -1, true, gp, gy); }
+                    drawStation(type, rv(gp), (float)gy, gfit ? Color{120, 230, 200, 255} : Color{240, 90, 70, 255});
+                    gmap::ThingBox tb;
+                    if (gmap::thingBox(type, tb)) {   // its footprint on the floor
+                        double a = gy * DEG2RAD, c = std::cos(a), sn = std::sin(a);
+                        auto w = [&](double x, double z) { return rv(gp + V3{x * c - z * sn, 0.015, x * sn + z * c}); };
+                        Color lc = gfit ? gc : Color{240, 90, 70, 230};
+                        DrawLine3D(w(tb.back, tb.zMin), w(tb.front, tb.zMin), lc); DrawLine3D(w(tb.front, tb.zMin), w(tb.front, tb.zMax), lc);
+                        DrawLine3D(w(tb.front, tb.zMax), w(tb.back, tb.zMax), lc); DrawLine3D(w(tb.back, tb.zMax), w(tb.back, tb.zMin), lc);
+                        DrawLine3D(w(0, 0), w(tb.front + 0.35, 0), lc);   // (the way it faces)
+                    }
+                } else if (ME.tool == MTool::Furniture) {   // (0.10.43) the piece's blocks where it will stand
+                    gmap::Entity e;
+                    if (furnitureFromPick(ME.furnPick, e)) {
+                        if (wall) {
+                            double back = 0;
+                            for (auto& q : e.parts) { V3 a, c; gmap::brushBounds(q, a, c); back = std::min(back, a.x); }
+                            V3 w = p + V3{n.x, 0, n.z} * (-back + 0.003);
+                            gmap::Hit fl = gmap::rayMap(ME.map, w + V3{0, 0.05, 0}, {0, -1, 0}, 50);
+                            e.pos = {w.x, fl.brush >= 0 ? w.y + 0.05 - fl.t : 0, w.z};
+                        } else e.pos = at;
+                        e.yaw = yaw;
+                        for (auto& q : e.parts) drawBrushEdges(gmap::placedBrush(e, q), gc);
+                    }
+                } else {
                     DrawCircle3D(rv(at + V3{0, 0.01, 0}), 0.3f, {1, 0, 0}, 90, gc);
                     DrawLine3D(rv(at + V3{0, 0.01, 0}), rv(at + V3{0, 0.01, 0} + f * 0.45), gc);
                     DrawLine3D(rv(at), rv(at + V3{0, 1.0, 0}), Color{gc.r, gc.g, gc.b, 90});
@@ -1857,12 +1965,14 @@ void mapEditorRender() {
     float pitch = 0, fov = 70;
     if (ME.walking) {
         double roll;
-        V3 eye = gmap::playerEye(ME.pl, ME.map, &roll);
+        V3 eye = gmap::playerEye(ME.pl, ME.map, &roll) + gFx.off;   // (0.10.43) with the walk's bob and sway
+        roll += gFx.roll;
         V3 f = gmap::playerForward(ME.pl), r = norm(cross(f, {0, 1, 0})), u = cross(r, f);
+        f = norm(f * std::cos(gFx.pitch) + u * std::sin(gFx.pitch)); u = cross(r, f);
         V3 up = u * std::cos(roll) + r * std::sin(roll);
         cam = Camera3D{};
-        cam.position = rv(eye); cam.target = rv(eye + f); cam.up = rv(up); cam.fovy = CFG.fov; cam.projection = CAMERA_PERSPECTIVE;
-        pitch = (float)ME.pl.pitch; fov = CFG.fov;
+        cam.position = rv(eye); cam.target = rv(eye + f); cam.up = rv(up); cam.fovy = CFG.fov + (float)gFx.fovAdd; cam.projection = CAMERA_PERSPECTIVE;
+        pitch = (float)(ME.pl.pitch + gFx.pitch); fov = cam.fovy;
         if (shopActive() && miniCamera(cam)) { fov = cam.fovy; Vector3 d = Vector3Normalize(Vector3Subtract(cam.target, cam.position)); pitch = std::asin(d.y); }   // (a job at a machine: the camera on the work)
     } else {
         cam = toCamera(camBasis());

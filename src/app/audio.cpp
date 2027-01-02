@@ -54,6 +54,7 @@ struct Pool {
 Pool gPistol, gRifle, gCrack, gAction, gBoom, gTail;
 Pool gBoltLift, gBoltBack, gBoltFwd, gBoltLock;
 Pool gAirShot[3];   // (0.10.42) airsoft: spring, gas, electric
+Pool gSteps[6];     // (0.10.43) footsteps: hard, wood, metal, grass, gravel, carpet
 Pool gSlideBack, gSlideFwd;   // the owner's slide racked by hand: drawn back to its stop, sent home   // the owner's Mosin worked by hand: lifted, pulled back, pushed home, turned down
 Sound fromSamples(const std::vector<float>& y, int rate) {
     short* d = (short*)MemAlloc((unsigned)(y.size() * sizeof(short)));
@@ -88,6 +89,7 @@ static void loadRecordings() {
     }
     for (int k = 0; k < 3; k++) { addSynth(gBoom, synthBoom(k, 48000)); addSynth(gTail, synthTail(k, 48000)); }
     for (int kind = 0; kind < 3; kind++) for (int k = 0; k < 3; k++) addSynth(gAirShot[kind], synthAirShot(kind, k, 48000));
+    for (int kind = 0; kind < 6; kind++) for (int k = 0; k < 4; k++) addSynth(gSteps[kind], synthFootstep(kind, k, 48000));
     SFX.recorded = !gPistol.empty() && !gRifle.empty();
 }
 
@@ -107,6 +109,12 @@ void playShotMix(const ShotMix& m, float vol) {
     if (m.crackGain > 0 && !gCrack.empty()) gCrack.play(g * m.crackGain, 1);
     if (m.boomGain > 0) gBoom.play(g * m.boomGain, m.boomPitch);
     if (m.tailGain > 0) gTail.play(g * m.tailGain, m.tailPitch);
+}
+void playFootstep(int surface, float loud, bool landing) {
+    if (!SFX.ok || !A.sound || surface < 0 || surface > 5) return;
+    float v = CFG.volSteps * std::clamp(loud, 0.f, 1.f) * (landing ? 1.0f : 0.55f);
+    if (v < 0.01f) return;
+    gSteps[surface].play(v, landing ? 0.82f : 1.0f);
 }
 void playShot(const Design& d, int k, float vol) {
     const auto& br = d.breech;

@@ -42,4 +42,31 @@ void playerStep(Player& p, const Map& m, const PlayerInput& in, double dt, const
 V3 playerEye(const Player& p, const Map& m, double* roll = nullptr, const PlayerTuning& T = {});
 V3 playerForward(const Player& p);
 
+// (0.10.43, the owner's: "walking feels kinda flat"): how walking feels. The head drops a little at each footfall and
+// sways over the foot it's on, rolls a touch into a strafe, dips and springs back when you land, glides over stair
+// steps instead of jumping, breathes when you stand still, and the view widens a little at a sprint. Also says when a
+// foot comes down (for its sound) and when you land. Looks only: the body's movement is playerStep's.
+struct WalkFeel {
+    double phase = 0;                // stride: a footfall each pi
+    double amp = 0;                  // how much you're walking (eased; 1 = walking pace)
+    double land = 0, landV = 0;      // the landing dip (m), a damped spring
+    double stepY = 0;                // a step up or down still being glided over (m)
+    double roll = 0, sprint = 0, t = 0;
+    double lastY = 0, airVy = 0;
+    bool wasGround = true, started = false;
+    int foot = 0;                    // footfalls so far (odd: right)
+};
+struct WalkFx {
+    V3 off;                          // added to the eye (world)
+    double roll = 0, pitch = 0;      // radians, added to the view
+    double fovAdd = 0;               // degrees
+    int step = 0;                    // a foot came down this frame: 1 left, 2 right
+    double stepLoud = 0;             // 0..1
+    double landed = 0;               // you landed this frame: how hard (0..1)
+};
+WalkFx walkFeelStep(WalkFeel& w, const Player& p, double dt, double strength = 1, const PlayerTuning& T = {});
+// What's under your feet, for its sound: 0 hard (concrete, tile, stone), 1 wood, 2 metal, 3 grass and earth,
+// 4 gravel and sand, 5 carpet; -1 nothing (in the air)
+int footSurface(const Map& m, V3 feet);
+
 }  // namespace gmap

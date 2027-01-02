@@ -410,6 +410,7 @@ void pauseMenu() {
     if (ImGui::Button("Settings", bw)) { uiTick(); A.showSettings = true; }
     if (ImGui::Button(ICON_FA_GLOBE "  Web browser (music)", bw)) { uiTick(); A.showPause = false; if (!A.showBrowser) browserToggle(); }
     if (ImGui::Button(ICON_FA_BUG "  Report a problem", bw)) { uiTick(); openReport(0); }
+    if (ImGui::Button(ICON_FA_SCREWDRIVER_WRENCH "  Debug menu (F7)", bw)) { uiTick(); A.showPause = false; A.showDebug = true; }
     if (A.screen == Screen::Range && ImGui::Button(rangeIsNight() ? ICON_FA_SUN "  Make it day" : ICON_FA_MOON "  Make it night", bw)) { uiTick(); rangeSetHour(rangeIsNight() ? 14 : 22); }
     if (ImGui::Button(A.screen == Screen::Range ? "Leave the range" : A.benchOnly ? "Leave the bench" : "Main menu", bw)) { uiTick(); backToMenu(); }
     if (A.screen == Screen::MapEditor) ImGui::TextDisabled("Your map is autosaved.");
@@ -692,6 +693,7 @@ void audioPage() {
     row("Gunfire"); dirty |= pctSlider("##vg", CFG.volGunfire);
     row("Mechanical", "Clicks and clacks of the action: slides, bolts, magazines, cases."); dirty |= pctSlider("##vk", CFG.volMechanical);
     row("Interface"); dirty |= pctSlider("##vi", CFG.volInterface);
+    row("Footsteps", "Your feet on the floor when you walk: concrete, wood, metal, grass, gravel and carpet each sound their own."); dirty |= pctSlider("##vs", CFG.volSteps);
     ImGui::SeparatorText("Behaviour");
     row("Mute when in background"); dirty |= ImGui::Checkbox("##mu", &CFG.muteUnfocused);
 }
@@ -871,6 +873,8 @@ void controlsPage() {
     dirty |= ImGui::SliderFloat("##fov", &CFG.fov, 55.f, 105.f, "%.0f deg"); typeable();
     row("Show your arms", "On the range: your arms and hands holding the gun, as the gun's pose has them.");
     dirty |= ImGui::Checkbox("##fparms", &CFG.fpArms);
+    row("Head bob", "Walking: how much your head bobs and sways with each step, dips when you land, and how far the view widens at a sprint. 0 is none.");
+    { float pc = CFG.headBob * 100; if (ImGui::SliderFloat("##bob", &pc, 0.f, 200.f, "%.0f%%")) { CFG.headBob = pc / 100; dirty = true; } typeable(); }
     const char* group = nullptr;
     for (int i = 0; i < (int)Act::Count; i++) {
         const ActInfo& a = actInfo((Act)i);
