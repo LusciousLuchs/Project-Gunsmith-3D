@@ -1221,15 +1221,30 @@ bool clipSeatNow(V2& top, V2& dn, V2& fw, float& z, int& n) {
     return true;
 }
 static void drawSeatedClip() {
-    if (!A.S) return;
-    int left = sim::clipSeatedLeft(*A.S);
-    V2 top, dn, fw; float z; int n;
-    if (left < 0 || !clipSeatNow(top, dn, fw, z, n)) return;
+    V2 top, dn, fw; float z; int n, left = -1;
+    double slide = -1;
+    if (A.posing && A.moveShow && !(A.S && sim::animPlaying(*A.S))) {
+        // (0.10.45) Pose > Moves: while the move strips the clip it sits in its guides over the magazine as drawn (it was
+        // drawn under the hand, which on the owner's pistol put it down the front of the grip)
+        if (!clipSeatedAt(A.design, moveShownAnim(), A.moveT, &left, &slide)) return;
+        const BodyDef* m = nullptr;
+        for (auto& b : A.design.bodies) if (b.magazine && b.clip == "stripper") { m = &b; break; }
+        if (!m) for (auto& b : A.design.bodies) if (b.magazine) { m = &b; break; }
+        if (!m || !clipSeatOf(A.design, *m, top, dn, fw)) return;
+        int mi = A.design.bodyIndex(m->id);
+        z = mi >= 0 ? bodyZ(mi) : 0;
+        n = std::max(1, m->clipSize);
+    } else {
+        if (!A.S) return;
+        left = sim::clipSeatedLeft(*A.S);
+        if (left < 0 || !clipSeatNow(top, dn, fw, z, n)) return;
+        slide = sim::clipSlide(*A.S);
+    }
     if (std::getenv("GUNSMITH_CLIPDBG")) std::printf("seated clip: %d left, top %.1f %.1f down %.2f %.2f fw %.2f %.2f z %.2f\n", left, top.x, top.y, dn.x, dn.y, fw.x, fw.y, z);
     Vector3 T = W3(top, z);
     Vector3 Dn = Vector3Subtract(W3({top.x + dn.x * 10, top.y + dn.y * 10}, z), T), Fw = Vector3Subtract(W3({top.x + fw.x * 10, top.y + fw.y * 10}, z), T);
     const Cartridge& c = A.design.breech.cart;
-    drawStripperClip(T, Fw, Dn, n, left, c, sim::clipSlide(*A.S), std::max(4.0, c.headDia()) / 2 + 2);
+    drawStripperClip(T, Fw, Dn, n, left, c, slide, std::max(4.0, c.headDia()) / 2 + 2);
 }
 static void drawCartridge(const std::string& bodyId, V2 face, float zc, bool caseOnly = false, const Cartridge* cart = nullptr, const V2* muzzle = nullptr) {
     V2 to{face.x + 1, face.y};   // along the bore: toward the muzzle when there is one (a barrel can point any way)

@@ -8,6 +8,19 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.45-alpha
+
+### Moves (reloads and racking)
+
+- **Pistols come in for the change.** A handgun's magazine change is done at the chest now, lowered, the muzzle up a little and the well turned toward the hand, instead of out at arm's length at eye height. Racking the slide brings it in and down too. New sliders: *Lowers it* and *Muzzle up* (and *Brings the gun in* goes further).
+- **The fresh magazine is in the hand.** It was drawn beside the slide, a few centimetres off the support hand; now it rides in the hand from the pouch until it's pushed home.
+- **Stripper clips sit in their guides.** While the thumb pushes the rounds down, the clip stays over the magazine instead of hanging in the hand (on some pistols it was drawn down the front of the grip). Carried from the pouch, it's held in the fingers.
+
+### Physics
+
+- **The slide catch sits behind the top round.** When you haven't placed the catch yourself, it now holds the slide far enough back to pick up the next round. On a pistol with its magazine drawn well behind the chamber, an empty reload used to let the slide ride over the fresh round and close on nothing.
+- A slide that never travels that far is caught just inside the furthest it goes.
+
 ## 0.10.44-alpha
 
 ### Designer

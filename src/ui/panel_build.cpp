@@ -3547,7 +3547,7 @@ static void firingTab() {
                         for (auto& q : j.path) { lo = std::min(lo, q.x); hi = std::max(hi, q.x); }
                         travel = hi - lo;
                     }
-                if (travel > 0 && sim::holdPoint(br) > travel + 0.1)
+                if (travel > 0 && sim::holdPoint(D) > travel + 0.1)
                     ImGui::TextColored(ImVec4{1.f, 0.62f, 0.3f, 1.f}, "That's past the end of its track (%s): it never comes back that far, so it's never caught.", fmtQ(Q::Length, travel).c_str());
             }
             pCheck("A loaded magazine lets it go", br.holdReleaseMag, "Seating a magazine with rounds in it sends the bolt home (an auto-forward catch).");

@@ -414,6 +414,24 @@ bool magMouthImpl(const Design& D, const BodyDef& b, V2& mid, V2& fwd) {
     fwd = f;
     return true;
 }
+// (0.10.45) How far back the breech face has to go before the top round, where the magazine the gun feeds from holds it,
+// is clear to rise in front of it: its head behind the face along the bore (mm). -1: no box magazine to go by.
+double feedClearance(const Design& D) {
+    const BreechDef& br = D.breech;
+    if (!br.hasFace) return -1;
+    const BodyDef* m = nullptr;
+    for (auto& j : D.joints) {   // the magazine in a well, else the first one (a built-in magazine)
+        if (j.type != "magwell" || m) continue;
+        for (auto& b : D.bodies) if (b.id == j.a && b.magazine) { m = &b; break; }
+    }
+    if (!m) for (auto& b : D.bodies) if (b.magazine) { m = &b; break; }
+    V2 mid, fwd, g, up;
+    if (!m || !boxMag(*m) || !magMouthImpl(D, *m, mid, fwd)) return -1;
+    boreAxes(D, g, up);
+    double oal = br.cart.oal;
+    V2 head{mid.x - fwd.x * oal / 2, mid.y - fwd.y * oal / 2};
+    return (br.face.x - head.x) * g.x + (br.face.y - head.y) * g.y;
+}
 bool magFeedAnglesImpl(const Design& D, const BodyDef& b, double& roundDeg, double& feedDeg) {
     if (!b.magazine || !boxMag(b)) return false;
     V2 h, f, l;

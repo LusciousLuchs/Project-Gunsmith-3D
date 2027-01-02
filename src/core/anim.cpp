@@ -51,6 +51,26 @@ int clipAt(const Design& d, const Animation& a, double t) {
     }
     return t > animLength(a) ? -1 : left;
 }
+// (0.10.45) while a clip is being stripped (from the "strip" key until "clipout" or the end): it sits in its guides over
+// the magazine, not in the hand. `left`: rounds still on it; `slide`: the next round's way off it (0..1)
+bool clipSeatedAt(const Design& d, const Animation& a, double t, int* left, double* slide) {
+    int from = -1;
+    for (size_t i = 0; i < a.keys.size() && a.keys[i].t <= t; i++) {
+        const std::string& e = a.keys[i].event;
+        if (e == "strip") from = (int)i;
+        else if (e == "clipout" || e == "clipin") from = -1;
+    }
+    if (from < 0 || t > animLength(a)) return false;
+    int n = clipSizeOf(d), cap = 1 << 20;
+    for (auto& b : d.bodies) if (b.magazine) { cap = b.magCap; break; }
+    int m = std::min(n, cap);
+    double t0 = a.keys[from].t, t1 = from + 1 < (int)a.keys.size() ? std::max(t0 + 0.02, a.keys[from + 1].t) : t0 + 0.35;
+    double u = m * std::clamp((t - t0) / (t1 - t0), 0.0, 1.0);
+    int gone = std::min(m, (int)std::floor(u + 1e-9));
+    if (left) *left = n - gone;
+    if (slide) *slide = gone >= m ? -1 : u - gone;
+    return true;
+}
 // (0.10.38) a fresh magazine in the support hand: from the key where the hand reaches the pouch (after "dropmag") until
 // "freshmag" pushes it home; `seat`: the hold it's pushed home with (where the magazine sits against that hand)
 bool freshMagAt(const Animation& a, double t, HandHold* seat) {

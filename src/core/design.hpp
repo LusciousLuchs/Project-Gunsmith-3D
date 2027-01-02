@@ -709,6 +709,7 @@ double animLength(const Animation& a);
 // a stripper clip in the support hand at time t: rounds still on it (-1: none in the hand), as the simulation would
 // have it with the magazine empty (for drawing it while the animation is edited)
 int clipAt(const struct Design& d, const Animation& a, double t);
+bool clipSeatedAt(const struct Design& d, const Animation& a, double t, int* left, double* slide);   // (0.10.45) the clip in its guides while it is stripped
 int clipSizeOf(const struct Design& d);
 // (0.10.38) a fresh magazine carried in the support hand at time t (from the pouch until "freshmag"); `seat`: that hand's
 // hold as it pushes it home (the magazine sits against the hand as it does seated)

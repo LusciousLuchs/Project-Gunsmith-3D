@@ -172,7 +172,7 @@ void drawOverlay() {
         }
         DrawCircleV(s, 4.5f, c);
         A.handles.push_back({s, k, -1, -1});
-        label(s, k == 14 ? TextFormat("Holds open here (%.1f mm)", sim::holdPoint(br)) : TextFormat("Sear holds here (%.1f mm)", sim::searPoint(br)), c);
+        label(s, k == 14 ? TextFormat("Holds open here (%.1f mm)", sim::holdPoint(D)) : TextFormat("Sear holds here (%.1f mm)", sim::searPoint(D)), c);
     }
     if (D.sights.on) {   // (0.9.41) the sight line: rear sight to front sight, at its place across the gun, and on back toward the eye
         const auto& sg = D.sights;

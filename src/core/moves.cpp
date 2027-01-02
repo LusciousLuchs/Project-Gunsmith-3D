@@ -519,7 +519,9 @@ Plan plan(const Design& d, const Gun& g, const std::string& slot) {
         actionSets(P.kind);
         if (P.kind == RACK || P.kind == PULL) {
             set("tip", "Tips the gun", "degrees", P.kind == RACK && g.slide ? -15 : 0, -60, 60, "Rolls the gun toward the working hand while it works the action (+ the top to the right).");
-            set("in", "Brings the gun in", "mm", P.kind == RACK && g.slide ? 40 : 0, 0, 200, "Brings the gun in toward you while the action is worked.");
+            // (0.10.45) a handgun comes in toward the chest to be racked (it stayed out at arm's length)
+            set("in", "Brings the gun in", "mm", P.kind == RACK && g.slide ? (g.longGun ? 40 : 100) : 0, 0, 300, "Brings the gun in toward you while the action is worked.");
+            if (!g.longGun) set("lower", "Lowers it", "mm", P.kind == RACK && g.slide ? 60 : 0, 0, 250, "How far the gun comes down while the action is worked.");
         }
         if (slot == "clear_jam") {
             set("times", "Works it", "times", 2, 1, 4, "How many times the action is worked to clear what's stuck.");
@@ -532,8 +534,14 @@ Plan plan(const Design& d, const Gun& g, const std::string& slot) {
         spot("pouch", "The pouch", "Where the fresh magazine comes from (in front of you, mm: forward, up, right).", false, "", {80, -560, hs * 170.0});
         spot("lineup", "Lines it up", "Where the fresh magazine is held under the well before it's pushed in.", true, g.mag,
              {g.magBase.x - g.magOut.x * 14 + g.magOut.x * 45, g.magBase.y - g.magOut.y * 14 + g.magOut.y * 45, 15});
-        set("tip", "Tips the gun", "degrees", 20, -60, 60, "Rolls the gun so the well faces the hand (+ the top to the right).");
-        set("in", "Brings the gun in", "mm", 40, 0, 200, "Brings the gun in toward you for the change.");
+        set("tip", "Tips the gun", "degrees", g.longGun ? 20 : 25, -60, 60, "Rolls the gun so the well faces the hand (+ the top to the right).");
+        // (0.10.45, the owner's pistols: the change was done out at arm's length, at eye height) a handgun comes in to the
+        // chest, below the eyes, its muzzle up a little so the well faces the hand coming up with the fresh magazine
+        set("in", "Brings the gun in", "mm", g.longGun ? 40 : 170, 0, 300, "Brings the gun in toward you for the change.");
+        if (!g.longGun) {
+            set("lower", "Lowers it", "mm", 130, 0, 250, "How far the gun comes down for the change (to the chest, where the eyes see the well).");
+            set("raise", "Muzzle up", "degrees", 15, -30, 60, "Points the muzzle up a little, so the well faces the hand coming up.");
+        }
         set("tap", "Taps it home", "", 1, 0, 1, "Slaps the fresh magazine's base once it's in.", true);
         if (slot == "reload_empty") {
             if (g.holdOpen) set("release", "Drops the slide with the catch", "", 1, 0, 1, "Empty, the catch holds the action open: on, the catch is pressed to let it go home; off, the action is worked instead.", true);
@@ -554,6 +562,10 @@ Plan plan(const Design& d, const Gun& g, const std::string& slot) {
             if (g.cap > 1) set("fill", "Fills the rest on the last", "", 1, 0, 1, "The last trip tops the magazine up.", true);
         }
         set("tip", "Tips the gun", "degrees", -10, -60, 60, "Rolls the gun while it's loaded (+ the top to the right).");
+        if (!g.longGun) {   // (0.10.45) a handgun loaded from the top: brought in and down where the hands can work on it
+            set("in", "Brings the gun in", "mm", 150, 0, 300, "Brings the gun in toward you to load it.");
+            set("lower", "Lowers it", "mm", 110, 0, 250, "How far the gun comes down to be loaded.");
+        }
         break;
     }
     case INSPECT:
@@ -821,8 +833,8 @@ struct Maker {
 bool tilts(int kind) { return kind == RACK || kind == PULL || kind == MAG || kind == CLIP || kind == LOAD; }
 void tipGun(Maker& M, int kind) {
     if (!tilts(kind)) return;
-    double tip = M.P.set("tip", 0), in = M.P.set("in", 0);
-    double gm[6] = {-in, in * 0.3, 0, 0, 0, tip};
+    double tip = M.P.set("tip", 0), in = M.P.set("in", 0), lower = M.P.set("lower", 0), raise = M.P.set("raise", 0);
+    double gm[6] = {-in, in * 0.3 - lower, 0, raise, 0, tip};
     M.gunMove(gm);
 }
 }  // namespace

@@ -300,7 +300,7 @@ bool slideCatchKey(sim::Sim& S, bool down, bool pressed) {
         releasing = S.held;
         if (!S.held) {
             if (!S.design.breech.holdOpen) toast("This gun has no bolt catch to lock it back (Operation tab > Bolt catch).");
-            else { S.lockAsk = 4.0; S.releaseAsk = 0; if (sim::breechGap(S) < sim::holdPoint(S.design.breech)) toast("Catch up: pull the slide back and it stays there."); }
+            else { S.lockAsk = 4.0; S.releaseAsk = 0; if (sim::breechGap(S) < S.holdMM) toast("Catch up: pull the slide back and it stays there."); }
         }
     }
     if (!down) releasing = false;

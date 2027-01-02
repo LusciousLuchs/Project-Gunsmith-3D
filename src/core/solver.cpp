@@ -440,15 +440,34 @@ static constexpr int MAX_SPAWNED = 200;  // magazines and loose rounds added dur
 static void reshapeRolled(Body& b);
 void resample(Body& b);
 std::unique_ptr<Sim> finishBuild(std::unique_ptr<Sim>& S);
-double searPoint(const BreechDef& br) {   // mm open where an open bolt's sear holds it: by default, far enough back to pick up a round
-    if (br.cockAt > 0) return br.cockAt;
-    return br.physicalFeed ? br.cart.oal + 6 : br.feed + 2;   // (simplified feeding takes a round once open `feed` mm)
+// (0.10.45) Where a catch holding the action open sits when the player hasn't set it: far enough
+// back to pick up a round. It used to be the round's length + 6 mm, which assumes the magazine sits just behind the chamber;
+// a player's pistol with its magazine drawn further back (the top round's head 46 mm behind the face) had its slide caught at
+// 35.7 mm, over the round, and let go it rode over it: nothing fed after an empty reload (caught 46-47.5 mm back, all fed).
+// So half a millimetre behind the top round's head as the magazine holds it, never nearer than before, and never past the
+// end of the breech's track (it would never be caught). A stroke that stops short of it is caught where it stopped (the
+// hold-open step in substep).
+double catchAuto(const Design& D) {
+    const BreechDef& br = D.breech;
+    if (!br.physicalFeed) return br.feed + 2;   // (simplified feeding takes a round once open `feed` mm)
+    double usual = br.cart.oal + 6, at = usual;
+    double clear = feedClearance(D);
+    if (clear + 0.5 > at) at = clear + 0.5;
+    double travel = -1;   // the breech's track, as the panel measures it
+    for (auto& j : D.joints)
+        if (j.type == "track" && j.a == br.breech && j.path.size() >= 2) {
+            double lo = 1e9, hi = -1e9;
+            for (auto& q : j.path) { lo = std::min(lo, q.x); hi = std::max(hi, q.x); }
+            travel = hi - lo;
+        }
+    if (travel > 0 && at > travel - 0.3) at = std::max(usual, travel - 0.3);
+    return at;
 }
-
-double holdPoint(const BreechDef& br) {
-    if (br.holdAt > 0) return br.holdAt;
-    return br.physicalFeed ? br.cart.oal + 6 : br.feed + 2;
+double searPoint(const Design& D) {   // (an open bolt's sear: as before, a bolt that never got so far back ran away)
+    const BreechDef& br = D.breech;
+    return br.cockAt > 0 ? br.cockAt : br.physicalFeed ? br.cart.oal + 6 : br.feed + 2;
 }
+double holdPoint(const Design& D) { return D.breech.holdAt > 0 ? D.breech.holdAt : catchAuto(D); }
 
 std::unique_ptr<Sim> build(const Design& design) {
     auto S = std::make_unique<Sim>();
@@ -847,12 +866,15 @@ std::unique_ptr<Sim> finishBuild(std::unique_ptr<Sim>& S) {
                 if (J.type == JT::Spring && ((J.A->root ? J.A->root : J.A) == pr || (J.B->root ? J.B->root : J.B) == pr)) s.breechSprung = true;
         }
     }
+    s.holdMM = holdPoint(s.design); s.searMM = searPoint(s.design);   // (0.10.45: from the magazine, once)
+    s.holdAuto = s.design.breech.holdAt <= 0;
+    s.holdUsual = s.design.breech.physicalFeed ? s.design.breech.cart.oal + 6 : s.design.breech.feed + 2;
     if (br.on && br.openBolt && !s.strikerIgnition && s.BR && s.hasFace && s.CH) {
         // an open bolt starts as it would be carried: back on the sear, the chamber empty
         Body& R = s.BR->root ? *s.BR->root : *s.BR;
         V2 u = br.hasMuzzle ? V2{br.muzzle.x - br.face.x, br.muzzle.y - br.face.y} : V2{1, 0};
         double l = std::hypot(u.x, u.y); if (l < 1e-9) { u = {1, 0}; l = 1; }
-        double back = (searPoint(br) + 0.5) / 1000;
+        double back = (s.searMM + 0.5) / 1000;
         R.x -= u.x / l * back; R.y -= u.y / l * back; R.px = R.x; R.py = R.y;
         if (!R.pieces.empty()) placePieces(R);
         s.chambered = false; s.searHeld = true; s.searUp = true;
@@ -1831,10 +1853,16 @@ void substep(Sim& S) {
         double ca = std::cos(S.CH->a), sa = std::sin(S.CH->a), nx = -(ux * ca - uy * sa) / ul, ny = -(ux * sa + uy * ca) / ul;
         solve(*S.BR, *S.CH, a, c, nx, ny, (at - gap) / 1000);
     };
-    if (S.searHeld && br.openBolt && S.BR && S.hasFace && S.CH) holdBack(searPoint(br));
+    if (S.searHeld && br.openBolt && S.BR && S.hasFace && S.CH) holdBack(S.searMM);
     if (br.holdOpen && S.BR && S.hasFace && S.CH) {
         Body* M = seatedMag(S);
-        double gap = breechGap(S), at = holdPoint(br);
+        double gap = breechGap(S), at = S.holdMM;
+        // (0.10.45) a catch the player hasn't placed: where catchAuto put it, behind the top round, unless this stroke
+        // stopped short of that (the tilting example's slide stops 0.9 mm before the round's head): then just inside
+        // the furthest it went, never nearer than before
+        if (gap < 0.5) S.strokePeak = 0;
+        else S.strokePeak = std::max(S.strokePeak, gap);
+        if (S.holdAuto) at = std::min(at, std::max(S.holdUsual, S.strokePeak - 0.3));
         bool empty = M && M->rounds == 0;   // (the follower is up)
         const Body* root = S.BR->root ? S.BR->root : S.BR;
         auto onAction = [&](const Sim::Hand& h) { return h.on && h.b && (h.b == S.BR || h.b->root == root || h.b == root); };
@@ -2151,7 +2179,7 @@ void substep(Sim& S) {
         } else if (br.openBolt) {
             // An open bolt: the trigger lets the bolt off the sear; it fires the round it closes on.
             bool burst = br.fireMode == "burst", full = br.fullAuto();
-            double at = searPoint(br);
+            double at = S.searMM;
             if (!S.trigger || !S.fcgOk || br.fireMode == "safe") S.pressed = false;   // (a pull is kept until it's acted on, or let go; on safe or with no fire control it does nothing)
             bool fresh = S.pressed;
             bool pulled = true;

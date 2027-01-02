@@ -404,7 +404,7 @@ bool pointGet(int kind, int i, int v, V2& p) {
     }
     if ((kind == 14 || kind == 15) && br.on && br.hasFace) {   // (0.9.12) where the bolt is caught open / held by an open bolt's sear
         V2 d = boreBack(br);
-        double gap = kind == 14 ? sim::holdPoint(br) : sim::searPoint(br);
+        double gap = kind == 14 ? sim::holdPoint(D) : sim::searPoint(D);
         p = {br.face.x + d.x * gap, br.face.y + d.y * gap};
         return true;
     }

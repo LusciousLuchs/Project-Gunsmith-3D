@@ -274,6 +274,9 @@ struct Sim {
     bool hasEmptyKey = false;            // a control part lifted when the magazine is empty (worked out at build)
     bool holdArmed = true;               // it can catch (not while a released slide runs home past it)
     bool slideRelease = false;           // the slide release is pressed (a key)
+    double holdMM = 0, searMM = 0;       // (0.10.45) holdPoint / searPoint of the design, worked out once at build
+    bool holdAuto = false;               // (the catch not placed by the player: it may sit nearer, see the hold-open step)
+    double holdUsual = 0, strokePeak = 0;   // (where an unplaced catch sat before 0.10.45; the furthest back this stroke)
     double lockAsk = 0;                  // (0.10.15) the catch pushed up by hand (K with the slide forward, or an animation's "lockback"):
                                          // for this long (s) it catches the breech once it's back past the catch, whatever the magazine
     double releaseAsk = 0;               // an animation's "release": the catch pressed down for this long (s)
@@ -415,8 +418,10 @@ V2 designToWorld(const Sim& S, const std::string& bodyId, V2 pmm);  // design po
 
 // magazines
 Joint* magwell(Sim& S);
-double holdPoint(const BreechDef& br);                    // mm open where a bolt hold-open catches
-double searPoint(const BreechDef& br);                    // mm open where an open bolt's sear holds it
+double holdPoint(const Design& D);                        // mm open where a bolt hold-open catches (set, or catchAuto)
+double searPoint(const Design& D);                        // mm open where an open bolt's sear holds it (set, or catchAuto)
+double catchAuto(const Design& D);                        // (0.10.45) either, when not set: just behind the top round's head
+double feedClearance(const Design& D);                    // how far back the face goes before the top round's head is clear (mm; -1 none)
 Body* seatedMag(Sim& S);                                   // attached and latched, or null
 Body* spawnMagazine(Sim& S, V2 centreMM, bool seat);      // full magazine; seat=true puts it straight in the well
 void dropMagazine(Sim& S);                                 // unlatch and pull the seated magazine out

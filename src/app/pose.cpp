@@ -668,7 +668,10 @@ PoseReport poseReport() {
 // thumb and the index finger, its rounds hanging below it pointing down the bore, as many as are still on it
 static int clipShown() {
     if (A.S && sim::animPlaying(*A.S)) return sim::clipInHand(*A.S);
-    if (A.posing && A.moveShow) return clipAt(A.design, moveShownAnim(), A.moveT);
+    if (A.posing && A.moveShow) {
+        if (clipSeatedAt(A.design, moveShownAnim(), A.moveT, nullptr, nullptr)) return -1;   // (0.10.45) in its guides (render.cpp)
+        return clipAt(A.design, moveShownAnim(), A.moveT);
+    }
     return -1;
 }
 static void drawHeldClip(const HandGeo& g, int left, double slide = -1) {
@@ -695,8 +698,14 @@ static void drawHeldClip(const HandGeo& g, int left, double slide = -1) {
     int n = std::max(1, clipSizeOf(A.design));
     // (0.10.20) the clip: its thumb end just under the hand (where the thumb and finger hold it), the rims a little behind
     // the case heads; the model is the one seated over the magazine while it's stripped
+    // (0.10.45) clear of the pinching thumb and index only: over the whole hand, a hand with its fingers up (over the
+    // action, the clip about to go into its guides) put the clip below the palm and wrist, down inside the gun
     float under = -1e9f;
-    for (auto& b : g.bones) for (HV q : {b.a, b.b}) under = std::max(under, Vector3DotProduct(Vector3Subtract(handPt(g.f, q), pinch), down) + (float)b.radius * U);
+    for (auto& b : g.bones) {
+        if (got == 3 && b.digit != DIGIT_THUMB && b.digit != DIGIT_INDEX) continue;
+        for (HV q : {b.a, b.b}) under = std::max(under, Vector3DotProduct(Vector3Subtract(handPt(g.f, q), pinch), down) + (float)b.radius * U);
+    }
+    under = std::min(under, (float)(12 * U));
     Vector3 top = Vector3Add(pinch, Vector3Scale(fwd, (float)(-c.rimThick * 0.5) * U));
     if (under > 0) top = Vector3Add(top, Vector3Scale(down, under + 1 * U));
     drawStripperClip(top, fwd, down, n, left, c, slide, 18);
@@ -726,8 +735,13 @@ static void drawHeldMag(const HandGeo& g) {
     std::string key = "heldmag|" + D->name + "|" + mb->id + "|" + mb->color + "|" + mb->texture + "|" + std::to_string(h) + "|" + D->breech.cart.name;
     if (key != miniKey) { mini = Design(); mini.name = key; mini.breech = D->breech; mini.bodies.push_back(*mb); miniKey = key; }
     auto toM = [](const WF& f) { return Matrix{f.x.x, f.y.x, f.z.x, f.o.x, f.x.y, f.y.y, f.z.y, f.o.y, f.x.z, f.y.z, f.z.z, f.o.z, 0, 0, 0, 1}; };
-    WF seatF = worldFrame(handFrame(seat, 1));
-    Matrix W = MatrixMultiply(MatrixMultiply(poseGunMatrix(), MatrixInvert(toM(seatF))), toM(g.f));
+    // (0.10.45) the support hand's own frame (side -1: as a right hand it was mirrored, 4-6 cm off the real hand), and the
+    // model from its middle (buildPartMesh makes it about its centroid) to where the magazine sits in the gun: without
+    // it the magazine was drawn at the gun's origin, behind the slide, whatever the hand did
+    WF seatF = worldFrame(handFrame(seat, -1));
+    V2 cm = centroidOf(*mb);
+    Matrix seated = MatrixMultiply(MatrixTranslate((float)cm.x * U, -(float)cm.y * U, (float)mb->z * U), poseGunMatrix());
+    Matrix W = MatrixMultiply(MatrixMultiply(seated, MatrixInvert(toM(seatF))), toM(g.f));
     drawLooseMagazine(key, mini, W, std::max(0, mb->magCap));
 }
 // (0.10.41) what a move puts in a hand (AnimKey::hold): the flask, a paper cartridge, a ball, a cap, rounds, a

@@ -3603,7 +3603,8 @@ static void holdOpenTest() {
             if (M && M->rounds == 0 && !S->chambered) break;
         }
         sim::run(*S, 0.3);
-        double at = sim::holdPoint(d.breech);
+        double at = std::min(sim::holdPoint(d), d.breech.cart.oal + 6);   // (0.10.45: an unplaced catch may sit further back)
+        std::printf("  %s: held at %.1f mm\n", key, sim::breechGap(*S));
         CHECK(S->held && sim::breechGap(*S) >= at - 0.5, (std::string(key) + ": the empty gun is held open").c_str());
         S->slideRelease = true; sim::run(*S, 0.05); S->slideRelease = false; sim::run(*S, 0.3);
         CHECK(!S->held && sim::inBattery(*S), (std::string(key) + ": the slide release sends it home").c_str());
@@ -3628,6 +3629,25 @@ static void holdOpenTest() {
     {   // without the setting, nothing changes: it closes on the empty chamber
         auto S = sim::build(loadPreset("blowback"));
         CHECK(!S->held, "off by default");
+    }
+    // (0.10.45) where the catch sits unset: behind the top round's head (a catch in front of it let the slide go forward
+    // onto nothing on a player's pistol: released empty, nothing chambered), and within the breech's own travel
+    for (const char* key : {"blowback", "tilting", "gaspistol", "boltaction"}) {
+        Design d = loadPreset(key);
+        double clear = sim::feedClearance(d), at = sim::holdPoint(d);
+        double travel = -1;
+        for (auto& j : d.joints)
+            if (j.type == "track" && j.a == d.breech.breech && j.path.size() >= 2) {
+                double lo = 1e9, hi = -1e9;
+                for (auto& p : j.path) { lo = std::min(lo, p.x); hi = std::max(hi, p.x); }
+                travel = hi - lo;
+            }
+        std::printf("  %s: top round's head %.1f mm behind the face, catch at %.1f, travel %.1f\n", key, clear, at, travel);
+        CHECK(at >= d.breech.cart.oal + 6 - 1e-9, (std::string(key) + ": never nearer than before").c_str());
+        CHECK(clear <= 0 || at >= clear + 0.4 || (travel > 0 && at >= travel - 0.31), (std::string(key) + ": the catch is behind the top round").c_str());
+        CHECK(travel <= 0 || at <= std::max(d.breech.cart.oal + 6, travel - 0.3) + 1e-9, (std::string(key) + ": within the breech's travel").c_str());
+        d.breech.holdAt = 40;
+        CHECK(std::fabs(sim::holdPoint(d) - 40) < 1e-9, (std::string(key) + ": a set catch stays where it was set").c_str());
     }
 }
 static void reliabilityTimeout() {
@@ -7046,6 +7066,7 @@ int main() {
         else if (o == "feedtravel") { multiPin(); feedTravel(); }
         else if (o == "failsafe") { physicsFailsafe(); sleepingBodies(); }
         else if (o == "sleep") sleepingBodies();
+        else if (o == "holdopen") holdOpenTest();
         else if (o == "clips") { stripperClipAnim(); stripperClipLoad(); stripperClipBench(); }
         else if (o == "boltlock") { plainBoltLocks(); turnBolt(); physicalLugs(); boltRifle(); }
         else if (o == "bolts") boltDesigner();
