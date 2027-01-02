@@ -29,6 +29,7 @@ struct Settings {
     bool poseRings = true, poseArrows = true;
     bool panelAll = false;               // the designer's part panel: every setting (false: the everyday ones, the rest under More settings)
     bool hoverHelp = false;              // the designer: what a click or drag will do, by the mouse after it rests a moment (0.10.9: off unless asked for, saved as hoverHelp2)
+    bool motionGhosts = true;            // (0.10.44) the designer: see-through copies of the selected moving part at each end of its travel
     bool sizeLabels = true;              // (0.9.25) the designer: a selected part's Length/Height/Thick/Across labels (the toolbar's switch)
     bool symmetry = true;                // (0.10.42) the designer's Points: the matching corner on the other side of the part moves too, mirrored across
     bool editArrows = true;              // the designer, NPC editor and level editor: move arrows on picked corners and points (their toolbars' switch)

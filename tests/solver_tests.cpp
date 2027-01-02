@@ -37,6 +37,7 @@
 #include "actionlessons.hpp"
 #include "ammo.hpp"
 #include "airsoft.hpp"
+#include "motion.hpp"
 #include "muzzle.hpp"
 #include "json.hpp"
 #include <algorithm>
@@ -6872,6 +6873,55 @@ static void airsoftTest() {
         CHECK(!old.breech.air.on && designToJson(old).find("\"air\"") == std::string::npos, "an older gun has no air and saves none");
     }
 }
+static void motionRanges() {   // (0.10.44) range of motion: each moving part pushed both ways through the physics
+    auto idx = [](const Design& d, const char* id) { return d.bodyIndex(id); };
+    auto has = [](const std::string& s, const char* w) { return s.find(w) != std::string::npos; };
+    {
+        Design d = loadPreset("blowback");
+        motion::Range r = motion::rangeOf(d, idx(d, "slide"));
+        const motion::End& far = r.end[0].atRest ? r.end[1] : r.end[0];
+        const motion::End& home = r.end[0].atRest ? r.end[0] : r.end[1];
+        std::printf("  blowback slide: %s (%.0f ms)\n", motion::describe(r).c_str(), r.ms);
+        CHECK(r.ok && r.kind == 0 && home.atRest && far.way == "back" && std::fabs(far.along) > 33 && std::fabs(far.along) < 37 && has(far.stop, "Frame"),
+              "the blowback's slide goes about 35 mm back, stopped by the frame, and rests against it going forward");
+        CHECK(far.pieceN >= 8 && far.poses.size() >= (size_t)far.pieceN, "its ghost is the whole welded slide");
+        motion::Range t = motion::rangeOf(d, idx(d, "trigger"));
+        std::printf("  blowback trigger: %s\n", motion::describe(t).c_str());
+        CHECK(t.ok && t.kind == 1 && t.degrees > 38 && t.degrees < 54 && has(t.end[0].stop, "Trigger stop") && has(t.end[1].stop, "Trigger stop"),
+              "the trigger turns between its two stops");
+        int fr = -1;
+        for (int i = 0; i < (int)d.bodies.size() && fr < 0; i++) if (d.bodies[i].fixed && !d.bodies[i].magazine) fr = i;
+        motion::Range f = motion::rangeOf(d, fr);
+        CHECK(!f.ok && has(f.why, "Fixed"), "a frame part isn't run: it doesn't move");
+        int mag = -1;
+        for (int i = 0; i < (int)d.bodies.size(); i++) if (d.bodies[i].magazine) mag = i;
+        CHECK(mag >= 0 && !motion::rangeOf(d, mag).ok, "a magazine isn't run (it goes in and out of its well)");
+    }
+    {
+        Design d = loadPreset("boltaction");
+        motion::Range r = motion::rangeOf(d, idx(d, "bolt"));
+        std::printf("  bolt action bolt: %s (%.0f ms)\n", motion::describe(r).c_str(), r.ms);
+        double rolled = std::max(r.end[0].rolled, r.end[1].rolled);
+        CHECK(r.ok && r.kind == 0 && rolled > 60 && r.travel > 70 && r.travel < 82, "the turning bolt is turned open first, then slides about 76 mm back");
+    }
+    {
+        Design d = loadPreset("gaspistol");
+        motion::Range r = motion::rangeOf(d, idx(d, "slide"));
+        std::printf("  gas pistol slide: %s\n", motion::describe(r).c_str());
+        CHECK(r.ok && r.end[0].atRest && r.end[1].atRest && has(r.end[0].stop, "latch"), "a latched slide can't move: held by its latch");
+        motion::Range o = motion::rangeOf(d, idx(d, "oprod"));
+        CHECK(o.ok && o.travel > 30 && o.travel < 44, "the operating rod slides back its stroke");
+    }
+    {   // a block on its own: nothing holds it
+        Design d = loadPreset("blowback");
+        BodyDef b; b.id = "loose_block"; b.name = "Loose block"; b.pts = {{-40, -90}, {-20, -90}, {-20, -80}, {-40, -80}}; b.thick = 10;
+        d.bodies.push_back(b);
+        motion::Range r = motion::rangeOf(d, (int)d.bodies.size() - 1);
+        std::printf("  loose block: %s\n", motion::describe(r).c_str());
+        CHECK(r.ok && r.kind == 2 && has(motion::describe(r), "Nothing holds it"), "a part with nothing round it and no pin or track: said to be held by nothing");
+    }
+}
+
 static void points3DTest() {
     std::printf("\n== 3D points (Points and Edges in the designer)\n");
     auto block = []() { BodyDef b; b.id = "p"; b.name = "Block"; b.pts = {{0, 0}, {40, 0}, {40, 20}, {0, 20}}; b.thick = 10; b.z = 3; fixShape(b); return b; };
@@ -7004,6 +7054,7 @@ int main() {
         else if (o == "careerrules") careerRules();
         else if (o == "properties") { propertiesTest(); taxesAndAccessories(); }
         else if (o == "walk") walkingFeel();
+        else if (o == "motion") motionRanges();
         else if (o == "career") { careerEarlyIncome(); careerCustomers(); careerAirsoft(); careerManufacturing(); careerCleaning(); gunDisplays(); thingPlacement(); }
         else if (o == "cleaning") careerCleaning();
         else if (o == "tripod") tripodAndLooks();
@@ -7112,6 +7163,7 @@ int main() {
     gunDisplays();
     thingPlacement();
     walkingFeel();
+    motionRanges();
     energyGone();
     tripodAndLooks();
     alphaTenChecks();

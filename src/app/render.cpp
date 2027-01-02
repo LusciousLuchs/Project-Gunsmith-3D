@@ -2,6 +2,7 @@
 #include "app/app.hpp"
 #include "app/gfx.hpp"
 #include "app/render.hpp"
+#include "app/motionghost.hpp"
 #include "app/perf.hpp"
 #include "app/pose.hpp"
 #include "ammo.hpp"
@@ -2186,6 +2187,33 @@ static void drawSceneImpl(bool gunOnly) {
         bool selB = building && partPicked(r.tmpl);
         bool hov = !building && r.sb && r.sb == A.hover;
         drawOutline(r.tmpl, r.M, (selB || hov) ? Color{255, 205, 60, 255} : isGhost(r) ? look.ink : Color{18, 22, 30, 170});
+    }
+    // (0.10.44) the selected moving part's range of motion: see-through copies of it (and of what it pushes) at each end
+    // of its travel, worked out through the physics (motionghost.cpp), and the way its grab point goes between them
+    if (building && !gunOnly && !gDepthPrepass) if (const motion::Range* mr = motionGhostRange(); mr && mr->ok && A.dragKind == 0) {
+        rlDisableDepthTest(); rlDisableDepthMask();   // (seen through the parts round it: a bolt's ends are inside its receiver)
+        for (int e = 0; e < 2; e++) {
+            const motion::End& en = mr->end[e];
+            if (en.atRest) continue;
+            Color tint = e == 0 ? Color{120, 190, 255, 255} : Color{255, 170, 90, 255};
+            for (size_t k = 0; k < en.poses.size(); k++) {
+                const motion::Pose& p = en.poses[k];
+                int t = D.bodyIndex(p.id);
+                if (t < 0 || t >= (int)A.meshes.size() || !A.meshes[t].ok || !partShown(D, D.bodies[t])) continue;
+                Matrix M = poseMatrix(t, p.x, p.y, p.a, p.roll);
+                drawMesh(A.meshes[t].mesh, M, tint, (int)k < en.pieceN ? 0.42f : 0.2f);
+                drawOutline(t, M, (int)k < en.pieceN ? tint : Color{tint.r, tint.g, tint.b, 150});
+            }
+        }
+        if (mr->path.size() >= 2 && !mr->end[0].poses.empty()) {
+            int t = D.bodyIndex(mr->end[0].poses[0].id);
+            float z = t >= 0 ? bodyZ(t) + bodyDepth(D.bodies[t]) / 2 + 0.3f : 0.f;
+            for (size_t k = 1; k < mr->path.size(); k++) {
+                if (k % 2) DrawLine3D(W3(mr->path[k - 1], z), W3(mr->path[k], z), Color{235, 235, 240, 200});
+            }
+            rlDrawRenderBatchActive();
+        }
+        rlEnableDepthTest(); rlEnableDepthMask();
     }
     if (building && !gunOnly) refDrawFront();
     // muzzle flash (unlit)

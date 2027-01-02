@@ -8,6 +8,15 @@ Versions are `MAJOR.MINOR.PATCH-stage`, for example `0.1.0-alpha`.
 
 The version is set in one place, at the top of `CMakeLists.txt`.
 
+## 0.10.44-alpha
+
+### Designer
+
+- **See how far a part can move.** Pick a moving part and see-through copies show it at each end of its travel: blue one way, orange the other, with anything it pushes along. A label at each end says how far it goes and what stops it (the frame, a stop, the end of its track, its latch, its locking lugs, its spring).
+- A turning bolt is turned open first, then slid back, so you see its whole travel.
+- The Part tab's **How it moves** says the same in words, for example "Slides 35 mm back, stopped by the frame".
+- It works it out in the background through the real physics, so the designer never waits. Switch the copies on or off with the ghost button in the bottom bar.
+
 ## 0.10.43-alpha
 
 ### Walking

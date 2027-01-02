@@ -31,6 +31,7 @@
 #include "app/mapedit.hpp"
 #include "ui/ui.hpp"
 #include "app/range.hpp"
+#include "app/motionghost.hpp"
 #include "solver.hpp"
 #include "charpaint.hpp"
 #include "version.hpp"
@@ -744,7 +745,7 @@ int main(int argc, char** argv) {
         toolbar();
         toolRail();
         bottomDock();
-        if (A.mode == Mode::Test) testPanel(); else { buildPanel(); cartridgeDesigner(); round3dWindow(); refWindow(); sizeLabels(); }
+        if (A.mode == Mode::Test) testPanel(); else { buildPanel(); cartridgeDesigner(); round3dWindow(); refWindow(); sizeLabels(); motionGhostTick(); motionGhostLabels(); }
         tutorialPanel();
         if (A.showTutorials) tutorialsWindow();
         else if (A.showPause || A.showSettings) pauseMenu();

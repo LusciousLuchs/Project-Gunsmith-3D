@@ -524,6 +524,10 @@ void bottomDock() {
             if (iconButton(ICON_FA_RULER_COMBINED, CFG.sizeLabels ? "Sizes: on. A selected part shows each edge's length and its thickness (to read only:\ntype exact sizes in the panel's Size and place). Click to hide them."
                                                                  : "Sizes: off. Click to show a selected part's edge lengths and thickness again.", CFG.sizeLabels)) { CFG.sizeLabels = !CFG.sizeLabels; saveSettings(); }
             ImGui::SameLine();
+            if (iconButton(ICON_FA_GHOST, CFG.motionGhosts ? "Range of motion: on. Pick a moving part and see-through copies show it at each end of its travel\n(pushed both ways through the physics: what stops it is named). Click to hide them."
+                                                           : "Range of motion: off. Click to show how far a picked moving part can go, as see-through copies at each end.", CFG.motionGhosts)) { CFG.motionGhosts = !CFG.motionGhosts; saveSettings(); }
+            tutAnchor("dock:motion");
+            ImGui::SameLine();
             if (iconButton(ICON_FA_ARROWS_TO_CIRCLE, CFG.editArrows ? "Move arrows: on. Picked corners and 3D vertices get red, green and blue arrows;\ndrag one to slide them that way only. Click to switch them off."
                                                                  : "Move arrows: off. Click to show arrows on picked corners and 3D vertices.", CFG.editArrows)) { CFG.editArrows = !CFG.editArrows; saveSettings(); }
         }

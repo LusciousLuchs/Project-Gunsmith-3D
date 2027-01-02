@@ -27,6 +27,7 @@
 #include "ui/ui.hpp"
 #include "imgui.h"
 #include "extras/IconsFontAwesome6.h"
+#include "app/motionghost.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -940,6 +941,19 @@ static void motionSection(BodyDef& b) {
         ImGui::PopID();
     }
     if (b.fixed) { ImGui::TextDisabled(ICON_FA_LOCK "  Fixed: part of the frame, it doesn't move."); any = true; }
+    else if (A.sel.kind == 1 && A.sel.idx == me) {   // (0.10.44) how far it goes, pushed both ways through the physics
+        tutAnchor("motion:range");
+        if (!CFG.motionGhosts) {
+            if (ImGui::SmallButton(ICON_FA_GHOST "  Show how far it can move")) { CFG.motionGhosts = true; saveSettings(); }
+            if (tipHover()) ImGui::SetTooltip("See-through copies of it at each end of its travel, and what stops it there.");
+        } else if (const motion::Range* mr = motionGhostRange()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.62f, 0.82f, 1.f, 1));
+            ImGui::TextWrapped(ICON_FA_GHOST "  %s", motion::describe(*mr).c_str());
+            ImGui::PopStyleColor();
+            if (mr->ok) any = true;   // (it says what holds it, or that nothing does)
+            if (mr->ok && tipHover()) ImGui::SetTooltip("Pushed both ways by a firm hand (250 N) through the physics, with nothing loaded.\nThe see-through copies in the view are where it (and anything it pushes) ends up.");
+        } else if (motionGhostBusy()) ImGui::TextDisabled(ICON_FA_GHOST "  Working out how far it can move...");
+    }
     // (0.9.38, the owner's: "tell me why it's unstable") problems with how this piece is joined, from the drawing
     {
         const auto& probs = mechProblemsNow(D);
